@@ -32,8 +32,18 @@ defmodule MediaCentaur.Playback.Chain do
   def queue_next?(pending, %Entry{} = entry, %MpvProperties{} = properties, transport) do
     is_nil(pending) and not is_nil(entry.episode_id) and
       Transport.attached?(transport) and
-      properties.playlist_count - properties.playlist_pos == 1
+      playlist_end?(properties)
   end
+
+  @doc """
+  Whether the current entry is the playlist's last. mpv reports
+  `eof-reached` at the end of every file, a successor queued or not, and
+  advances into the successor by itself (0.42); only at the playlist's
+  end does the viewing end there.
+  """
+  @spec playlist_end?(MpvProperties.t()) :: boolean()
+  def playlist_end?(%MpvProperties{} = properties),
+    do: properties.playlist_count - properties.playlist_pos == 1
 
   @doc """
   The successor of `entry` for `profile_id` and the command that appends

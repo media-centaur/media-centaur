@@ -37,6 +37,17 @@ defmodule MediaCentaur.Playback.ChainTest do
     end
   end
 
+  describe "playlist_end?/1" do
+    test "the current entry is the playlist's last" do
+      assert Chain.playlist_end?(%MpvProperties{playlist_count: 1, playlist_pos: 0})
+      assert Chain.playlist_end?(%MpvProperties{playlist_count: 2, playlist_pos: 1})
+    end
+
+    test "a successor follows the current entry" do
+      refute Chain.playlist_end?(%MpvProperties{playlist_count: 2, playlist_pos: 0})
+    end
+  end
+
   describe "advance/3" do
     test "lands on the pending entry when the path is its file" do
       pending = entry(episode_id: "ep-2", content_url: "/media/b.mkv")

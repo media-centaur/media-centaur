@@ -32,7 +32,7 @@ defmodule MediaCentaur.Playback.LaunchFlagsTest do
       assert {"fullscreen", "yes"} in options
       assert {"terminal", "no"} in options
       assert {"msg-level", "all=error"} in options
-      assert {"force-window", "immediate"} in options
+      assert {"force-window", "yes"} in options
       assert {"input-ipc-server", "/tmp/media-centaur-entity.sock"} in options
       assert {"log-file", "/tmp/media-centaur-abcd.log"} in options
       assert {"script", "/opt/media-centaur/priv/mpv/scripts/media-centaur"} in options
@@ -96,7 +96,7 @@ defmodule MediaCentaur.Playback.LaunchFlagsTest do
       assert "--script-opts-append=media_centaur_session-profile_id=#{@profile_id}" in argv
       assert "--fullscreen=yes" in argv
       assert "--terminal=no" in argv
-      assert "--force-window=immediate" in argv
+      assert "--force-window=yes" in argv
 
       assert Enum.take(argv, -4) == ["--{", "--start=90", "/media/a.mkv", "--}"]
       alang_index = Enum.find_index(argv, &(&1 == "--alang=jpn,eng"))

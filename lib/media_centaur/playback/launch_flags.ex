@@ -39,10 +39,10 @@ defmodule MediaCentaur.Playback.LaunchFlags do
     * `pause=no` — a long-lived instance keeps `keep-open`'s pause from the
       previous file's end; every viewing starts playing. A spawned process
       starts unpaused anyway.
-    * `keep-open=yes` — the session's `eof-reached` handling (and the
-      moduledoc claim that quit-on-EOF only fires at true playlist end)
-      holds for `yes` and `no`; `always` fires `eof-reached` at every file
-      and would quit mpv mid-chain.
+    * `keep-open=yes` — at the playlist's end mpv holds the last frame
+      for the session's quit instead of exiting on its own. mpv reports
+      `eof-reached` at every file's end (0.42); the session quits only at
+      the playlist's end (`Chain.playlist_end?/1`).
     * `resume-playback=no` — the app owns position (`start`), track
       choice (`alang`/`slang`, remembered tracks) and the sound toggles.
       mpv's watch-later restore fills in `start`, `aid`, `sid`, `af` and
@@ -92,7 +92,11 @@ defmodule MediaCentaur.Playback.LaunchFlags do
       {"fullscreen", "yes"},
       {"terminal", "no"},
       {"msg-level", "all=error"},
-      {"force-window", "immediate"},
+      # Not `immediate`: since mpv 0.42 / libplacebo 7.387 (2026-12-02),
+      # `immediate` with gpu-next on Vulkan creates a second Wayland
+      # color-management surface on the window; the compositor kills mpv
+      # with "CM Surface already exists".
+      {"force-window", "yes"},
       {"input-ipc-server", input.socket_path},
       {"log-file", input.log_file_path},
       {"script", input.bundled_scripts_dir}

@@ -51,9 +51,9 @@ defmodule MediaCentaur.Playback.MpvSession do
   playlist's last, which makes the check self-stabilizing and
   reconnect-safe. A `path` change is the advance signal: the session
   closes out the finished episode, replaces its entry with the file now
-  playing, and queues the next successor. Quit-on-EOF only ever fires at
-  true playlist end — `eof-reached` stays false across mid-playlist
-  transitions.
+  playing, and queues the next successor. mpv reports `eof-reached` at
+  the end of every file; the session quits only at the playlist's end
+  (`Chain.playlist_end?/1`) and otherwise lets mpv advance.
   """
   use GenServer
   require MediaCentaur.Log, as: Log
@@ -455,10 +455,7 @@ defmodule MediaCentaur.Playback.MpvSession do
   end
 
   defp react("eof-reached", true, state) do
-    Log.info(:playback, "reached end of file")
-    state = finalize(state)
-    Transport.send(state.transport, ["quit"])
-    state
+    if Chain.playlist_end?(state.properties), do: end_playlist(state), else: state
   end
 
   defp react("track-list", tracks, state) when is_list(tracks) do
@@ -493,6 +490,13 @@ defmodule MediaCentaur.Playback.MpvSession do
     do: schedule_capture(state)
 
   defp react(_name, _data, state), do: state
+
+  defp end_playlist(state) do
+    Log.info(:playback, "reached end of playlist")
+    state = finalize(state)
+    Transport.send(state.transport, ["quit"])
+    state
+  end
 
   # --- Episode auto-advance (ADR-062, `Chain`) ---
 

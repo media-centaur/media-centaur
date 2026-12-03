@@ -58,12 +58,12 @@ Unit-tested without spawning anything.
 
 | Flag | Why |
 |---|---|
-| `--fullscreen=yes`, `--force-window=immediate` | The couch window (process options). |
+| `--fullscreen=yes`, `--force-window=yes` | The couch window (process options). |
 | `--terminal=no`, `--msg-level=all=error` | mpv's stdout is not the diagnostic channel; the log file is. |
 | `--input-ipc-server=<socket>` | The observation protocol (see [`playback.md`](playback.md)). |
 | `--log-file=<socket_dir>/media-centaur-<session>.log` | Exit classification and script errors. |
 | `--pause=no` | A viewing starts playing. A long-lived instance keeps `keep-open`'s pause from the previous file's end; a spawned process starts unpaused anyway. |
-| `--keep-open=yes` | `eof-reached` fires only at true playlist end. `always` would fire it at every file and quit mpv mid-chain. |
+| `--keep-open=yes` | At the playlist's end mpv holds the last frame for the session's quit. mpv reports `eof-reached` at every file's end (0.42); the session quits only when the current entry is the playlist's last (`Chain.playlist_end?/1`). |
 | `--resume-playback=no` | The app owns position, track choice and sound toggles. mpv's watch-later restore fills in `start`, `aid`, `sid`, `af` and more whenever the command line leaves them unset, which the restart-from-0 path does. |
 | `--script=<priv>/mpv/scripts/media-centaur` | The bundled package. |
 | `--script-opts-append=media_centaur_session-profile_id=<id>` | The profile the session records under; `SessionRecovery` reads it back over IPC after a backend restart. `-append` so the user's own `script-opts` stay. |

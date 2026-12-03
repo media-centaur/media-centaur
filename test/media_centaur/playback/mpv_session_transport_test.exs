@@ -112,6 +112,25 @@ defmodule MediaCentaur.Playback.MpvSessionTransportTest do
     assert Sessions.get(:host, entity_id) == nil
   end
 
+  # mpv 0.42 reports `eof-reached` at the end of every file, a queued
+  # successor or not, and then advances by itself (2026-12-02).
+  test "end of a file with a successor queued leaves mpv playing on",
+       %{params: params, entity_id: entity_id} do
+    pid = start!(params)
+    attach!(pid)
+
+    for {name, data} <- [{"playlist-count", 2}, {"playlist-pos", 0}, {"eof-reached", true}] do
+      FakeTransport.emit(
+        pid,
+        {:message, %{"event" => "property-change", "name" => name, "data" => data}}
+      )
+    end
+
+    refute_receive {:mpv_command, ["quit"]}, 50
+    refute_received {:playback_state_changed, %Events.PlaybackStateChanged{state: :stopped}}
+    assert %{state: :playing} = Sessions.get(:host, entity_id)
+  end
+
   test "a fresh player starts at the title's remembered picture, Fit by default; one that comes back keeps its own",
        %{params: params, entity_id: entity_id} do
     pid = start!(params)

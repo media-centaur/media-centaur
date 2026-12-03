@@ -96,7 +96,7 @@ MpvSession communicates with mpv via newline-delimited JSON over a Unix domain s
 - `["observe_property", 1, "time-pos"]` — position tracking
 - `["observe_property", 2, "duration"]` — total duration
 - `["observe_property", 3, "pause"]` — pause state
-- `["observe_property", 4, "eof-reached"]` — end of playlist (only fires at the final entry under `keep-open`)
+- `["observe_property", 4, "eof-reached"]` — end of a file (mpv 0.42 reports it at every file's end; the session quits only when the current entry is the playlist's last)
 - `["observe_property", 9, "playlist-count"]` / `[..., 10, "playlist-pos"]` — auto-advance queue check (ADR-062)
 - `["observe_property", 11, "path"]` — playlist-advance detection
 - `["observe_property", 12, "sub-text"]` / `[..., 13, "chapter"]` — the subtitle line and the current chapter, for the viewing a remote player's page draws
