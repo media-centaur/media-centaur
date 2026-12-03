@@ -386,16 +386,17 @@ defmodule MediaCentaur.TMDB.StoreTest do
       })
 
       create_season_record(%{tmdb_id: 563, season_number: 1, etag: ~s(W/"old")})
+      upcoming = Date.add(Date.utc_today(), 30)
 
       new_season =
         TmdbStubs.season_detail(%{
           "season_number" => 1,
-          "episodes" => [%{"episode_number" => 3, "air_date" => "2026-12-01"}]
+          "episodes" => [%{"episode_number" => 3, "air_date" => Date.to_iso8601(upcoming)}]
         })
 
       stub_check(self(), ~s(W/"held"), fn _path -> new_season end)
 
-      assert {:ok, :changed, %TitleRecord{next_event_on: ~D[2026-12-01]}} =
+      assert {:ok, :changed, %TitleRecord{next_event_on: ^upcoming}} =
                Store.check({563, :tv_series})
 
       assert_receive {:tmdb_title_changed, {563, :tv_series}}
