@@ -4,6 +4,18 @@ User-facing release notes for Media Centaur. Internal refactors, test
 changes, and dependency bumps with no user impact are omitted here —
 see the git history for the full engineering trail.
 
+## v2.20.1 — 2026-12-03
+
+### Improved
+
+- **Review and Downloads sit at the bottom of the sidebar.** They now lead the lower group, above your profile, Status and Settings, keeping their order and their full brightness. The top of the sidebar is for watching: Home, Library, Watchlist, Search, Apps, then Social.
+
+### Fixed
+
+- **The player opens again after the latest mpv update.** On systems with mpv 0.42, starting playback could close the player at once. It now opens as before.
+- **The next episode plays on its own again.** With mpv 0.42, the player closed at the end of an episode instead of rolling into the next one. It now continues to the next episode as it used to.
+- **Security fixes in the text formatting component.** An update to the component that renders formatted text closes several reported weaknesses.
+
 ## v2.20.0 — 2026-11-27
 
 ### Improved
