@@ -1,6 +1,8 @@
 defmodule MediaCentaur.TmdbArtworkTest do
   use MediaCentaur.DataCase, async: false
 
+  import ExUnit.CaptureLog
+
   import MediaCentaur.ReferencedArtwork
 
   alias MediaCentaur.IntegrationAvailability
@@ -78,6 +80,34 @@ defmodule MediaCentaur.TmdbArtworkTest do
 
       assert {:error, {:body_too_small, _url, 0}} =
                TmdbArtwork.download_poster(:movie, 550, "/sample-poster.jpg")
+    end
+
+    # The image CDN's failures are graded by the `:http` subsystem from its
+    # request share (`HttpClient.IncidentContext`); one dropped connection
+    # filed as its own incident put the same condition on the board twice.
+    test "an upstream failure is logged but kept out of incidents" do
+      Req.Test.stub(:images, fn conn -> Req.Test.transport_error(conn, :closed) end)
+
+      log =
+        capture_log([metadata: [:mc_incident]], fn ->
+          assert {:error, {:download_failed, _url, %Req.TransportError{reason: :closed}}} =
+                   TmdbArtwork.download_poster(:movie, 550, "/sample-poster.jpg")
+        end)
+
+      assert log =~ "tmdb poster download failed"
+      assert log =~ "mc_incident=skip"
+    end
+
+    test "a failure the upstream did not cause reaches incidents" do
+      Req.Test.stub(:images, fn conn -> Plug.Conn.send_resp(conn, 200, "") end)
+
+      log =
+        capture_log([metadata: [:mc_incident]], fn ->
+          TmdbArtwork.download_poster(:movie, 550, "/sample-poster.jpg")
+        end)
+
+      assert log =~ "tmdb poster download failed"
+      refute log =~ "mc_incident=skip"
     end
   end
 

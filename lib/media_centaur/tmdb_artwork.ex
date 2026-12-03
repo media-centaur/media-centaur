@@ -336,7 +336,12 @@ defmodule MediaCentaur.TmdbArtwork do
         {:ok, relative_path(role, type, tmdb_id)}
 
       {:error, _category, reason} ->
-        Log.warning(:tmdb, "tmdb #{role} download failed for #{type}-#{tmdb_id}: #{inspect(reason)}")
+        Log.warning(
+          :tmdb,
+          "tmdb #{role} download failed for #{type}-#{tmdb_id}: #{inspect(reason)}",
+          ImageFiles.incident_metadata(reason)
+        )
+
         {:error, reason}
     end
   end

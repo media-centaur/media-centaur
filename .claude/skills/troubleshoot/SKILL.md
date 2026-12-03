@@ -83,6 +83,10 @@ the console. Likewise, Req's own retry log lines — anything from
 `will retry in N, attempts left` that follows — are transient by definition
 (Req is recovering on its own; a terminal give-up is logged by the *caller* and
 mints normally), so they stay in the console but never mint a `:log` incident.
+A failed image download the upstream caused (a transport error or an error
+status — `ImageFiles.incident_metadata/1`) is likewise console-only: the `:http`
+subsystem grades the image CDN by request share and raises one
+`{:http, :upstream_failing}` fault when most requests fail.
 The dev code reloader's own artifacts — a stale-closure `BadFunctionError`, an
 `UndefinedFunctionError` for a module no longer loaded, or the
 `Phoenix.Ecto.PendingMigrationError` the dev-only `CheckRepoStatus` plug raises

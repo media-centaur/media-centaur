@@ -16,6 +16,7 @@ defmodule MediaCentaur.Pipeline.Image do
   use Broadway
   require MediaCentaur.Log, as: Log
 
+  alias MediaCentaur.ImageFiles
   alias MediaCentaur.Library
 
   alias MediaCentaur.Library.ImageCache
@@ -78,7 +79,8 @@ defmodule MediaCentaur.Pipeline.Image do
 
         Log.warning(
           :pipeline,
-          "image download failed (#{category}) #{entry.role} for #{owner_id}: #{inspect(reason)}"
+          "image download failed (#{category}) #{entry.role} for #{owner_id}: #{inspect(reason)}",
+          ImageFiles.incident_metadata(reason)
         )
 
         :telemetry.execute(

@@ -8,6 +8,8 @@ defmodule MediaCentaur.Pipeline.ImageTest do
   """
   use MediaCentaur.DataCase, async: false
 
+  import ExUnit.CaptureLog
+
   alias MediaCentaur.Pipeline.{Image, ImageQueue}
 
   @media_directory "/tmp/image_pipeline_test"
@@ -71,6 +73,50 @@ defmodule MediaCentaur.Pipeline.ImageTest do
       assert movie.id in entity_ids
     end
   end
+
+  describe "handle_message/3 — a failed download" do
+    # The image CDN's failures are graded by the `:http` subsystem from its
+    # request share (`HttpClient.IncidentContext`), so one failed request is
+    # a console line, not an incident of its own.
+    test "an upstream failure is logged but kept out of incidents" do
+      Req.Test.stub(:images, fn conn -> Req.Test.transport_error(conn, :closed) end)
+
+      log = capture_log([metadata: [:mc_incident]], fn -> handle(poster_message()) end)
+
+      assert log =~ "image download failed (transient) poster"
+      assert log =~ "mc_incident=skip"
+    end
+
+    test "an image that will not open reaches incidents" do
+      Req.Test.stub(:images, fn conn -> Plug.Conn.send_resp(conn, 200, "not an image") end)
+
+      log = capture_log([metadata: [:mc_incident]], fn -> handle(poster_message()) end)
+
+      assert log =~ "image download failed (permanent) poster"
+      refute log =~ "mc_incident=skip"
+    end
+  end
+
+  defp poster_message do
+    movie = MediaCentaur.TestFactory.create_entity(%{type: :movie, name: "Sample Movie"})
+
+    {:ok, entry} =
+      ImageQueue.create(%{
+        owner_id: movie.id,
+        owner_type: "movie",
+        role: "poster",
+        source_url: "https://image.tmdb.org/poster.jpg",
+        entity_id: movie.id,
+        media_dir: @media_directory
+      })
+
+    %Broadway.Message{
+      data: %{queue_entry: entry, owner_id: movie.id, entity_id: movie.id, media_dir: @media_directory},
+      acknowledger: Broadway.NoopAcknowledger.init()
+    }
+  end
+
+  defp handle(message), do: Image.handle_message(:default, message, %{})
 
   describe "producer work item building" do
     test "builds work items from pending queue entries" do

@@ -473,6 +473,23 @@ defmodule MediaCentaur.ImageFiles do
   defp write_opts(:png), do: [suffix: ".png"]
   defp write_opts(:jpg), do: [suffix: ".jpg", quality: 90]
 
+  @doc """
+  The `MediaCentaur.Log` metadata for a line reporting a failed download's
+  `reason`: `[mc_incident: :skip]` when the upstream failed the request (a
+  transport error or an error status), `[]` otherwise.
+
+  An upstream's failures are counted by `MediaCentaur.HttpClient.Traffic`,
+  and the `:http` subsystem raises a fault when most requests to the image
+  CDN fail (`MediaCentaur.HttpClient.IncidentContext`). One failed request
+  is a console line; minting it as a `:log` incident as well files one
+  condition twice. A failure on this side — an image that will not open,
+  a resize, a write — is no upstream's evidence and reaches incidents.
+  """
+  @spec incident_metadata(term()) :: keyword()
+  def incident_metadata({:download_failed, _url, _reason}), do: [mc_incident: :skip]
+  def incident_metadata({:http_error, _status, _url}), do: [mc_incident: :skip]
+  def incident_metadata(_reason), do: []
+
   # --- Error categorization ---
 
   @permanent_statuses [400, 401, 403, 404, 405, 410, 451]
