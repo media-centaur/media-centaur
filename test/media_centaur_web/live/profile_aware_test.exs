@@ -32,12 +32,12 @@ defmodule MediaCentaurWeb.Live.ProfileAwareTest do
     refute has_element?(view, "#sidebar-profile[data-nav-defer-activate]")
   end
 
-  test "the switcher is the first System entry, in the profile's hue, with no picture", %{
+  test "the switcher stands just above Status, in the profile's hue, with no picture", %{
     conn: conn
   } do
     ana = create_profile(name: "Ana", hue: 150)
     {:ok, view, _html} = conn |> with_profile(ana) |> live_async!(@page)
-    assert has_element?(view, "#sidebar-system > #sidebar-profile:first-child")
+    assert has_element?(view, "#sidebar-system > #sidebar-profile + #sidebar-status")
     assert has_element?(view, "#sidebar-profile[data-hue='150']")
     refute has_element?(view, "#sidebar-profile img")
   end

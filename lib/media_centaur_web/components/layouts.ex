@@ -115,8 +115,10 @@ defmodule MediaCentaurWeb.Layouts do
       >
       </div>
       <%!-- The sidebar: a fixed 52px icon rail of `SidebarLink.sidebar_link`
-            entries in two groups. Watch sits at the top; System is pinned
-            to the bottom, the space between them its group marker. --%>
+            entries in two groups. Watch sits at the top: what you watch
+            (Home, Library, Watchlist), finding more (Search), other ways to
+            watch (Apps), then other people (Social). System is pinned to
+            the bottom, the space between them its group marker. --%>
       <aside
         id="sidebar"
         class="sidebar glass-sidebar"
@@ -142,17 +144,6 @@ defmodule MediaCentaurWeb.Layouts do
             active={current?(@current_path, "/library")}
             remember
           />
-          <%!-- Search: the titles you do not own yet (UIDR-057). The
-                product's own page, like Watchlist: it has no flag. --%>
-          <SidebarLink.sidebar_link
-            id="sidebar-search"
-            navigate="/search"
-            label="Search"
-            icon="hero-magnifying-glass"
-            compact="Search"
-            active={current?(@current_path, "/search")}
-            remember
-          />
           <%!-- Watchlist: the inventory of every title intent, managed in
                 place (UIDR-057, amended) — unconditional: the bookmark is on
                 every title whatever is on, so the list is never without a
@@ -164,10 +155,47 @@ defmodule MediaCentaurWeb.Layouts do
             icon="hero-bookmark"
             active={current?(@current_path, "/watchlist")}
           />
+          <%!-- Search: the titles you do not own yet (UIDR-057). The
+                product's own page, like Watchlist: it has no flag. --%>
+          <SidebarLink.sidebar_link
+            id="sidebar-search"
+            navigate="/search"
+            label="Search"
+            icon="hero-magnifying-glass"
+            compact="Search"
+            active={current?(@current_path, "/search")}
+            remember
+          />
+          <SidebarLink.sidebar_link
+            :if={:apps in @features}
+            id="sidebar-apps"
+            navigate="/apps"
+            label="Apps"
+            icon="hero-rocket-launch"
+            active={current?(@current_path, "/apps")}
+            remember
+          />
+          <SidebarLink.sidebar_link
+            :if={:social in @features}
+            id="sidebar-social"
+            navigate="/social"
+            label="Social"
+            icon="hero-users"
+            compact="Social"
+            active={current?(@current_path, ["/social", "/social/friends"])}
+            remember
+          />
+        </nav>
+
+        <nav
+          id="sidebar-system"
+          aria-label="System"
+          class="sidebar-group-system flex flex-col gap-0.5"
+        >
           <%!-- Review: imported files waiting on the user, present only
-                while some are (UIDR-010, amended 2026-11-07). In the Watch
-                group just above Downloads, at full weight, so waiting work
-                is not tucked among the operator entries. --%>
+                while some are (UIDR-010, amended 2026-12-03). It leads the
+                System group just above Downloads, both at full weight, so
+                waiting work stands out from the dimmed entries below. --%>
           <SidebarLink.sidebar_link
             :if={@badges.review_pending + @badges.mapping_pending > 0}
             id="sidebar-review"
@@ -191,32 +219,6 @@ defmodule MediaCentaurWeb.Layouts do
             count={@badges.plans_awaiting_review}
             remember
           />
-          <SidebarLink.sidebar_link
-            :if={:social in @features}
-            id="sidebar-social"
-            navigate="/social"
-            label="Social"
-            icon="hero-users"
-            compact="Social"
-            active={current?(@current_path, ["/social", "/social/friends"])}
-            remember
-          />
-          <SidebarLink.sidebar_link
-            :if={:apps in @features}
-            id="sidebar-apps"
-            navigate="/apps"
-            label="Apps"
-            icon="hero-rocket-launch"
-            active={current?(@current_path, "/apps")}
-            remember
-          />
-        </nav>
-
-        <nav
-          id="sidebar-system"
-          aria-label="System"
-          class="sidebar-group-system flex flex-col gap-0.5"
-        >
           <%!-- The profile switcher (UIDR-053 rule 3): a System entry like
                 the others, a person icon in the profile's hue — no picture —
                 linking to the picker, which opens inside this shell and

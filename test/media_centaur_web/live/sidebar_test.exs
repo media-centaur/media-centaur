@@ -12,7 +12,14 @@ defmodule MediaCentaurWeb.Live.SidebarTest do
     # The Watchlist entry is unconditional: the list exists whatever is on (UIDR-057, amended).
     assert has_element?(
              view,
-             "#sidebar nav[aria-label='Watch'] > [aria-label='Search'] + [aria-label='Watchlist'] + [aria-label='Downloads']"
+             "#sidebar nav[aria-label='Watch'] > #sidebar-home:first-child + #sidebar-library + #sidebar-watchlist + #sidebar-search"
+           )
+
+    refute has_element?(view, "#sidebar nav[aria-label='Watch'] > #sidebar-downloads")
+
+    assert has_element?(
+             view,
+             "#sidebar nav#sidebar-system > #sidebar-downloads:first-child + #sidebar-status"
            )
 
     assert has_element?(view, "#sidebar nav#sidebar-system[aria-label='System'] > #sidebar-settings")
@@ -23,17 +30,29 @@ defmodule MediaCentaurWeb.Live.SidebarTest do
     refute has_element?(view, "#sidebar-home[aria-current]")
   end
 
-  test "with files waiting, Review stands in the Watch group just above Downloads", %{conn: conn} do
+  test "Apps, a way to watch, comes before Social at the end of the Watch group", %{conn: conn} do
+    MediaCentaur.Features.set(:apps, true)
+    MediaCentaur.Features.set(:social, true)
+
+    {:ok, view, _html} = live_async!(conn, @page)
+
+    assert has_element?(
+             view,
+             "#sidebar nav[aria-label='Watch'] > #sidebar-search + #sidebar-apps + #sidebar-social:last-child"
+           )
+  end
+
+  test "with files waiting, Review leads the System group just above Downloads", %{conn: conn} do
     MediaCentaur.TestFactory.create_pending_file()
 
     {:ok, view, _html} = live_async!(conn, @page)
 
     assert has_element?(
              view,
-             "#sidebar nav[aria-label='Watch'] > [aria-label='Watchlist'] + #sidebar-review + [aria-label='Downloads']"
+             "#sidebar nav#sidebar-system > #sidebar-review:first-child + #sidebar-downloads + #sidebar-status"
            )
 
-    refute has_element?(view, "#sidebar-system #sidebar-review")
+    refute has_element?(view, "#sidebar nav[aria-label='Watch'] #sidebar-review")
   end
 
   # The phone carries watch + choose (`campaigns/adaptive-layout.md`): the
