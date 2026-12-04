@@ -72,7 +72,7 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlan do
     AutoGrabSettings,
     Corpus,
     Cours,
-    FirstRelease,
+    StoredFacts,
     CoverageGuard,
     PlanEvents,
     Planner,
@@ -473,7 +473,7 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlan do
     end
   end
 
-  defp series_criteria(plan), do: MatchCriteria.from(plan)
+  defp series_criteria(plan), do: plan |> MatchCriteria.from() |> StoredFacts.stamp()
 
   defp assignment_attrs(assignment, terms_by_guid) do
     %{
@@ -506,7 +506,7 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlan do
   defp run_movie(plan, units, force?) do
     excluded = units |> Enum.flat_map(& &1.excluded_release_guids) |> MapSet.new()
 
-    criteria = plan |> MatchCriteria.from() |> FirstRelease.stamp()
+    criteria = plan |> MatchCriteria.from() |> StoredFacts.stamp()
     plan_prefs = prefs(plan)
 
     # A movie plan has one unit; its floor override (the title's

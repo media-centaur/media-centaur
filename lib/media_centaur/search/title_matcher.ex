@@ -50,6 +50,14 @@ defmodule MediaCentaur.Search.TitleMatcher do
     * season + episode — episode-keyed criteria require both to match
       exactly; season-pack criteria require season match and reject
       results that pin a specific episode
+    * a name with no season marker (a fansub release name) — read
+      under the one-season rule (`Parser.implied_season/1`) from the
+      criteria's `season_count`: `[Group] Sample Show - 05 [CRC]` is
+      season 1, episode 5 of a one-season show and nothing on any other.
+      A group-tagged name with no episode number is a whole-series pack
+      of a one-season show when what is left of it — bracketed and
+      parenthesised blocks, the group tag and a `+ Specials` / `-TV + SP`
+      tail removed — is the title
     * year (movies only) — must match within ±1 if the parser extracted
       one (festival premiere vs theatrical release routinely differ by
       a year); missing year is tolerated. Applies only to results whose
@@ -70,6 +78,12 @@ defmodule MediaCentaur.Search.TitleMatcher do
   @scope_tail ~r/\b(?:S\d{1,2}\b|Season[\s._-]+\d{1,2}\b|COMPLETE\b|Complete[\s._-]+(?:Series|Collection)\b)/i
   @trailing_year ~r/\b(?:19|20)\d{2}\s*$/
 
+  # What a whole-series pack with no scope token carries besides its
+  # title: bracketed and parenthesised blocks (the group tag among them)
+  # and a tail naming the specials it also holds.
+  @bracketed_block ~r/\[[^\]]*\]|\([^)]*\)/
+  @specials_tail ~r/(?:[\s._-]+TV)?[\s._]*\+[\s._]*(?:SPs?|Specials?|OVAs?)\s*$/i
+
   # Scene country tags → TMDB `origin_country` ISO 3166-1 codes. The
   # scene writes UK where TMDB writes GB; the rest coincide.
   @country_tags %{"us" => "US", "uk" => "GB", "gb" => "GB", "au" => "AU", "ca" => "CA", "nz" => "NZ"}
@@ -83,6 +97,7 @@ defmodule MediaCentaur.Search.TitleMatcher do
       identity ->
         result.title
         |> Parser.parse()
+        |> Parser.with_implied_season(criteria.season_count)
         |> matches_criteria?(criteria, identity)
     end
   end
@@ -131,7 +146,7 @@ defmodule MediaCentaur.Search.TitleMatcher do
   def coverage(%SearchResult{title: title} = result, %Criteria{type: :tmdb, tmdb_type: :tv} = criteria) do
     identity = compare_external_ids(result, criteria)
 
-    case {identity, ReleaseCoverage.classify(title)} do
+    case {identity, ReleaseCoverage.classify(title, criteria.season_count)} do
       {:mismatch, _scope} ->
         :no_match
 
@@ -205,8 +220,13 @@ defmodule MediaCentaur.Search.TitleMatcher do
         |> String.trim()
         |> title_verified?(criteria, identity)
 
+      # A scope read from a name with no scope token: the whole-series
+      # pack of a one-season show (`ReleaseCoverage.classify/2`).
       _no_scope_token ->
-        false
+        title
+        |> String.replace(@bracketed_block, " ")
+        |> String.replace(@specials_tail, "")
+        |> title_verified?(criteria, identity)
     end
   end
 

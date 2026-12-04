@@ -26,6 +26,7 @@ defmodule MediaCentaur.Search.Criteria do
     :tvdb_id,
     :original_title,
     :available_from,
+    :season_count,
     origin_country: []
   ]
 
@@ -63,6 +64,11 @@ defmodule MediaCentaur.Search.Criteria do
           # posted earlier is rejected (`Assessment`, `:published_early`).
           # Nil — the caller has no date — rejects nothing.
           available_from: Date.t() | nil,
+          # The show's count of regular seasons (TV), specials not
+          # counted. Decides how a release name with no season marker is
+          # read: `Parser.implied_season/1`. Nil — the caller does not
+          # know it — reads no such name.
+          season_count: pos_integer() | nil,
           # TMDB `origin_country` ISO codes for the show (TV only, e.g.
           # `["US"]`). Lets `TitleMatcher` accept scene country tags
           # (`Title.US.S01`) that release groups append to disambiguate

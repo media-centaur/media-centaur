@@ -984,4 +984,164 @@ defmodule MediaCentaur.ParserTest do
       assert Parser.search_params(parsed) == {"Sample Movie", 2010}
     end
   end
+
+  # ─── Fansub release names ─────────────────────────────────────────────────
+  # `[Group] Title - NN [CRC]`: a group tag, the title, an absolute episode
+  # number and bracketed blocks. The name states no season, so none is
+  # parsed; `with_implied_season/2` fills it for a one-season show.
+
+  describe "tv — fansub release name (group tag, absolute episode number)" do
+    test "group tag, title, episode and checksum tag" do
+      result = Parser.parse("/downloads/[Group] Sample Show! - 05 [246819ED].mkv")
+
+      assert result.type == :tv
+      assert result.title == "Sample Show!"
+      assert result.season == nil
+      assert result.episode == 5
+    end
+
+    test "the same name as a release title, with no file extension" do
+      result = Parser.parse("[Group] Sample Show! - 11 [97E57A8F]")
+
+      assert result.type == :tv
+      assert result.title == "Sample Show!"
+      assert result.season == nil
+      assert result.episode == 11
+    end
+
+    test "dot-separated, the episode joined to the title by a bare hyphen" do
+      result = Parser.parse("[GroupSubs].Sample.Show!-10.[BD.1920x1080.x265.10Bit.AAC]")
+
+      assert result.type == :tv
+      assert result.title == "Sample Show!"
+      assert result.season == nil
+      assert result.episode == 10
+    end
+
+    test "no spaces round the hyphen, a bracketed quality block" do
+      result = Parser.parse("/downloads/[Group2] Sample Show-07 [BD 1920x1080 x.264 FLACx2].mkv")
+
+      assert result.type == :tv
+      assert result.title == "Sample Show"
+      assert result.episode == 7
+    end
+
+    test "a parenthesised quality block" do
+      result = Parser.parse("[Group2] Sample Show - 09 (BD 1920x1080 x.264 FLACx2)")
+
+      assert result.type == :tv
+      assert result.title == "Sample Show"
+      assert result.episode == 9
+    end
+
+    test "a version suffix on the episode number" do
+      result = Parser.parse("[Group] Sample Show! - 03v2 [21C87935]")
+
+      assert result.type == :tv
+      assert result.title == "Sample Show!"
+      assert result.episode == 3
+    end
+
+    test "a final-episode marker after the number" do
+      for name <- [
+            "[Group] Sample Show! - 13 FINAL [98092FFB]",
+            "[Group2] Sample Show! - 16 END (BD 1920x1080 x.264 FLACx2)",
+            "[Group2] Sample Show-16 END [BD 1920x1080 x.264 FLACx2]"
+          ] do
+        result = Parser.parse(name)
+
+        assert result.type == :tv, name
+        assert result.title in ["Sample Show!", "Sample Show"], name
+        assert result.episode in [13, 16], name
+        assert result.season == nil, name
+      end
+    end
+
+    test "two bracketed blocks after the number" do
+      result = Parser.parse("[Group] Sample Show! - 04 [1093909D][500th Release]")
+
+      assert result.type == :tv
+      assert result.title == "Sample Show!"
+      assert result.episode == 4
+    end
+
+    test "a special's label in parentheses after the number" do
+      result = Parser.parse("[Group3] Sample Show! - 15 (OVA02) (540p AV1 Opus)")
+
+      assert result.type == :tv
+      assert result.title == "Sample Show!"
+      assert result.episode == 15
+    end
+
+    test "inside the release's own folder, the file's name is read, not the folder's" do
+      result =
+        Parser.parse(
+          "/downloads/[Group2] Sample Show (BD 1920x1080 x.264 FLACx2)/[Group2] Sample Show - 02 (BD 1920x1080 x.264 FLACx2).mkv"
+        )
+
+      assert result.type == :tv
+      assert result.title == "Sample Show"
+      assert result.season == nil
+      assert result.episode == 2
+    end
+
+    test "inside a season directory the season is the directory's" do
+      result = Parser.parse("/media/tv/Sample Show/Season 1/[Group] Sample Show! - 05 [246819ED].mkv")
+
+      assert result.type == :tv
+      assert result.title == "Sample Show!"
+      assert result.season == 1
+      assert result.episode == 5
+    end
+
+    test "a whole-series pack name has no episode and stays unknown" do
+      for name <- [
+            "[Group4] Sample Show! (BD 540p Hi10 FLAC) [Dual-Audio]",
+            "[Group2] Sample Show-TV + SP",
+            "[GroupSubs] Sample Show! + Specials [BD 1920x1080 x265 10Bit AAC]"
+          ] do
+        assert Parser.parse(name).type == :unknown, name
+      end
+    end
+
+    test "a name with no group tag is not read as a fansub episode" do
+      assert Parser.parse("/downloads/Sample Show - 05.mkv").type == :unknown
+    end
+  end
+
+  describe "implied_season/1 and with_implied_season/2 — the one-season rule" do
+    test "a one-season show implies season 1; any other count implies none" do
+      assert Parser.implied_season(1) == 1
+      assert Parser.implied_season(2) == nil
+      assert Parser.implied_season(0) == nil
+      assert Parser.implied_season(nil) == nil
+    end
+
+    test "an episode with no season takes season 1 on a one-season show" do
+      parsed = Parser.parse("[Group] Sample Show! - 05 [246819ED]")
+
+      assert %{season: 1, episode: 5} = Parser.with_implied_season(parsed, 1)
+    end
+
+    test "the season stays empty on a show with more seasons, or an unknown count" do
+      parsed = Parser.parse("[Group] Sample Show! - 05 [246819ED]")
+
+      assert Parser.with_implied_season(parsed, 3).season == nil
+      assert Parser.with_implied_season(parsed, nil).season == nil
+    end
+
+    test "a season the name states is never replaced" do
+      parsed = Parser.parse("/media/tv/Sample.Show.S02E05.1080p.WEB-DL.mkv")
+
+      assert Parser.with_implied_season(parsed, 1).season == 2
+    end
+
+    test "a result that is not an episode is returned as it is" do
+      movie = Parser.parse("/media/movies/Sample.Movie.2010.1080p.mkv")
+      unknown = Parser.parse("[Group4] Sample Show! (BD 540p Hi10 FLAC) [Dual-Audio]")
+
+      assert Parser.with_implied_season(movie, 1) == movie
+      assert Parser.with_implied_season(unknown, 1) == unknown
+    end
+  end
 end

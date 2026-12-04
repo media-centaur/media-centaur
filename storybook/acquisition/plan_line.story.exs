@@ -3,7 +3,7 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PlanLine do
   One line of the plan board's manifest (UIDR-029 as amended 2026-11-06):
   a release with the episode cells it covers, or a group of cells
   sharing one outcome with that outcome's decision at the line's end.
-  The lines come from the real projection, `Plans.Board.assemble/2`,
+  The lines come from the real projection, `Plans.Board.assemble/3`,
   over plan units, so a story can never show a line the app would not
   build. Cells speak the shared vocabulary (`CellVocabulary`): assigned
   cells in a release line fuse into its capsule; a lower-quality cell is
@@ -184,7 +184,7 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PlanLine do
     }
 
     plan
-    |> Board.assemble(units)
+    |> Board.assemble(units, nil)
     |> Map.fetch!(:lines)
     |> Enum.find(fn line -> line.kind == kind and (is_nil(guid) or line.release.guid == guid) end)
   end

@@ -9,7 +9,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.PlanBoard do
   the releases, the gap labels, the below-preference total, a movie's
   gap unit — are functions of the lines, never fields beside them.
 
-  Built by `MediaCentaur.Acquisition.Plans.Board.assemble/2` (pure, from
+  Built by `MediaCentaur.Acquisition.Plans.Board.assemble/3` (pure, from
   the plan's units) through `Board.build/1`; re-built on every
   `PlanEvents.Changed` (the durable plan rows are the state of record).
   """
@@ -302,14 +302,19 @@ defmodule MediaCentaur.Acquisition.ViewModels.PlanBoard do
   a release whose *physical* scope (re-classified from its title)
   covers units claimed by other releases gets one `Overlap` pointing
   at itself — excluding the container is the resolution that keeps
-  the user's narrower choice. Pure; the planner never creates this
-  state, only swap-picker choices do.
+  the user's narrower choice. `season_count` is the show's count of
+  regular seasons (`nil` when not known), which the scope of a name with
+  no season marker depends on (`Search.ReleaseCoverage.classify/2`).
+  Pure; the planner never creates this state, only swap-picker choices do.
   """
-  @spec overlaps([Release.t()], %{String.t() => [{pos_integer() | nil, pos_integer() | nil}]}) ::
-          [Overlap.t()]
-  def overlaps(releases, claims) when is_list(releases) and is_map(claims) do
+  @spec overlaps(
+          [Release.t()],
+          %{String.t() => [{pos_integer() | nil, pos_integer() | nil}]},
+          pos_integer() | nil
+        ) :: [Overlap.t()]
+  def overlaps(releases, claims, season_count) when is_list(releases) and is_map(claims) do
     Enum.flat_map(releases, fn release ->
-      scope = ReleaseCoverage.classify(release.title)
+      scope = ReleaseCoverage.classify(release.title, season_count)
 
       shadowed =
         for {guid, units} <- claims,

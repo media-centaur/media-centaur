@@ -159,7 +159,7 @@ defmodule MediaCentaur.Acquisition do
     CancelReasons,
     Corpus,
     Cours,
-    FirstRelease,
+    StoredFacts,
     Target,
     TargetEvents,
     Targets
@@ -568,7 +568,7 @@ defmodule MediaCentaur.Acquisition do
       case Recipe.for_unit(pursuit, unit) do
         %Recipe{type: :tmdb} = recipe ->
           criteria =
-            recipe |> Recipe.to_criteria() |> Cours.with_run(pursuit.tmdb_id) |> FirstRelease.stamp()
+            recipe |> Recipe.to_criteria() |> Cours.with_run(pursuit.tmdb_id) |> StoredFacts.stamp()
 
           criteria
           |> search_for_title(search_opts)

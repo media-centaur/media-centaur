@@ -220,7 +220,12 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadata do
     {:ok, metadata}
   end
 
+  # A name with an episode and no season (a fansub release name) takes
+  # the season the show's season count implies — season 1 on a one-season
+  # show, none otherwise (`Parser.implied_season/1`) — before its position
+  # is judged. Without one it diverts, as before.
   defp build_tv(tmdb_id, data, parsed) do
+    parsed = Parser.with_implied_season(parsed, data["number_of_seasons"])
     entity_attrs = Mapper.tv_attrs(tmdb_id, data)
     images = build_images(data)
 

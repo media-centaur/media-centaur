@@ -11,7 +11,7 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PlanModal do
   under the quality preference), unfound (amber hollow), dropped
   (struck through) — is the same language the pursuit card's segmented
   progress and the UnitBoard drill-down speak. Boards come from the
-  real projection, `Plans.Board.assemble/2`.
+  real projection, `Plans.Board.assemble/3`.
   """
 
   use PhoenixStorybook.Story, :component
@@ -704,7 +704,7 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PlanModal do
     }
   end
 
-  # Boards go through the real projection, `Board.assemble/2`, over plan
+  # Boards go through the real projection, `Board.assemble/3`, over plan
   # units — the stories can never drift from the lines the app builds.
   defp board(:planning) do
     assemble(story_plan(status: "planning"), [
@@ -789,7 +789,7 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PlanModal do
     )
   end
 
-  defp assemble(plan, units), do: MediaCentaur.Acquisition.Plans.Board.assemble(plan, units)
+  defp assemble(plan, units), do: MediaCentaur.Acquisition.Plans.Board.assemble(plan, units, nil)
 
   defp story_plan(attrs \\ []) do
     struct!(

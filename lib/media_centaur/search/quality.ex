@@ -5,6 +5,9 @@ defmodule MediaCentaur.Search.Quality do
   Quality tiers:
   - `:uhd_4k` — 2160p, 4K, or UHD markers (preferred)
   - `:hd_1080p` — 1080p markers (acceptable)
+
+  A resolution written as width × height (`1920x1080`, `3840x2160`,
+  `1280x720`), as fansub release names write it, reads as the same tier.
   - `nil` — unknown or below-threshold quality (filtered out in automated grabs)
   - `:pre_release` — a cinema recording or pre-retail copy (see below)
 
@@ -151,8 +154,8 @@ defmodule MediaCentaur.Search.Quality do
     cond do
       label = pre_release_label(downcased) -> label
       uhd_4k?(downcased) -> "4K"
-      String.contains?(downcased, "1080p") -> "1080p"
-      String.contains?(downcased, "720p") -> "720p"
+      hd_1080p?(downcased) -> "1080p"
+      String.contains?(downcased, ["720p", "1280x720"]) -> "720p"
       String.contains?(downcased, "576p") -> "576p"
       String.contains?(downcased, "480p") -> "480p"
       String.contains?(downcased, "dvdrip") -> "DVD"
@@ -224,14 +227,12 @@ defmodule MediaCentaur.Search.Quality do
   end
 
   defp uhd_4k?(downcased) do
-    String.contains?(downcased, "2160p") or
+    String.contains?(downcased, ["2160p", "3840x2160"]) or
       String.contains?(downcased, "4k") or
       String.contains?(downcased, " uhd") or
       String.contains?(downcased, ".uhd") or
       String.contains?(downcased, "-uhd")
   end
 
-  defp hd_1080p?(downcased) do
-    String.contains?(downcased, "1080p")
-  end
+  defp hd_1080p?(downcased), do: String.contains?(downcased, ["1080p", "1920x1080"])
 end

@@ -334,4 +334,27 @@ defmodule MediaCentaur.Search.QualityTest do
       end
     end
   end
+
+  describe "a resolution written as width x height" do
+    test "1920x1080 is 1080p" do
+      title = "[Group2] Sample Show - 09 (BD 1920x1080 x.264 FLACx2)"
+
+      assert Quality.parse(title) == :hd_1080p
+      assert Quality.display_label(title) == "1080p"
+    end
+
+    test "3840x2160 is 4K" do
+      title = "[Group2] Sample Show - 09 (BD 3840x2160 x265 FLAC)"
+
+      assert Quality.parse(title) == :uhd_4k
+      assert Quality.display_label(title) == "4K"
+    end
+
+    test "1280x720 is below the ladder and reads 720p" do
+      title = "[Group2] Sample Show - 09 [BD 1280x720 x264 AAC]"
+
+      assert Quality.parse(title) == nil
+      assert Quality.display_label(title) == "720p"
+    end
+  end
 end

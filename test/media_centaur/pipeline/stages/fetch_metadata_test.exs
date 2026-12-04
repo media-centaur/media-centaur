@@ -587,4 +587,46 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadataTest do
       refute_received {:enriched, _metadata}
     end
   end
+
+  describe "a TV file whose name numbers an episode and no season" do
+    defp fansub_payload do
+      payload_for(%{
+        tmdb_id: 1396,
+        tmdb_type: :tv,
+        type: :tv,
+        title: "Sample Show",
+        season: nil,
+        episode: 1,
+        file_path: "/downloads/[Group] Sample Show - 01 [246819ED].mkv"
+      })
+    end
+
+    test "is season 1 on a one-season show, and is not diverted" do
+      stub_routes([
+        {"/tv/1396/season/1", season_detail()},
+        {"/tv/1396",
+         tv_detail(%{
+           "number_of_seasons" => 1,
+           "seasons" => [%{"season_number" => 0}, %{"season_number" => 1}]
+         })}
+      ])
+
+      assert {:ok, result} = FetchMetadata.run(fansub_payload())
+
+      assert result.metadata.divert == nil
+      assert result.metadata.season.season_number == 1
+      assert result.metadata.season.episode.attrs.episode_number == 1
+    end
+
+    test "diverts on a show with several seasons, claiming no season" do
+      stub_routes([
+        {"/tv/1396", tv_detail(%{"seasons" => [%{"season_number" => 1}, %{"season_number" => 2}]})}
+      ])
+
+      assert {:ok, result} = FetchMetadata.run(fansub_payload())
+
+      assert result.metadata.season == nil
+      assert %{claimed_season: nil, claimed_episode: 1} = result.metadata.divert
+    end
+  end
 end

@@ -24,7 +24,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.PlanBoardOverlapTest do
       "pack-s1" => [{1, 1}, {1, 2}, {1, 3}]
     }
 
-    assert [overlap] = PlanBoard.overlaps(releases, claims)
+    assert [overlap] = PlanBoard.overlaps(releases, claims, nil)
     assert overlap.exclude_guid == "pack-1-9"
     assert overlap.exclude_unit_id == "unit-a"
     assert overlap.description =~ "Seasons 1–9 pack also contains 3 episodes"
@@ -43,7 +43,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.PlanBoardOverlapTest do
       "pack-s2" => [{2, 1}, {2, 2}]
     }
 
-    assert PlanBoard.overlaps(releases, claims) == []
+    assert PlanBoard.overlaps(releases, claims, nil) == []
   end
 
   test "a single shadowed episode reads grammatically" do
@@ -57,7 +57,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.PlanBoardOverlapTest do
       "e1-uhd" => [{1, 1}]
     }
 
-    assert [overlap] = PlanBoard.overlaps(releases, claims)
+    assert [overlap] = PlanBoard.overlaps(releases, claims, nil)
     assert overlap.exclude_guid == "pack-s1"
     assert overlap.description =~ "Season 1 pack also contains 1 episode assigned"
   end
@@ -73,13 +73,36 @@ defmodule MediaCentaur.Acquisition.ViewModels.PlanBoardOverlapTest do
       "pack-s1" => [{1, 1}]
     }
 
-    assert PlanBoard.overlaps(releases, claims) == []
+    assert PlanBoard.overlaps(releases, claims, nil) == []
   end
 
   test "movie boards (nil season/episode units) produce no overlaps" do
     releases = [release("movie", "Sample.Movie.2010.1080p.BluRay", nil, "unit-a")]
     claims = %{"movie" => [{nil, nil}]}
 
-    assert PlanBoard.overlaps(releases, claims) == []
+    assert PlanBoard.overlaps(releases, claims, nil) == []
+  end
+
+  test "a whole-series pack with no season marker overlaps on a one-season show" do
+    releases = [
+      release("pack", "[Group] Sample Show (BD 1920x1080 x.264 FLAC)", "Complete series", "unit-a"),
+      release("single", "[Group2] Sample Show - 03 [246819ED]", nil, "unit-b")
+    ]
+
+    claims = %{"pack" => [{1, 1}, {1, 2}], "single" => [{1, 3}]}
+
+    assert [overlap] = PlanBoard.overlaps(releases, claims, 1)
+    assert overlap.exclude_guid == "pack"
+  end
+
+  test "the same pack's scope is not read when the season count is not known" do
+    releases = [
+      release("pack", "[Group] Sample Show (BD 1920x1080 x.264 FLAC)", "Complete series", "unit-a"),
+      release("single", "[Group2] Sample Show - 03 [246819ED]", nil, "unit-b")
+    ]
+
+    claims = %{"pack" => [{1, 1}, {1, 2}], "single" => [{1, 3}]}
+
+    assert PlanBoard.overlaps(releases, claims, nil) == []
   end
 end

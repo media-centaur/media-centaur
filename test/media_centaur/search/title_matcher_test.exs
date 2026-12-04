@@ -444,4 +444,95 @@ defmodule MediaCentaur.Search.TitleMatcherTest do
       refute TitleMatcher.matches?(result("Sample.Show.US.S01E01.1080p.WEB-DL.x264-GROUP"), criteria)
     end
   end
+
+  describe "a fansub release name — no season marker, read by the show's season count" do
+    defp one_season(attrs \\ %{}),
+      do: tv_criteria(Map.merge(%{title: "Sample Show!", season_count: 1}, attrs))
+
+    test "matches?/2 takes the absolute episode as season 1 of a one-season show" do
+      criteria = one_season(%{season_number: 1, episode_number: 5})
+
+      assert TitleMatcher.matches?(result("[Group] Sample Show! - 05 [246819ED]"), criteria)
+
+      assert TitleMatcher.matches?(
+               result("[GroupSubs].Sample.Show!-05.[BD.1920x1080.x265.10Bit.AAC]"),
+               criteria
+             )
+
+      refute TitleMatcher.matches?(result("[Group] Sample Show! - 06 [246819ED]"), criteria)
+      refute TitleMatcher.matches?(result("[Group] Another Show - 05 [246819ED]"), criteria)
+    end
+
+    test "matches?/2 reads nothing from it on a show with several seasons, or an unknown count" do
+      name = result("[Group] Sample Show! - 05 [246819ED]")
+
+      refute TitleMatcher.matches?(
+               name,
+               one_season(%{season_count: 3, season_number: 1, episode_number: 5})
+             )
+
+      refute TitleMatcher.matches?(
+               name,
+               one_season(%{season_count: nil, season_number: 1, episode_number: 5})
+             )
+    end
+
+    test "coverage/2 is the season-1 episode" do
+      assert TitleMatcher.coverage(result("[Group] Sample Show! - 05 [246819ED]"), one_season()) ==
+               {:ok, {:episode, 1, 5}}
+
+      assert TitleMatcher.coverage(
+               result("[Group2] Sample Show-16 END [BD 1920x1080 x.264 FLACx2]"),
+               one_season()
+             ) ==
+               {:ok, {:episode, 1, 16}}
+    end
+
+    test "coverage/2 is no match on any other show" do
+      name = result("[Group] Sample Show! - 05 [246819ED]")
+
+      assert TitleMatcher.coverage(name, one_season(%{season_count: 2})) == :no_match
+      assert TitleMatcher.coverage(name, one_season(%{season_count: nil})) == :no_match
+      assert TitleMatcher.coverage(name, one_season(%{title: "Another Show"})) == :no_match
+    end
+
+    test "a whole-series pack is the complete series of a one-season show" do
+      for name <- [
+            "[Group4] Sample Show! (BD 540p Hi10 FLAC) [Dual-Audio]",
+            "[Group5] (Sharpened) Sample Show! [BD 720p Hi10 FLAC]",
+            "[Group2] Sample Show-TV + SP",
+            "[GroupSubs] Sample Show! + Specials [BD 1920x1080 x265 10Bit AAC]"
+          ] do
+        assert TitleMatcher.coverage(result(name), one_season()) == {:ok, :series}, name
+      end
+    end
+
+    test "a pack whose name is not the title alone is no match" do
+      for name <- [
+            "[Group4] Sample Show! Soundtrack (FLAC)",
+            "[Group4] Sample Show! 2 (BD 1080p)",
+            "[Group4] Another Show (BD 1080p)"
+          ] do
+        assert TitleMatcher.coverage(result(name), one_season()) == :no_match, name
+      end
+    end
+
+    test "a whole-series pack is no match on a show with several seasons" do
+      pack = result("[Group4] Sample Show! (BD 540p Hi10 FLAC) [Dual-Audio]")
+
+      assert TitleMatcher.coverage(pack, one_season(%{season_count: 12})) == :no_match
+    end
+
+    test "covers?/2 — a number past the wanted episode is another episode, a pack contains it" do
+      wanted = one_season(%{season_number: 1, episode_number: 5})
+
+      assert TitleMatcher.covers?(result("[Group] Sample Show! - 05 [246819ED]"), wanted)
+      refute TitleMatcher.covers?(result("[Group3] Sample Show! - 14 (OVA01) (540p AV1 Opus)"), wanted)
+
+      assert TitleMatcher.covers?(
+               result("[Group4] Sample Show! (BD 540p Hi10 FLAC) [Dual-Audio]"),
+               wanted
+             )
+    end
+  end
 end

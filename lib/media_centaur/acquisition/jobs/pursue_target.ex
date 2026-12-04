@@ -96,7 +96,7 @@ defmodule MediaCentaur.Acquisition.Jobs.PursueTarget do
     AutoGrabSettings,
     Corpus,
     Cours,
-    FirstRelease,
+    StoredFacts,
     InfoHash,
     Target,
     TargetEvents,
@@ -263,7 +263,7 @@ defmodule MediaCentaur.Acquisition.Jobs.PursueTarget do
       |> Recipe.for_unit(unit)
       |> Recipe.to_criteria()
       |> Cours.with_run(pursuit.tmdb_id)
-      |> FirstRelease.stamp()
+      |> StoredFacts.stamp()
 
     case search_until_match(unit, criteria, QueryBuilder.build(criteria), prefs) do
       {:ok, best} -> handle_found(target, pursuit, unit, criteria, best)

@@ -6,85 +6,125 @@ defmodule MediaCentaur.Search.ReleaseCoverageTest do
 
   alias MediaCentaur.Search.ReleaseCoverage
 
-  describe "classify/1 — single episode" do
+  describe "classify/2 — single episode" do
     test "standard SxxExx" do
-      assert ReleaseCoverage.classify("Sample.Show.S01E03.1080p.WEB-DL.x264-GROUP") ==
+      assert ReleaseCoverage.classify("Sample.Show.S01E03.1080p.WEB-DL.x264-GROUP", nil) ==
                {:episode, 1, 3}
 
-      assert ReleaseCoverage.classify("Sample Show S02E11 720p") == {:episode, 2, 11}
+      assert ReleaseCoverage.classify("Sample Show S02E11 720p", nil) == {:episode, 2, 11}
     end
   end
 
-  describe "classify/1 — episode span" do
+  describe "classify/2 — episode span" do
     test "SxxEyy-Ezz" do
-      assert ReleaseCoverage.classify("Sample.Show.S01E01-E05.1080p.WEB-DL") ==
+      assert ReleaseCoverage.classify("Sample.Show.S01E01-E05.1080p.WEB-DL", nil) ==
                {:episodes, 1, 1, 5}
     end
 
     test "SxxEyy-zz (no second E)" do
-      assert ReleaseCoverage.classify("Sample.Show.S01E01-05.1080p") == {:episodes, 1, 1, 5}
+      assert ReleaseCoverage.classify("Sample.Show.S01E01-05.1080p", nil) == {:episodes, 1, 1, 5}
     end
 
     test "en-dash separator (SxxEyy–Ezz)" do
-      assert ReleaseCoverage.classify("Sample.Show.S01E01–E05.1080p.WEB-DL") ==
+      assert ReleaseCoverage.classify("Sample.Show.S01E01–E05.1080p.WEB-DL", nil) ==
                {:episodes, 1, 1, 5}
     end
   end
 
-  describe "classify/1 — season pack" do
+  describe "classify/2 — season pack" do
     test "bare season marker" do
-      assert ReleaseCoverage.classify("Sample.Show.S02.1080p.WEB-DL.x264-GROUP") == {:season, 2}
+      assert ReleaseCoverage.classify("Sample.Show.S02.1080p.WEB-DL.x264-GROUP", nil) == {:season, 2}
     end
 
     test "Season N wording" do
-      assert ReleaseCoverage.classify("Sample Show Season 2 1080p WEB-DL") == {:season, 2}
-      assert ReleaseCoverage.classify("Sample.Show.Season.3.COMPLETE.1080p") == {:season, 3}
+      assert ReleaseCoverage.classify("Sample Show Season 2 1080p WEB-DL", nil) == {:season, 2}
+      assert ReleaseCoverage.classify("Sample.Show.Season.3.COMPLETE.1080p", nil) == {:season, 3}
     end
 
     test "season marker with COMPLETE token" do
-      assert ReleaseCoverage.classify("Sample.Show.S02.COMPLETE.1080p.WEB-DL") == {:season, 2}
+      assert ReleaseCoverage.classify("Sample.Show.S02.COMPLETE.1080p.WEB-DL", nil) == {:season, 2}
     end
   end
 
-  describe "classify/1 — multi-season range" do
+  describe "classify/2 — multi-season range" do
     test "S01-S05" do
-      assert ReleaseCoverage.classify("Sample.Show.S01-S05.1080p.WEB-DL.x264") ==
+      assert ReleaseCoverage.classify("Sample.Show.S01-S05.1080p.WEB-DL.x264", nil) ==
                {:seasons, 1, 5}
     end
 
     test "S01-03 (no second S)" do
-      assert ReleaseCoverage.classify("Sample.Show.S01-03.COMPLETE.1080p") == {:seasons, 1, 3}
+      assert ReleaseCoverage.classify("Sample.Show.S01-03.COMPLETE.1080p", nil) == {:seasons, 1, 3}
     end
 
     test "en-dash separator (Sxx–Syy)" do
-      assert ReleaseCoverage.classify("Sample.Show.S01–S05.1080p.WEB-DL.x264") ==
+      assert ReleaseCoverage.classify("Sample.Show.S01–S05.1080p.WEB-DL.x264", nil) ==
                {:seasons, 1, 5}
     end
 
     test "inverted ranges are nonsense, not packs" do
-      assert ReleaseCoverage.classify("Sample.Show.S05-S01.1080p") == :unknown
+      assert ReleaseCoverage.classify("Sample.Show.S05-S01.1080p", nil) == :unknown
     end
   end
 
-  describe "classify/1 — complete series" do
+  describe "classify/2 — complete series" do
     test "COMPLETE without any season scope" do
-      assert ReleaseCoverage.classify("Sample.Show.COMPLETE.1080p.WEB-DL.x264-GROUP") == :series
+      assert ReleaseCoverage.classify("Sample.Show.COMPLETE.1080p.WEB-DL.x264-GROUP", nil) == :series
     end
 
     test "Complete Series wording" do
-      assert ReleaseCoverage.classify("Sample Show Complete Series 1080p") == :series
-      assert ReleaseCoverage.classify("Sample.Show.The.Complete.Collection.2160p") == :series
+      assert ReleaseCoverage.classify("Sample Show Complete Series 1080p", nil) == :series
+      assert ReleaseCoverage.classify("Sample.Show.The.Complete.Collection.2160p", nil) == :series
     end
   end
 
-  describe "classify/1 — not packs" do
+  describe "classify/2 — not packs" do
     test "movie-shaped titles" do
-      assert ReleaseCoverage.classify("Sample.Movie.2010.1080p.BluRay.x264-GROUP") == :unknown
+      assert ReleaseCoverage.classify("Sample.Movie.2010.1080p.BluRay.x264-GROUP", nil) == :unknown
     end
 
     test "resolution tokens don't read as seasons" do
       # 2160p / x265 / 5.1 must never parse as season scope.
-      assert ReleaseCoverage.classify("Sample.Movie.2160p.x265.5.1-GROUP") == :unknown
+      assert ReleaseCoverage.classify("Sample.Movie.2160p.x265.5.1-GROUP", nil) == :unknown
+    end
+  end
+
+  describe "classify/2 — a name with no season marker, on a one-season show" do
+    test "an absolute episode number is that episode of season 1" do
+      assert ReleaseCoverage.classify("[Group] Sample Show! - 05 [246819ED]", 1) == {:episode, 1, 5}
+
+      assert ReleaseCoverage.classify("[GroupSubs].Sample.Show!-10.[BD.1920x1080.x265.10Bit.AAC]", 1) ==
+               {:episode, 1, 10}
+    end
+
+    test "a group-tagged name with no episode number is the whole series" do
+      assert ReleaseCoverage.classify("[Group4] Sample Show! (BD 540p Hi10 FLAC) [Dual-Audio]", 1) ==
+               :series
+
+      assert ReleaseCoverage.classify("[Group2] Sample Show-TV + SP", 1) == :series
+    end
+
+    test "a name with no group tag and no scope token stays unknown" do
+      assert ReleaseCoverage.classify("Sample.Movie.2010.1080p.BluRay.x264-GROUP", 1) == :unknown
+      assert ReleaseCoverage.classify("Sample Show - 05", 1) == :unknown
+    end
+
+    test "a season marker in the name is read as written, whatever the count" do
+      assert ReleaseCoverage.classify("Sample.Show.S02E03.1080p.WEB-DL", 1) == {:episode, 2, 3}
+      assert ReleaseCoverage.classify("[Group] Sample Show S01 [BD 1080p]", 3) == {:season, 1}
+    end
+  end
+
+  describe "classify/2 — a name with no season marker, on any other show" do
+    test "nothing is read from it on a show with several seasons" do
+      assert ReleaseCoverage.classify("[Group] Sample Show! - 05 [246819ED]", 4) == :unknown
+
+      assert ReleaseCoverage.classify("[Group4] Sample Show! (BD 540p Hi10 FLAC) [Dual-Audio]", 4) ==
+               :unknown
+    end
+
+    test "nor when the season count is not known" do
+      assert ReleaseCoverage.classify("[Group] Sample Show! - 05 [246819ED]", nil) == :unknown
+      assert ReleaseCoverage.classify("[Group2] Sample Show-TV + SP", nil) == :unknown
     end
   end
 

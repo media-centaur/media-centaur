@@ -1,6 +1,6 @@
 defmodule MediaCentaur.Acquisition.Plans.BoardTest do
   @moduledoc """
-  The manifest (campaign plan-modal, M3): `Board.assemble/2` projects a
+  The manifest (campaign plan-modal, M3): `Board.assemble/3` projects a
   plan's units into lines — every episode drawn once, inside the line
   that explains its outcome — and the board's summaries are functions of
   those lines. Pure: no database, `PlanUnit` structs in, a `PlanBoard`
@@ -53,7 +53,7 @@ defmodule MediaCentaur.Acquisition.Plans.BoardTest do
     )
   end
 
-  describe "assemble/2 — release lines" do
+  describe "assemble/3 — release lines" do
     test "release lines come first, ordered by their first episode, each with its rows and facts" do
       units = [
         found(2, 1, "single", @single_title),
@@ -62,7 +62,7 @@ defmodule MediaCentaur.Acquisition.Plans.BoardTest do
         found(1, 3, "pack", @pack_title)
       ]
 
-      board = Board.assemble(plan(), units)
+      board = Board.assemble(plan(), units, nil)
 
       assert [
                %PlanBoard.Line{kind: :release, release: pack, rows: [pack_row]},
@@ -92,7 +92,7 @@ defmodule MediaCentaur.Acquisition.Plans.BoardTest do
         found(1, 3, "pack", @pack_title)
       ]
 
-      board = Board.assemble(plan(), units)
+      board = Board.assemble(plan(), units, nil)
 
       assert [
                %PlanBoard.Line{release: %{guid: "pack", overlap: overlap}},
@@ -106,7 +106,7 @@ defmodule MediaCentaur.Acquisition.Plans.BoardTest do
     end
   end
 
-  describe "assemble/2 — outcome lines" do
+  describe "assemble/3 — outcome lines" do
     test "outcome lines follow the releases in order: lower quality, not found, offers, dropped" do
       units = [
         found(1, 1, "single", "Sample.Show.S01E01.1080p.WEB-DL.x264-GRP"),
@@ -123,7 +123,7 @@ defmodule MediaCentaur.Acquisition.Plans.BoardTest do
         unit(2, 1, status: "unfound")
       ]
 
-      board = Board.assemble(plan(), units)
+      board = Board.assemble(plan(), units, nil)
 
       assert Enum.map(board.lines, & &1.kind) == [
                :release,
@@ -177,7 +177,7 @@ defmodule MediaCentaur.Acquisition.Plans.BoardTest do
         unit(2, 1)
       ]
 
-      board = Board.assemble(plan(status: "planning"), units)
+      board = Board.assemble(plan(status: "planning"), units, nil)
 
       assert [%PlanBoard.Line{kind: :release}, %PlanBoard.Line{kind: :searching, rows: rows}] =
                board.lines
@@ -192,7 +192,7 @@ defmodule MediaCentaur.Acquisition.Plans.BoardTest do
     end
 
     test "a ready board with nothing found is one not-found line and reads as empty" do
-      board = Board.assemble(plan(), [unit(1, 1, status: "unfound"), unit(1, 2, status: "unfound")])
+      board = Board.assemble(plan(), [unit(1, 1, status: "unfound"), unit(1, 2, status: "unfound")], nil)
 
       assert [%PlanBoard.Line{kind: :not_found}] = board.lines
       assert PlanBoard.releases(board) == []
@@ -202,7 +202,7 @@ defmodule MediaCentaur.Acquisition.Plans.BoardTest do
     end
   end
 
-  describe "assemble/2 — a movie" do
+  describe "assemble/3 — a movie" do
     test "a found movie is one release line; its gap unit id is nil" do
       movie = unit(nil, nil)
 
@@ -216,7 +216,8 @@ defmodule MediaCentaur.Acquisition.Plans.BoardTest do
               assigned_title: "Sample.Movie.2010.1080p.WEB-DL.x264-GRP",
               assigned_scope: "Movie"
             )
-          ]
+          ],
+          nil
         )
 
       assert board.movie?
@@ -229,7 +230,7 @@ defmodule MediaCentaur.Acquisition.Plans.BoardTest do
 
     test "an unfound movie is one not-found line whose unit the rejected list opens on" do
       movie = unit(nil, nil, status: "unfound")
-      board = Board.assemble(plan(tmdb_type: "movie", title: "Sample Movie"), [movie])
+      board = Board.assemble(plan(tmdb_type: "movie", title: "Sample Movie"), [movie], nil)
 
       assert [%PlanBoard.Line{kind: :not_found}] = board.lines
       assert PlanBoard.movie_gap_unit_id(board) == "unit-movie"

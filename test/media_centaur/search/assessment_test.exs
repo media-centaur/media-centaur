@@ -188,4 +188,41 @@ defmodule MediaCentaur.Search.AssessmentTest do
       assert Assessment.accepted?(flagged, ignoring: [:red_flag])
     end
   end
+
+  describe "assess/3 — a fansub release name on a one-season show" do
+    defp one_season_series, do: %{series() | season_count: 1}
+    defp one_season_episode, do: %{episode() | season_count: 1}
+
+    test "the planner's gather takes it as the season-1 episode" do
+      assessment =
+        Assessment.assess(result("[Group] Sample Show - 03 [246819ED]"), one_season_series(),
+          scope: :any
+        )
+
+      assert assessment.reasons == []
+      assert assessment.scope == {:episode, 1, 3}
+    end
+
+    test "an automatic grab of the episode accepts it" do
+      assessment = Assessment.assess(result("[Group] Sample Show - 03 [246819ED]"), one_season_episode())
+
+      assert Assessment.accepted?(assessment)
+    end
+
+    test "another episode's number is the show, and not this episode" do
+      assessment =
+        Assessment.assess(result("[Group] Sample Show - 14 [246819ED]"), one_season_episode(),
+          scope: :covering
+        )
+
+      assert Assessment.reason(assessment) == :coverage
+    end
+
+    test "with no season count it is not the show, as before" do
+      assessment =
+        Assessment.assess(result("[Group] Sample Show - 03 [246819ED]"), series(), scope: :any)
+
+      assert Assessment.reason(assessment) == :identity
+    end
+  end
 end

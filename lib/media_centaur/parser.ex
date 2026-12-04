@@ -21,12 +21,24 @@ defmodule MediaCentaur.Parser do
       Show.Name.S01E05-06.mkv                 # multi-episode (treat as first episode)
       /Show Name/Season 1/S01E05 - Title.mkv  # directory hints used
       /Show Season 1 PACK/Show - Episode 05 - Title.mkv  # season from ancestor directory
+      [Group] Show Name - 05 [1A2B3C4D].mkv   # fansub name: absolute episode, no season
 
   ## Decision Tree
 
   `candidate_name/1` selects the best text source, then pattern matching
-  (TV → season pack → movie → unknown) classifies the result, followed by
-  title cleaning.
+  (TV → season pack → movie → fansub episode → unknown) classifies the
+  result, followed by title cleaning.
+
+  **Fansub release name:** `[Group] Title - NN [CRC]` — a leading group
+  tag, the title, an absolute episode number (a version `v2` or a final
+  marker `END` / `FINAL` may follow it) and nothing after it but bracketed
+  or parenthesised blocks. It is tried last, after every other shape has
+  declined the name, so it can only classify a name that would otherwise
+  be `:unknown`. It reads the file's own name, never the directory-joined
+  candidate: the join would put the show's name ahead of the group tag.
+  The name states no season, so `season` is nil unless a season directory
+  supplies one. `with_implied_season/2` fills it once the show is known —
+  the parser never guesses a season from a name.
 
   **`candidate_name/1` fallback chain:**
 
@@ -100,6 +112,32 @@ defmodule MediaCentaur.Parser do
   def effective_media_type(%Result{type: :extra}), do: :movie
   def effective_media_type(%Result{type: type}), do: type
 
+  @doc """
+  The season a name with no season marker belongs to, given the show's
+  count of regular seasons: season 1 when the show has exactly one, no
+  season otherwise (an unknown count included).
+
+  This is the one-season rule. An absolute episode number or a
+  whole-series pack on a show with several seasons could belong to any of
+  them, so nothing is implied there. Every reader of an unmarked name —
+  `Search.ReleaseCoverage`, `Search.TitleMatcher`, the import's
+  `Pipeline.Stages.FetchMetadata` — asks here instead of restating it.
+  """
+  @spec implied_season(integer() | nil) :: 1 | nil
+  def implied_season(1), do: 1
+  def implied_season(_season_count), do: nil
+
+  @doc """
+  A parsed episode that names no season, given the season the show's
+  season count implies (`implied_season/1`). A result with a season, with
+  no episode, or of another type is returned as it is.
+  """
+  @spec with_implied_season(Result.t(), integer() | nil) :: Result.t()
+  def with_implied_season(%Result{type: :tv, season: nil, episode: episode} = result, season_count)
+      when is_integer(episode), do: %{result | season: implied_season(season_count)}
+
+  def with_implied_season(%Result{} = result, _season_count), do: result
+
   @default_extras_dirs ~w(extras featurettes bonus sample samples)
   @default_extras_dirs_multi_word ["special features", "behind the scenes", "deleted scenes"]
 
@@ -129,6 +167,13 @@ defmodule MediaCentaur.Parser do
   # "Show Name - Episode 01 - Title". Only classifies as TV when an ancestor
   # directory supplies the season (see parse_episode_word/2).
   @tv_episode_word_pattern ~r/^(.+?)[.\s_-]+Episode[.\s_]+(\d{1,3})(?:[.\s_-]+(.+?))?$/i
+
+  # Fansub release name — "[Group] Show Name - 05 [1A2B3C4D]". A leading
+  # group tag, the title, a hyphen, an absolute episode number (optional
+  # version "v2", optional END / FINAL), then only bracketed or
+  # parenthesised blocks to the end. The group tag and the block-only tail
+  # are what keep an ordinary "Title - 05" from matching.
+  @fansub_episode_pattern ~r/^\[[^\]]+\][\s._]*(.+?)[\s._]*-[\s._]*(\d{1,3})(?:v\d+)?(?:[\s._]+(?:END|FINAL))?(?:[\s._]*(?:\[[^\]]*\]|\([^)]*\)))*$/i
 
   # Season-only pack pattern (no episode number)
   @season_pack_pattern ~r/^(.+?)[.\s_-]*[Ss](\d{1,2})[.\s_-]/i
@@ -178,6 +223,9 @@ defmodule MediaCentaur.Parser do
 
           match = Regex.run(@year_pattern, candidate, capture: :all_but_first) ->
             parse_movie(file_path, candidate, match)
+
+          result = parse_fansub_episode(file_path) ->
+            result
 
           true ->
             parse_unknown(file_path, candidate)
@@ -671,6 +719,32 @@ defmodule MediaCentaur.Parser do
     Enum.find_value([parent, grandparent], fn dir ->
       dir && (extract_season_number(dir) || extract_embedded_season(dir))
     end)
+  end
+
+  # ---------------------------------------------------------------------------
+  # Fansub release name ("[Group] Show - 05 [CRC]")
+  # Read from the file's own name. The season is a season directory's when
+  # there is one; the name itself never states it.
+  # ---------------------------------------------------------------------------
+
+  defp parse_fansub_episode(file_path) do
+    base = base_without_media_extension(file_path)
+
+    with [raw_title, raw_episode] <-
+           Regex.run(@fansub_episode_pattern, base, capture: :all_but_first),
+         title when title != "" <- extract_tv_title(raw_title, file_path) do
+      %Result{
+        file_path: file_path,
+        title: title,
+        year: extract_year_from_tv_title(raw_title),
+        type: :tv,
+        season: season_from_ancestors(file_path),
+        episode: String.to_integer(raw_episode),
+        episode_title: nil
+      }
+    else
+      _ -> nil
+    end
   end
 
   # ---------------------------------------------------------------------------

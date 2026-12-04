@@ -17,6 +17,25 @@ defmodule MediaCentaur.Search.ReleaseCoverage do
   | complete series | `Sample.Show.COMPLETE.1080p` | `:series` |
   | anything else | `Sample.Movie.2010.1080p` | `:unknown` |
 
+  ## A name with no season marker
+
+  A fansub release name states no season: `[Group] Sample Show - 05 [CRC]`
+  is an absolute episode number, `[Group] Sample Show (BD 1080p)` a
+  whole-series pack. Which season such a name means depends on the show,
+  so `classify/2` takes the show's count of regular seasons and asks
+  `Parser.implied_season/1` (the one-season rule):
+
+  | shape | season count | result |
+  |---|---|---|
+  | `[Group] Sample Show - 05 [CRC]` | 1 | `{:episode, 1, 5}` |
+  | `[Group] Sample Show (BD 1080p)` | 1 | `:series` |
+  | either | any other, or `nil` (not known) | `:unknown` |
+
+  These are read only after every shape in the first table has declined
+  the name, so a name with a season marker reads as written whatever the
+  count. The whole-series reading needs the leading group tag: a
+  scene-style name with no scope token stays `:unknown`.
+
   False positives grab the wrong thing and false negatives never fall
   back (campaign risk #3) — classification is deliberately
   conservative: inverted ranges are `:unknown`, and `COMPLETE` only
@@ -32,6 +51,7 @@ defmodule MediaCentaur.Search.ReleaseCoverage do
   """
 
   alias MediaCentaur.Format
+  alias MediaCentaur.Parser
 
   @type t ::
           {:episode, pos_integer(), pos_integer()}
@@ -55,6 +75,7 @@ defmodule MediaCentaur.Search.ReleaseCoverage do
   @season_marker ~r/\bS(\d{1,2})\b/i
   @season_wording ~r/\bSeason[\s._-]+(\d{1,2})\b/i
   @complete_marker ~r/\b(?:COMPLETE|Complete[\s._-]+(?:Series|Collection))\b/i
+  @group_tag ~r/^\[[^\]]+\]/
 
   @doc """
   The user-facing label for a coverage scope — what the plan board and
@@ -71,9 +92,14 @@ defmodule MediaCentaur.Search.ReleaseCoverage do
   def scope_label(:series), do: "Complete series"
   def scope_label(:unknown), do: nil
 
-  @doc "Classifies a release title into its coverage scope."
-  @spec classify(String.t()) :: t()
-  def classify(title) when is_binary(title) do
+  @doc """
+  Classifies a release title into its coverage scope, given the show's
+  count of regular seasons (`nil` when it is not known, or when there is
+  no show — a typed query). The count matters only to a name with no
+  season marker; see the module doc.
+  """
+  @spec classify(String.t(), integer() | nil) :: t()
+  def classify(title, season_count) when is_binary(title) do
     cond do
       captures = run(@episode_span, title) ->
         [season, first_episode, last_episode] = captures
@@ -102,6 +128,23 @@ defmodule MediaCentaur.Search.ReleaseCoverage do
         :series
 
       true ->
+        unmarked(title, Parser.implied_season(season_count))
+    end
+  end
+
+  # A name none of the marked shapes claimed. With no implied season it
+  # says nothing; with one, the parser's fansub reading decides.
+  defp unmarked(_title, nil), do: :unknown
+
+  defp unmarked(title, season) do
+    case Parser.parse(title) do
+      %Parser.Result{type: :tv, season: nil, episode: episode} when is_integer(episode) ->
+        {:episode, season, episode}
+
+      %Parser.Result{type: :unknown} ->
+        if Regex.match?(@group_tag, title), do: :series, else: :unknown
+
+      _other_shape ->
         :unknown
     end
   end

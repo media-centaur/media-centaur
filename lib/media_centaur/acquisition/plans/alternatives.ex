@@ -10,7 +10,7 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
   alias MediaCentaur.Acquisition.AutoGrabSettings
   alias MediaCentaur.Acquisition.Corpus
   alias MediaCentaur.Acquisition.CoverageGuard
-  alias MediaCentaur.Acquisition.FirstRelease
+  alias MediaCentaur.Acquisition.StoredFacts
   alias MediaCentaur.Acquisition.Plans
   alias MediaCentaur.Acquisition.Plans.{MatchCriteria, Plan, PlanUnit, SearchOrder}
   alias MediaCentaur.Acquisition.ViewModels.{GapEvidence, PlanBoard}
@@ -154,7 +154,7 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
   # aired after it was posted.
   defp rejected_candidates(%Plan{tmdb_type: "tv"} = plan, gap_units, raw) do
     excluded = gap_units |> Enum.flat_map(& &1.excluded_release_guids) |> MapSet.new()
-    criteria = MatchCriteria.from(plan)
+    criteria = plan |> MatchCriteria.from() |> StoredFacts.stamp()
 
     for result <- raw,
         reason = tv_gap_reason(result, criteria, excluded, gap_units),
@@ -165,7 +165,7 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
 
   defp rejected_candidates(%Plan{tmdb_type: "movie"} = plan, gap_units, raw) do
     excluded = gap_units |> Enum.flat_map(& &1.excluded_release_guids) |> MapSet.new()
-    criteria = plan |> MatchCriteria.from() |> FirstRelease.stamp()
+    criteria = plan |> MatchCriteria.from() |> StoredFacts.stamp()
 
     for result <- raw,
         reason = result |> Assessment.assess(criteria, excluded: excluded) |> Assessment.reason(),
@@ -347,7 +347,7 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
     # A TV unit carries its episode's air date; a movie's first release
     # is read from the stored title.
     criteria =
-      FirstRelease.stamp(%{
+      StoredFacts.stamp(%{
         MatchCriteria.from(plan)
         | season_number: unit.season_number,
           episode_number: unit.episode_number,

@@ -32,6 +32,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.PickTarget do
   """
 
   alias MediaCentaur.Acquisition.CancelReasons
+  alias MediaCentaur.Acquisition.StoredFacts
 
   alias MediaCentaur.Acquisition.Pursuits.Commands.{Helpers, Runner}
   alias MediaCentaur.Acquisition.Pursuits.Events
@@ -90,7 +91,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.PickTarget do
   # The lead unit always; on a TV pursuit, every other live unit whose
   # episode the picked release's scope contains as well.
   defp covered_units(%Pursuit{recipe_type: "tmdb", tmdb_type: "tv"} = pursuit, %Unit{} = lead, result) do
-    scope = ReleaseCoverage.classify(result.title)
+    scope = ReleaseCoverage.classify(result.title, StoredFacts.season_count(pursuit.tmdb_id))
 
     others =
       pursuit.id

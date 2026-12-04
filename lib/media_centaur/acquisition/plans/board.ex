@@ -5,17 +5,22 @@ defmodule MediaCentaur.Acquisition.Plans.Board do
   their first episode, then the outcome lines — searching, lower
   quality only, not found, pack offers, dropped — each carrying the
   cells that share it. `build/1` reads the units once through
-  `Plans.units_for/1` and hands them to `assemble/2`, the pure
-  projection stories and unit tests call directly. Owns no state.
+  `Plans.units_for/1`, and a TV plan's season count from the TMDB store
+  (`StoredFacts.season_count/1`), and hands them to `assemble/3`, the
+  pure projection stories and unit tests call directly. Owns no state.
   """
 
   alias MediaCentaur.Acquisition.Plans
   alias MediaCentaur.Acquisition.Plans.{Plan, PlanUnit}
+  alias MediaCentaur.Acquisition.StoredFacts
   alias MediaCentaur.Acquisition.ViewModels.PlanBoard
 
-  @doc "Builds the board for a plan: one units query, then `assemble/2`."
+  @doc "Builds the board for a plan: one units query, the season count, then `assemble/3`."
   @spec build(Plan.t()) :: PlanBoard.t()
-  def build(%Plan{} = plan), do: assemble(plan, Plans.units_for(plan.id))
+  def build(%Plan{} = plan), do: assemble(plan, Plans.units_for(plan.id), season_count(plan))
+
+  defp season_count(%Plan{tmdb_type: "tv", tmdb_id: tmdb_id}), do: StoredFacts.season_count(tmdb_id)
+  defp season_count(%Plan{}), do: nil
 
   @doc """
   Projects a plan and its units into the board. Pure.
@@ -25,10 +30,12 @@ defmodule MediaCentaur.Acquisition.Plans.Board do
   (a planning plan's pending units), the below-preference line, the
   not-found line, one offer line per pack the planner set aside, the
   dropped line (excluded units). Each outcome line's cells are grouped
-  by season in episode order.
+  by season in episode order. `season_count` is the show's count of
+  regular seasons, `nil` when it is not known; the overlap warning reads
+  each release's scope with it (`PlanBoard.overlaps/3`).
   """
-  @spec assemble(Plan.t(), [PlanUnit.t()]) :: PlanBoard.t()
-  def assemble(%Plan{} = plan, units) when is_list(units) do
+  @spec assemble(Plan.t(), [PlanUnit.t()], pos_integer() | nil) :: PlanBoard.t()
+  def assemble(%Plan{} = plan, units, season_count) when is_list(units) do
     planning? = plan.status == "planning"
     cells = Map.new(units, &{&1.id, cell(&1, planning?)})
     found = Enum.filter(units, &(&1.status == "found"))
@@ -40,7 +47,7 @@ defmodule MediaCentaur.Acquisition.Plans.Board do
       error: plan.error,
       wanted: Enum.count(units, &(&1.status != "excluded")),
       covered: length(found),
-      lines: release_lines(found, cells) ++ outcome_lines(units, cells, planning?),
+      lines: release_lines(found, cells, season_count) ++ outcome_lines(units, cells, planning?),
       movie?: plan.tmdb_type == "movie",
       lower_quality_accepted?: lower_quality_accepted?(plan)
     }
@@ -56,7 +63,7 @@ defmodule MediaCentaur.Acquisition.Plans.Board do
 
   # -- release lines -----------------------------------------------------------
 
-  defp release_lines(found, cells) do
+  defp release_lines(found, cells, season_count) do
     releases =
       found
       |> Enum.group_by(& &1.assigned_guid)
@@ -82,7 +89,7 @@ defmodule MediaCentaur.Acquisition.Plans.Board do
     overlaps =
       releases
       |> Enum.map(&elem(&1, 0))
-      |> PlanBoard.overlaps(claims)
+      |> PlanBoard.overlaps(claims, season_count)
       |> Map.new(&{&1.exclude_guid, &1})
 
     releases
