@@ -230,6 +230,14 @@ defmodule MediaCentaur.Iso639 do
   def equal?(a, b), do: normalize(a) == normalize(b)
 
   @doc """
+  ISO 639-2's code for an undetermined language (`und`). A container may
+  tag a track with it, and it stands for a track that carries no language
+  tag at all wherever such a track has to be named by a language.
+  """
+  @spec undetermined() :: String.t()
+  def undetermined, do: "und"
+
+  @doc """
   Human-readable English name for a language code (`"jpn"` / `"ja"` →
   `"Japanese"`). Normalizes the input first, so any accepted form maps to
   the same name. Unknown codes fall back to the code itself; `nil` → `nil`.

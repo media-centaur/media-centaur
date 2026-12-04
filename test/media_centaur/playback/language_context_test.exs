@@ -176,5 +176,43 @@ defmodule MediaCentaur.Playback.LanguageContextTest do
     test "nothing before the resolver has chosen" do
       assert LanguageContext.capture(LanguageContext.init(struct(Remembered)), %MpvProperties{}) == %{}
     end
+
+    # A file whose only audio and subtitle tracks carry no language tag
+    # (a one-track fansub release): the policy finds no subtitle track in
+    # an understood language and turns subtitles off.
+    defp untagged_file(sid) do
+      {audio, subs} =
+        MpvProperties.parse_track_list([
+          %{"id" => 1, "type" => "audio"},
+          %{"id" => 1, "type" => "sub", "default" => true}
+        ])
+
+      %MpvProperties{audio_tracks: audio, subtitle_tracks: subs, aid: 1, sid: sid}
+    end
+
+    test "picking a subtitle track with no language tag is a choice to save, not subtitles off" do
+      {context, _commands} =
+        LanguageContext.on_track_list(
+          LanguageContext.init(struct(Remembered)),
+          untagged_file(false),
+          true
+        )
+
+      assert LanguageContext.capture(context, untagged_file(1)) ==
+               %{subtitle_lang: "und", subtitle_forced: false, subtitles_off: false}
+    end
+
+    test "the remembered untagged track is selected, and turning it off is a change" do
+      remembered = struct(Remembered, override: %Library.PlaybackOverride{subtitle_lang: "und"})
+
+      {context, commands} =
+        LanguageContext.on_track_list(LanguageContext.init(remembered), untagged_file(false), true)
+
+      assert commands == [["set_property", "sid", 1]]
+      assert LanguageContext.capture(context, untagged_file(1)) == %{}
+
+      assert LanguageContext.capture(context, untagged_file(false)) ==
+               %{subtitle_lang: nil, subtitle_forced: false, subtitles_off: true}
+    end
   end
 end

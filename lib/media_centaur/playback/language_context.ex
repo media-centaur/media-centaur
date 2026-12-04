@@ -280,6 +280,9 @@ defmodule MediaCentaur.Playback.LanguageContext do
   populated — closes that race.
 
   `sub` may be `nil` or `false` (mpv's "no subtitle"); both derive `nil`.
+  A selected subtitle track with no language tag derives `und`
+  (`TrackResolver.subtitle_language/1`), never `nil`: `nil` means no
+  subtitles, and the capture would save the choice as subtitles off.
   """
   @spec current_selection(
           non_neg_integer() | nil,
@@ -289,10 +292,11 @@ defmodule MediaCentaur.Playback.LanguageContext do
         ) :: %{audio_lang: String.t() | nil, sub_lang: String.t() | nil, sub_forced: boolean()}
   def current_selection(aid, sid, audio_tracks, subtitle_tracks) do
     sid = if sid != false, do: sid
+    subtitle_track = Enum.find(subtitle_tracks, fn track -> track.index == sid end)
 
     %{
       audio_lang: lang_at(aid, audio_tracks),
-      sub_lang: lang_at(sid, subtitle_tracks),
+      sub_lang: subtitle_track && TrackResolver.subtitle_language(subtitle_track),
       sub_forced: forced_at(sid, subtitle_tracks)
     }
   end

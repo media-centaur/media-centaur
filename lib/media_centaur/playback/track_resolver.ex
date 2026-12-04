@@ -165,11 +165,22 @@ defmodule MediaCentaur.Playback.TrackResolver do
       audio_index: audio_track && audio_track.index,
       audio_lang: audio_lang,
       sub_index: sub_track && sub_track.index,
-      sub_lang: sub_track && sub_track.lang,
+      sub_lang: sub_track && subtitle_language(sub_track),
       sub_forced: (sub_track && sub_track.forced) || false,
       decision_log: audio_log ++ sub_log
     }
   end
+
+  @doc """
+  The language a subtitle track is remembered by: its tag, or `und`
+  (`Iso639.undetermined/0`) when it has none. A viewer's choice of an
+  untagged track is saved under that code and found again by it, so it
+  stays distinct from subtitles turned off. The policy itself never picks
+  an untagged track: it matches understood languages only.
+  """
+  @spec subtitle_language(Track.t()) :: String.t()
+  def subtitle_language(%Track{lang: nil}), do: Iso639.undetermined()
+  def subtitle_language(%Track{lang: lang}), do: lang
 
   # ---------------------------------------------------------------------------
   # sid_enforcement/2 — what mpv's `sid` should be set to
@@ -386,7 +397,7 @@ defmodule MediaCentaur.Playback.TrackResolver do
   defp genuinely_forced?(track), do: track.forced and not track.default
 
   defp find_sub_in_lang(tracks, lang, forced) do
-    candidates = Enum.filter(tracks, &matches_lang?(&1, lang))
+    candidates = Enum.filter(tracks, &Iso639.equal?(subtitle_language(&1), lang))
     Enum.find(candidates, fn track -> track.forced == forced end) || List.first(candidates)
   end
 

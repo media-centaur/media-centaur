@@ -35,6 +35,12 @@ defmodule MediaCentaurWeb.Components.Detail.PlaybackOverrideBadgeTest do
       assert PlaybackOverrideBadge.playback_override_summary(override) == ["English subtitles (forced)"]
     end
 
+    test "a remembered track with no language tag is named as untagged, not by the code" do
+      override = %PlaybackOverride{subtitle_lang: "und"}
+
+      assert PlaybackOverrideBadge.playback_override_summary(override) == ["Untagged subtitles"]
+    end
+
     test "audio override + subtitles disabled → audio segment then 'Subtitles off'" do
       override = %PlaybackOverride{audio_lang: "jpn", subtitles_off: true}
 

@@ -63,7 +63,8 @@ defmodule MediaCentaurWeb.Components.Detail.PlaybackOverrideBadge do
   nothing.
 
   Languages are shown by their English names (`Japanese`, `English`) via
-  `Iso639.display_name/1`; unknown codes fall back to the raw code.
+  `Iso639.display_name/1`; unknown codes fall back to the raw code, and a
+  track remembered without a language tag (`und`) reads `Untagged`.
   """
   @spec playback_override_summary(PlaybackOverride.t()) :: [String.t()]
   def playback_override_summary(%PlaybackOverride{} = override) do
@@ -78,7 +79,7 @@ defmodule MediaCentaurWeb.Components.Detail.PlaybackOverrideBadge do
   defp picture_segment(_override), do: nil
 
   defp audio_segment(%PlaybackOverride{audio_lang: lang}) when is_binary(lang),
-    do: "#{Iso639.display_name(lang)} audio"
+    do: "#{language_name(lang)} audio"
 
   defp audio_segment(_override), do: nil
 
@@ -86,9 +87,13 @@ defmodule MediaCentaurWeb.Components.Detail.PlaybackOverrideBadge do
 
   defp subtitle_segment(%PlaybackOverride{subtitle_lang: lang, subtitle_forced: forced})
        when is_binary(lang) do
-    name = Iso639.display_name(lang)
+    name = language_name(lang)
     if forced, do: "#{name} subtitles (forced)", else: "#{name} subtitles"
   end
 
   defp subtitle_segment(_override), do: nil
+
+  defp language_name(lang) do
+    if Iso639.equal?(lang, Iso639.undetermined()), do: "Untagged", else: Iso639.display_name(lang)
+  end
 end

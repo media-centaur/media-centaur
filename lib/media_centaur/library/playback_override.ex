@@ -34,7 +34,9 @@ defmodule MediaCentaur.Library.PlaybackOverride do
 
   Stored as **language descriptors** (`"jpn"`, `"eng"`), not raw track
   indices — so an override survives re-rips and release-group changes
-  that reorder track indices in the file.
+  that reorder track indices in the file. A subtitle track with no
+  language tag is stored as `"und"` (`Iso639.undetermined/0`), so choosing
+  it is a choice and not `subtitles_off`.
   """
   use Ecto.Schema
   @behaviour MediaCentaur.Library.OwnerTyped
