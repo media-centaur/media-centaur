@@ -46,6 +46,17 @@ defmodule MediaCentaur.Playback.IntroChapterTest do
       assert IntroChapter.skip_target(@chapters, 1) == nil
     end
 
+    test "of consecutive intro chapters, only the last one skips" do
+      chapters = [
+        %{"title" => "Opening", "time" => 0.0},
+        %{"title" => "Intro", "time" => 60.0},
+        %{"title" => "Story", "time" => 150.0}
+      ]
+
+      assert IntroChapter.skip_target(chapters, 0) == nil
+      assert IntroChapter.skip_target(chapters, 1) == 150.0
+    end
+
     test "nothing when the intro is the last chapter, or there is no current chapter" do
       assert IntroChapter.skip_target([%{"title" => "Intro", "time" => 0.0}], 0) == nil
       assert IntroChapter.skip_target(@chapters, nil) == nil

@@ -192,7 +192,10 @@ Observes mpv's `chapter` property. When the current chapter's title matches
 `OP …`, `OP<digit>` or `Prologue`, and a next chapter exists, a pill
 appears bottom-right after a one-second delay: `ENTER  Skip Intro  ▶▶`.
 Enter or a click seeks to the next chapter's start. The pill fades out when
-playback leaves the chapter. On a remote player the same rule runs on the
+playback leaves the chapter. When the next chapter matches too, the current
+one gets no pill: some releases name the scene before the theme `Opening`
+and the theme `Intro`, so of consecutive intro chapters only the last one
+skips. On a remote player the same rule runs on the
 host (`Playback.IntroChapter`, held equal to this file's words by
 `chapter_words_lua_sync_test.exs`) and the page draws the pill (UIDR-055).
 

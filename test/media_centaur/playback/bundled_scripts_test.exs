@@ -80,6 +80,24 @@ defmodule MediaCentaur.Playback.BundledScriptsTest do
     end
   end
 
+  describe "consecutive intro chapters" do
+    # cold_open.mkv: Opening 0–5 s (the scene before the theme) / Intro 5–10 s / Body.
+    @cold_open Path.join(@fixtures, "cold_open.mkv")
+
+    test "the pill stays hidden on the first and shows on the last", %{tmp_dir: home} do
+      args = ["--msg-level=all=error,media_centaur=debug"]
+
+      {status, opening} = run_mpv(args ++ ["--end=1", @cold_open], home)
+      assert status == 0, opening
+      assert opening =~ "skip-intro: chapter observer registered"
+      refute opening =~ "skip-intro: show:"
+
+      {status, intro} = run_mpv(args ++ ["--start=6", "--end=7", @cold_open], home)
+      assert status == 0, intro
+      assert intro =~ "skip-intro: show: skip target=10s"
+    end
+  end
+
   # ── Helpers ──────────────────────────────────────────────────────────
 
   # Every line must appear, each after the previous one.

@@ -27,14 +27,17 @@ defmodule MediaCentaur.Playback.IntroChapter do
 
   @doc """
   The start time of the chapter after the intro chapter at `index` in mpv's
-  `chapter-list`, or nil: no current chapter, not an intro, or the intro is
-  the last chapter (nowhere to skip to).
+  `chapter-list`, or nil: no current chapter, not an intro, the intro is
+  the last chapter (nowhere to skip to), or the next chapter is an intro
+  too. A release can name the scene before the theme `Opening` and the
+  theme `Intro`; of consecutive intro chapters only the last one skips.
   """
   @spec skip_target([map()], integer() | nil) :: number() | nil
   def skip_target(chapters, index) when is_list(chapters) and is_integer(index) and index >= 0 do
     with %{} = current <- Enum.at(chapters, index),
          true <- intro?(title_of(current)),
-         %{} = next <- Enum.at(chapters, index + 1) do
+         %{} = next <- Enum.at(chapters, index + 1),
+         false <- intro?(title_of(next)) do
       time_of(next)
     else
       _other -> nil

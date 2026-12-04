@@ -40,20 +40,24 @@ local function is_intro(title)
     return false
 end
 
-local function get_next_chapter_time()
-    local chapter = mp.get_property_number("chapter", -1)
-    if chapter < 0 then return nil end
-
-    local chapters = mp.get_property_native("chapter-list", {})
-    local next_idx = chapter + 2  -- chapter is 0-based, Lua table is 1-based
-    if next_idx > #chapters then
+-- The start of the chapter after the intro, or nil when there is nowhere
+-- to skip to. When the next chapter is an intro too, this one is not the
+-- intro: a release names the scene before the theme "Opening" and the
+-- theme "Intro", so only the last of consecutive intro chapters skips.
+local function get_next_chapter_time(chapters, chapter)
+    local next_chapter = chapters[chapter + 2]  -- chapter is 0-based, Lua table is 1-based
+    if not next_chapter then
         msg.trace("get_next_chapter_time: intro is last chapter, no skip target")
         return nil
     end
 
-    local next_time = chapters[next_idx].time
-    msg.trace("get_next_chapter_time: next chapter at " .. tostring(next_time) .. "s")
-    return next_time
+    if is_intro(next_chapter.title) then
+        msg.debug("get_next_chapter_time: next chapter '" .. next_chapter.title .. "' is the intro")
+        return nil
+    end
+
+    msg.trace("get_next_chapter_time: next chapter at " .. tostring(next_chapter.time) .. "s")
+    return next_chapter.time
 end
 
 -- ── Skip Action ─────────────────────────────────────────────────────
@@ -98,13 +102,13 @@ local function on_chapter_change(_, chapter)
     msg.trace("on_chapter_change: title='" .. tostring(title) .. "'")
 
     if is_intro(title) then
-        local next_time = get_next_chapter_time()
+        local next_time = get_next_chapter_time(chapters, chapter)
         if next_time then
             state.skip_time = next_time
             msg.info("show: skip target=" .. tostring(next_time) .. "s")
             pill:show({ delay = cfg.delay })
         else
-            pill:hide()  -- intro is last chapter, nowhere to skip
+            pill:hide()  -- nowhere to skip, or the intro comes next
         end
     else
         pill:hide()
