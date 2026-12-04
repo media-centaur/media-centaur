@@ -4,6 +4,12 @@ User-facing release notes for Media Centaur. Internal refactors, test
 changes, and dependency bumps with no user impact are omitted here —
 see the git history for the full engineering trail.
 
+## v2.20.2 — 2026-12-04
+
+### Fixed
+
+- **A single failed artwork download no longer shows up as an issue on Status.** When TMDB's image server dropped one connection, Status listed it as its own issue, and it stayed there until the next update. One failed download is now just a line in the log. Status still raises an issue when most artwork downloads are failing, and clears it once they recover. The missing artwork is fetched again the next time it is needed.
+
 ## v2.20.1 — 2026-12-03
 
 ### Improved
