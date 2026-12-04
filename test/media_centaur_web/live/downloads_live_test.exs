@@ -1312,6 +1312,79 @@ defmodule MediaCentaurWeb.DownloadsLiveTest do
       refute has_element?(view, "button[phx-click='plan_show_rejected']")
     end
 
+    test "a series board lists its rejected results with the reason each was left out",
+         %{conn: conn} do
+      stub_plan_tmdb()
+
+      Req.Test.stub(:prowlarr, fn conn ->
+        case {conn.method, conn.request_path} do
+          {"GET", "/api/v1/search"} ->
+            %{"query" => query} = URI.decode_query(conn.query_string)
+
+            results =
+              if query == "Sample Show" do
+                [
+                  %{
+                    "title" => "Another.Show.S01E01.1080p.WEB-DL.x264",
+                    "guid" => "other-show",
+                    "indexerId" => 1,
+                    "indexer" => "indexer-a",
+                    "size" => 2_000_000_000
+                  },
+                  %{
+                    "title" => "Sample.Show.S01E09.1080p.WEB-DL.x264",
+                    "guid" => "other-episode",
+                    "indexerId" => 1,
+                    "indexer" => "indexer-a",
+                    "size" => 2_000_000_000
+                  }
+                ]
+              else
+                []
+              end
+
+            Req.Test.json(conn, results)
+
+          {"GET", _path} ->
+            Req.Test.json(conn, [])
+
+          _other ->
+            Req.Test.json(conn, %{})
+        end
+      end)
+
+      {:ok, plan} = Plans.create_series_plan(stub_selection(), [{1, 1}, {1, 2}])
+      MediaCentaur.JobRuns.run_enqueued_jobs()
+
+      {:ok, view, _html} = live_async!(conn, ~p"/downloads?plan=#{plan.id}")
+      assert render(view) =~ "2 results came back, but none worked for these episodes."
+
+      html =
+        view
+        |> element("button[phx-click='plan_show_rejected']", "Show them")
+        |> render_click()
+
+      assert html =~ "Another.Show.S01E01.1080p.WEB-DL.x264"
+      assert html =~ "match this title"
+      assert html =~ "Sample.Show.S01E09.1080p.WEB-DL.x264"
+      assert html =~ "has other episodes"
+
+      # A series list only shows, so each row is itself what focus lands on
+      # (a movie's list puts focus on the row's radio).
+      assert has_element?(
+               view,
+               "#plan-alternatives-panel-rejected div[data-nav-item]",
+               "Another.Show.S01E01.1080p.WEB-DL.x264"
+             )
+
+      html =
+        view
+        |> element("button[phx-click='plan_hide_rejected']", "Hide")
+        |> render_click()
+
+      refute html =~ "Another.Show.S01E01.1080p.WEB-DL.x264"
+    end
+
     test "the gap banner diagnoses rejected results and the override assigns one (UIDR-022)", %{
       conn: conn
     } do

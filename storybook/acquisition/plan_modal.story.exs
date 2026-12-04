@@ -385,6 +385,22 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PlanModal do
         }
       },
       %Variation{
+        id: :board_gap_rejected_series_open,
+        description:
+          "A series board's rejected list open. It only shows: a rejected release has no unit to be " <>
+            "assigned to, so there are no radios and each row is the nav item. Rows run by reason in " <>
+            "gate order; the last line counts the rows past the first hundred.",
+        attributes: %{
+          open: true,
+          stage: :board,
+          backdrop_url: @sample_backdrop,
+          board: board(:ready),
+          gap_verdict: gap_verdict(:tv_rejected),
+          rejected: %{unit_id: nil, items: series_rejected_items(), more: 37},
+          subject: @subject
+        }
+      },
+      %Variation{
         id: :board_gap_stale,
         description:
           "Zero raw results, but the knowledge is older than the corpus freshness window — " <>
@@ -968,6 +984,15 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PlanModal do
     )
   end
 
+  defp gap_verdict(:tv_rejected) do
+    GapVerdict.build(series_rejected_evidence(),
+      gaps: ["S02E02"],
+      movie?: false,
+      blind_reason: nil,
+      now: @story_now
+    )
+  end
+
   defp gap_verdict(:stale) do
     GapVerdict.build(movie_evidence(-6 * 3600, 0, []),
       gaps: ["Sample Movie"],
@@ -1074,6 +1099,38 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PlanModal do
       }
     ]
   end
+
+  defp series_rejected_evidence do
+    %{tv_evidence() | raw_total: 6, rejected: series_rejected()}
+  end
+
+  defp series_rejected do
+    other_show =
+      for episode <- 1..4 do
+        %GapEvidence.Rejected{
+          guid: "story-series-other-#{episode}",
+          title: "[Group] Another Show - 0#{episode} [BD 1920x1080 x264 FLAC]",
+          reason: :identity,
+          quality: "1080p"
+        }
+      end
+
+    other_episodes =
+      for episode <- 1..2 do
+        %GapEvidence.Rejected{
+          guid: "story-series-special-#{episode}",
+          title: "Sample.Show.S00E0#{episode}.1080p.BluRay.x265-GRP",
+          reason: :coverage,
+          quality: "1080p",
+          size_bytes: 1_400_000_000
+        }
+      end
+
+    other_show ++ other_episodes
+  end
+
+  defp series_rejected_items,
+    do: MediaCentaurWeb.DownloadsLive.PlanLogic.rejected_items(series_rejected_evidence())
 
   defp rejected_items do
     MediaCentaurWeb.DownloadsLive.PlanLogic.rejected_items(movie_evidence(-45, 3, rejected_evidence()))

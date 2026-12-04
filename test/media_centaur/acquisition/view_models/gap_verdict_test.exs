@@ -231,7 +231,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.GapVerdictTest do
   end
 
   describe "TV aggregate" do
-    test "rejected world names the episodes and offers no escape hatch" do
+    test "rejected world names the episodes; with no rejected release on record there is no list to offer" do
       searches =
         for term <- ["Sample Show", "Sample Show Season 1", "Sample Show S01"] do
           %GapEvidence.Search{
@@ -276,8 +276,16 @@ defmodule MediaCentaur.Acquisition.ViewModels.GapVerdictTest do
 
       assert verdict.evidence_line ==
                "2 searches — checked 1 minute ago. 1 flagged suspicious, 2 didn't match this title, 1 had other episodes."
+    end
 
-      refute verdict.show_rejected?
+    test "a series with rejected releases offers the rejected list" do
+      evidence =
+        evidence(%{raw_total: 2, rejected: [rejected("a", :identity), rejected("b", :coverage)]})
+
+      verdict = build(evidence, gaps: ["S01E03"], movie?: false)
+
+      assert verdict.show_rejected?
+      assert verdict.rejected_count == 2
     end
 
     test "live nothing on a series speaks of the episodes and leaves naming them to the not-found line" do

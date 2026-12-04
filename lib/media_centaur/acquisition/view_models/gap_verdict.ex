@@ -25,9 +25,10 @@ defmodule MediaCentaur.Acquisition.ViewModels.GapVerdict do
     "not out" would be false).
   * `:no_evidence` — no search term has a corpus record (never
     searched, search failed, or pruned past retention).
-  * `:rejected` — raw results exist, none qualified. Movie plans get
-    the escape hatch (`show_rejected?`); a TV plan's evidence line
-    counts the rejected results by reason (`Rejection.breakdown/1`).
+  * `:rejected` — raw results exist, none qualified. The board lists
+    the rejected results behind a button (`show_rejected?`): a movie's
+    list lets one be chosen, a series' list only shows. A TV plan's
+    evidence line also counts them by reason (`Rejection.breakdown/1`).
   * `:nothing_live` — zero raw results, checked within the corpus
     freshness window.
   * `:nothing_stale` — zero raw results, but the knowledge is older
@@ -293,12 +294,12 @@ defmodule MediaCentaur.Acquisition.ViewModels.GapVerdict do
       headline: rejected_headline(evidence.raw_total, movie?),
       evidence_line: rejected_line(evidence, gaps, movie?, now),
       rejected_count: length(evidence.rejected),
-      show_rejected?: movie? and evidence.rejected != []
+      show_rejected?: evidence.rejected != []
     }
   end
 
-  # A movie's rejected releases are listed behind the escape hatch; a
-  # series has no list, so its line counts them by reason.
+  # Both kinds list their rejected releases behind the board's button. A
+  # series can reject hundreds, so its line also counts them by reason.
   defp rejected_line(evidence, gaps, true, now), do: checked_line(evidence, gaps, true, now)
 
   defp rejected_line(evidence, gaps, false, now) do

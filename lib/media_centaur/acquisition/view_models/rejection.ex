@@ -4,7 +4,8 @@ defmodule MediaCentaur.Acquisition.ViewModels.Rejection do
   every `Search.Assessment` reason, so the plan board's rejected list
   and the decision card say the same thing.
 
-  `label/1` is the phrase beside one release. `breakdown/1` counts
+  `label/1` is the phrase beside one release; `rank/1` is where its
+  reason falls in gate order, for a list sorted by reason. `breakdown/1` counts
   rejected releases by reason. `summary/1` is the sentence under a list
   that counts what it left out, by reason.
   """
@@ -19,6 +20,10 @@ defmodule MediaCentaur.Acquisition.ViewModels.Rejection do
   def label(:coverage), do: "has other episodes"
   def label(:published_early), do: "posted before the title was released"
   def label(:quality), do: "outside your quality range"
+
+  @doc "A reason's place in gate order (`Search.Assessment.reasons/0`), first gate first."
+  @spec rank(Assessment.reason()) :: non_neg_integer()
+  def rank(reason), do: Enum.find_index(Assessment.reasons(), &(&1 == reason))
 
   @doc """
   The count of rejected releases by reason, from `[{reason, count}]` in

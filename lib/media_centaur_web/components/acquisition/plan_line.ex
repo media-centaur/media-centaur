@@ -10,8 +10,9 @@ defmodule MediaCentaurWeb.Components.Acquisition.PlanLine do
   *Options* and ✕ on a ready board, its duplicate-data warning when it
   has one (*Remove it & re-solve*), and its cells as one capsule. An
   outcome line draws its sentence, its decision — *Show them* · *Take
-  lower quality for this show*, *Search again* (and *Show them anyway*
-  for a movie's rejected world), *Grab the pack* — and its cells by
+  lower quality for this show*, *Search again* (and, in the rejected
+  world, *Show them* for a series or *Show them anyway* for a movie,
+  whose list lets one be chosen), *Grab the pack* — and its cells by
   season. A coloured edge marks a line that carries a decision; a
   release line and the dropped line have none. A movie's lines show no
   cells.
@@ -48,8 +49,8 @@ defmodule MediaCentaurWeb.Components.Acquisition.PlanLine do
   attr :rejectable?, :boolean,
     default: false,
     doc:
-      "the not-found line of a movie whose gap verdict is the rejected world (UIDR-022): " <>
-        "offers Show them anyway"
+      "the not-found line of a board whose gap verdict is the rejected world (UIDR-022): " <>
+        "offers the rejected list — Show them anyway on a movie, Show them on a series"
 
   def plan_line(assigns) do
     ~H"""
@@ -231,7 +232,11 @@ defmodule MediaCentaurWeb.Components.Acquisition.PlanLine do
             data-nav-sub-item
             tabindex="0"
           >
-            {if @picker_open, do: "Hide", else: "Show them anyway"}
+            {cond do
+              @picker_open -> "Hide"
+              @movie? -> "Show them anyway"
+              true -> "Show them"
+            end}
           </.button>
           <.button
             :if={@ready?}

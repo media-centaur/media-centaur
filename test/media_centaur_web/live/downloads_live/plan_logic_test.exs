@@ -362,6 +362,56 @@ defmodule MediaCentaurWeb.DownloadsLive.PlanLogicTest do
     end
   end
 
+  describe "rejected_items/1 — order" do
+    defp left_out(guid, title, reason, seeders \\ nil) do
+      %GapEvidence.Rejected{guid: guid, title: title, reason: reason, seeders: seeders}
+    end
+
+    defp evidence_of(rejected),
+      do: %GapEvidence{searches: [], rejected: rejected, raw_total: length(rejected), checked_at: nil}
+
+    test "releases are grouped by reason in gate order, then by name" do
+      items =
+        PlanLogic.rejected_items(
+          evidence_of([
+            left_out("c2", "Sample.Show.S00E02.1080p.BluRay", :coverage),
+            left_out("i2", "Another.Show.S01E02.1080p.WEB-DL", :identity),
+            left_out("c1", "Sample.Show.S00E01.1080p.BluRay", :coverage),
+            left_out("i1", "Another.Show.S01E01.1080p.WEB-DL", :identity)
+          ])
+        )
+
+      assert Enum.map(items, & &1.guid) == ["i1", "i2", "c1", "c2"]
+    end
+
+    test "within a reason, more seeders come first" do
+      items =
+        PlanLogic.rejected_items(
+          evidence_of([
+            left_out("few", "Another.Show.S01E01.1080p.WEB-DL", :identity, 2),
+            left_out("many", "Another.Show.S01E02.1080p.WEB-DL", :identity, 30)
+          ])
+        )
+
+      assert Enum.map(items, & &1.guid) == ["many", "few"]
+    end
+  end
+
+  describe "rejected_page/1 — a long list is cut" do
+    test "a list of up to 100 is shown whole" do
+      items = for index <- 1..100, do: %PlanBoard.Alternative{guid: "g#{index}", title: "t"}
+
+      assert PlanLogic.rejected_page(items) == {items, 0}
+    end
+
+    test "a longer list shows the first 100 and counts the rest" do
+      items = for index <- 1..130, do: %PlanBoard.Alternative{guid: "g#{index}", title: "t"}
+
+      assert {shown, 30} = PlanLogic.rejected_page(items)
+      assert shown == Enum.take(items, 100)
+    end
+  end
+
   describe "search_activity_line/2" do
     defp activity(outcome, result_count) do
       %PlanEvents.SearchActivity{

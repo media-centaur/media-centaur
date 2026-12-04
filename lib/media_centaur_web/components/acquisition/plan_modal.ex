@@ -150,7 +150,9 @@ defmodule MediaCentaurWeb.Components.Acquisition.PlanModal do
   attr :rejected, :any,
     default: nil,
     doc:
-      "%{unit_id, items: [PlanBoard.Alternative.t()]} | nil — the open rejected-results panel (UIDR-022, movie boards only)."
+      "%{unit_id, items: [PlanBoard.Alternative.t()], more} | nil — the open rejected-results panel " <>
+        "(UIDR-022). `unit_id` is a movie's unfound unit, which a picked release is assigned to; nil on a " <>
+        "series board, whose list only shows. `more` counts the rows past the first hundred."
 
   attr :discard_armed, :boolean,
     default: false,
@@ -694,7 +696,7 @@ defmodule MediaCentaurWeb.Components.Acquisition.PlanModal do
           />
           <.alternatives_panel
             :if={line.kind == :not_found && @rejected}
-            alternatives={%{unit_id: @rejected.unit_id, items: @rejected.items}}
+            alternatives={@rejected}
             variant={:rejected}
           />
         <% end %>
@@ -856,7 +858,8 @@ defmodule MediaCentaurWeb.Components.Acquisition.PlanModal do
     doc:
       ":alternatives is the swap picker (identity-verified candidates); :rejected is the gap banner's " <>
         "escape hatch (UIDR-022) — same panel, but choosing routes through the identity override and " <>
-        "the corpus-refresh verb doesn't apply."
+        "the corpus-refresh verb doesn't apply. A rejected list with no `unit_id` (a series board) only " <>
+        "shows: no radios, and each row is itself the nav item so focus can walk the list."
 
   # A single-select picker: the current assignment (when there is one)
   # leads the list with its radio filled; picking another radio swaps
@@ -864,14 +867,16 @@ defmodule MediaCentaurWeb.Components.Acquisition.PlanModal do
   # staged apply step. Per-unit verbs only: exclude lives on the release
   # row's ✕, Search again at board level.
   defp alternatives_panel(assigns) do
+    assigns = assign(assigns, choosable?: assigns.alternatives.unit_id != nil)
+
     ~H"""
     <div
-      id={"plan-alternatives-panel-#{@alternatives.unit_id}"}
+      id={"plan-alternatives-panel-#{@alternatives.unit_id || "rejected"}"}
       class="glass-inset rounded-lg px-4 py-3 ml-4 space-y-1 border border-base-content/10"
     >
       <div class="flex items-center justify-between gap-3 pb-1">
         <h4 class="text-xs font-medium uppercase tracking-wider text-base-content/55">
-          Choose a release
+          {if @choosable?, do: "Choose a release", else: "Left out of this search"}
         </h4>
         <.button
           id={if @variant == :rejected, do: "plan-rejected-close", else: "plan-alternatives-close"}
@@ -908,10 +913,13 @@ defmodule MediaCentaurWeb.Components.Acquisition.PlanModal do
 
       <div
         :for={alternative <- @alternatives.items}
-        id={"plan-alternative-#{@alternatives.unit_id}-#{:erlang.phash2(alternative.guid)}"}
-        class="flex items-center gap-3 py-1.5"
+        id={"plan-alternative-#{@alternatives.unit_id || "rejected"}-#{:erlang.phash2(alternative.guid)}"}
+        class="flex items-center gap-3 py-1.5 rounded"
+        data-nav-item={!@choosable?}
+        tabindex={if !@choosable?, do: "0"}
       >
         <input
+          :if={@choosable?}
           type="radio"
           name={"plan-alternatives-#{@alternatives.unit_id}"}
           class="radio radio-xs radio-primary flex-shrink-0 cursor-pointer"
@@ -929,6 +937,10 @@ defmodule MediaCentaurWeb.Components.Acquisition.PlanModal do
           {alternative.reason}
         </span>
       </div>
+
+      <p :if={Map.get(@alternatives, :more, 0) > 0} class="text-xs text-base-content/55 py-1">
+        {more_line(@alternatives.more)}
+      </p>
 
       <div
         :if={@variant == :alternatives}
@@ -951,6 +963,9 @@ defmodule MediaCentaurWeb.Components.Acquisition.PlanModal do
     </div>
     """
   end
+
+  defp more_line(1), do: "1 more is not shown."
+  defp more_line(count), do: "#{count} more are not shown."
 
   attr :search_progress, :any,
     required: true,

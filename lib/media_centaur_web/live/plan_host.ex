@@ -339,17 +339,26 @@ defmodule MediaCentaurWeb.Live.PlanHost do
 
   defp plan_event("plan_hide_alternatives", _params, socket), do: put_plan(socket, alternatives: nil)
 
-  # The gap banner's escape hatch (UIDR-022): list every raw candidate
-  # the run rejected, with the gate it failed. Movie boards only —
-  # `movie_gap_unit_id/1` is nil elsewhere and the button never renders.
+  # The gap banner's rejected list (UIDR-022): the raw candidates the run
+  # rejected, each with the gate it failed. `unit_id` is what makes the
+  # list choosable: a movie's one unfound unit takes a picked release
+  # (`plan_choose_rejected`), so its list carries it; a series' list
+  # carries none and only shows — a rejected release has no unit to be
+  # assigned to.
   defp plan_event("plan_show_rejected", _params, socket) do
     with %{plan_id: plan_id} = board <- socket.assigns.plan.board,
-         unit_id when is_binary(unit_id) <- PlanBoard.movie_gap_unit_id(board),
          {:ok, plan} <- Plans.fetch(plan_id) do
-      items = plan |> Plans.Alternatives.gap_evidence() |> PlanLogic.rejected_items()
-      put_plan(socket, rejected: %{unit_id: unit_id, items: items})
+      {items, more} =
+        plan
+        |> Plans.Alternatives.gap_evidence()
+        |> PlanLogic.rejected_items()
+        |> PlanLogic.rejected_page()
+
+      put_plan(socket,
+        rejected: %{unit_id: PlanBoard.movie_gap_unit_id(board), items: items, more: more}
+      )
     else
-      _no_movie_gap -> socket
+      _no_board -> socket
     end
   end
 

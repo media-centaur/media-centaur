@@ -254,12 +254,15 @@ defmodule MediaCentaurWeb.DownloadsLive.PlanLogic do
   The gap banner's rejected list (UIDR-022), shaped for the shared
   alternatives panel: one `PlanBoard.Alternative` per rejected corpus
   candidate, carrying the muted reason line for the gate the run's
-  search failed it on. Suspicious rows sink to the bottom, then most
-  seeders first — the swap picker's ordering.
+  search failed it on. Suspicious rows sink to the bottom; the rest are
+  grouped by reason in gate order, most seeders first within a reason,
+  then by name — so a series' hundred releases read as a few runs of one
+  reason each, with a show's episodes in order.
   """
   @spec rejected_items(GapEvidence.t()) :: [PlanBoard.Alternative.t()]
   def rejected_items(%GapEvidence{rejected: rejected}) do
     rejected
+    |> Enum.sort_by(&{&1.reason == :red_flag, Rejection.rank(&1.reason), -(&1.seeders || 0), &1.title})
     |> Enum.map(fn candidate ->
       %PlanBoard.Alternative{
         guid: candidate.guid,
@@ -271,7 +274,20 @@ defmodule MediaCentaurWeb.DownloadsLive.PlanLogic do
         suspicious?: candidate.reason == :red_flag
       }
     end)
-    |> Enum.sort_by(&{&1.suspicious?, -(&1.seeders || 0)})
+  end
+
+  @rejected_page 100
+
+  @doc """
+  The rejected list as the panel draws it: the first #{@rejected_page} rows and the
+  count of those left off. A series can reject several hundred releases
+  and the panel is drawn on the TV, so it is cut, never paged — the
+  evidence line above already counts every one by reason.
+  """
+  @spec rejected_page([PlanBoard.Alternative.t()]) :: {[PlanBoard.Alternative.t()], non_neg_integer()}
+  def rejected_page(items) when is_list(items) do
+    {shown, rest} = Enum.split(items, @rejected_page)
+    {shown, length(rest)}
   end
 
   @doc """
