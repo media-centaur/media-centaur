@@ -128,9 +128,35 @@ defmodule MediaCentaurWeb.EpisodeMappingLiveTest do
 
     assert html =~ "Sample Show"
     assert html =~ "1 file to map"
-    assert html =~ "Filename says S2 · E1"
+    assert html =~ "The name says season 2, episode 1"
+    assert html =~ "The episode list has no season 2."
     # The recommended target (E3 — Gamma) appears as the selected option.
     assert html =~ "Gamma"
+  end
+
+  test "Confirm matches waits for a choice: disabled with none, enabled once a file has an episode",
+       %{conn: conn} do
+    seed_show()
+
+    {:ok, file} =
+      EpisodeMapping.divert(%{
+        file_path: "/media/s/loose.mkv",
+        media_dir: "/media/s",
+        tmdb_id: 42,
+        series_title: "Sample Show",
+        claimed_year: 1999
+      })
+
+    {:ok, view, _html} = live(conn, "/episode-mapping")
+    render_async(view)
+
+    assert has_element?(view, "button[phx-click='confirm'][disabled]")
+
+    view
+    |> element("#episode-mapping-row-#{file.id} form")
+    |> render_change(%{"file" => file.id, "target" => "1-4"})
+
+    assert has_element?(view, "button[phx-click='confirm']:not([disabled])")
   end
 
   test "confirming links the file to its canonical episode and clears the queue", %{conn: conn} do

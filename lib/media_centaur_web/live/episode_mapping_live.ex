@@ -39,7 +39,7 @@ defmodule MediaCentaurWeb.EpisodeMappingLive do
     # message.
     {:ok,
      socket
-     |> assign(loaded?: false, selected_tmdb: nil, review: nil, targets: %{}, episode_options: [])
+     |> assign(loaded?: false, selected_tmdb: nil, review: nil, targets: %{}, episode_groups: [])
      |> assign(shows: [], dismissed: [])}
   end
 
@@ -74,7 +74,7 @@ defmodule MediaCentaurWeb.EpisodeMappingLive do
   end
 
   defp select(socket, nil) do
-    assign(socket, selected_tmdb: nil, review: nil, targets: %{}, episode_options: [])
+    assign(socket, selected_tmdb: nil, review: nil, targets: %{}, episode_groups: [])
   end
 
   # The spine is TMDB's episode list, read through the store (which may ask
@@ -149,7 +149,7 @@ defmodule MediaCentaurWeb.EpisodeMappingLive do
        socket
        |> assign(review: review)
        |> assign(targets: EpisodeMappingView.initial_targets(review.resolution))
-       |> assign(episode_options: EpisodeMappingView.episode_options(review.spine))}
+       |> assign(episode_groups: EpisodeMappingView.episode_groups(review.spine))}
     else
       {:noreply, socket}
     end
@@ -265,7 +265,7 @@ defmodule MediaCentaurWeb.EpisodeMappingLive do
               dismiss_all_armed={ArmGesture.armed?(@armed_gesture, "dismiss_all")}
               review={@review}
               targets={@targets}
-              episode_options={@episode_options}
+              episode_groups={@episode_groups}
             />
           </div>
         </div>
@@ -283,14 +283,18 @@ defmodule MediaCentaurWeb.EpisodeMappingLive do
     required: true,
     doc: ~s{select state — awaiting-file id => encoded "season-episode" value (or "skip")}
 
-  attr :episode_options, :list,
+  attr :episode_groups, :list,
     required: true,
-    doc: "EpisodeMappingView.episode_options/1 output — {value, label} tuples for the per-file picker"
+    doc:
+      "EpisodeMappingView.episode_groups/1 output — the per-file picker's episodes, a group per season"
 
   defp detail(assigns) do
     assigns =
       assign(assigns,
         rows: EpisodeMappingView.file_rows(assigns.review, assigns.targets),
+        reason: EpisodeMappingView.reason(assigns.review),
+        skip_option: EpisodeMappingView.skip_option(),
+        any_chosen?: EpisodeMappingView.any_chosen?(assigns.targets),
         recommended: assigns.review.resolution.recommended,
         alternatives: assigns.review.resolution.alternatives
       )
@@ -300,6 +304,7 @@ defmodule MediaCentaurWeb.EpisodeMappingLive do
       <div class="flex items-start justify-between gap-4">
         <div>
           <h2 class="text-lg font-semibold">{@review.series_title || "Unknown show"}</h2>
+          <p :if={@reason} class="text-sm text-base-content/80">{@reason}</p>
           <p :if={@recommended} class="text-sm text-base-content/55">
             {@recommended.rationale}
           </p>
@@ -307,7 +312,14 @@ defmodule MediaCentaurWeb.EpisodeMappingLive do
         <%!-- Its own row (`episode-mapping-actions`, a TOOLBAR): LEFT/RIGHT
               walk it, DOWN drops to the files. --%>
         <div class="flex gap-2 shrink-0" data-nav-zone="episode-mapping-actions">
-          <.button variant="action" size="sm" phx-click="confirm" data-nav-item tabindex="0">
+          <.button
+            variant="action"
+            size="sm"
+            phx-click="confirm"
+            disabled={not @any_chosen?}
+            data-nav-item
+            tabindex="0"
+          >
             Confirm matches
           </.button>
           <.armed_button
@@ -328,19 +340,19 @@ defmodule MediaCentaurWeb.EpisodeMappingLive do
           class="glass-inset rounded-lg p-3 flex items-center gap-3"
         >
           <div class="min-w-0 flex-1">
-            <div class="truncate-left text-sm font-mono" data-tip={row.file_path}>
-              <bdo dir="ltr">{row.file_path}</bdo>
-            </div>
+            <div class="truncate text-sm font-mono" data-tip={row.file_path}>{row.file_name}</div>
             <div class="text-xs text-base-content/55">{row.claimed}</div>
           </div>
           <.icon name="hero-arrow-right-mini" class="size-4 text-base-content/30 shrink-0" />
-          <form id={"override-#{row.id}"} phx-change="override" class="shrink-0 max-w-64">
+          <form id={"override-#{row.id}"} phx-change="override" class="shrink-0 w-80">
             <input type="hidden" name="file" value={row.id} />
             <.settings_select
               name="target"
               aria_label="Episode"
-              options={@episode_options}
+              options={[@skip_option]}
+              groups={@episode_groups}
               selected={row.target_value}
+              class="w-full"
             />
           </form>
         </div>

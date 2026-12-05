@@ -5,6 +5,10 @@ defmodule MediaCentaurWeb.EpisodeMappingView do
   socket. Operates on `EpisodeMapping` read structs (`ShowReview`,
   `Resolution`, `SpineNode`, `AwaitingFile`).
 
+  The picker is a native select: `skip_option/0` first, then
+  `episode_groups/1`, the episodes under a heading per season. `reason/1`
+  is the sentence above the files saying why they wait.
+
   The `<select>` value encoding is `"season-episode"` (e.g. `"1-29"`), with
   the sentinel `"skip"` meaning "leave this file unmapped". `included_targets/1`
   turns the select state back into the `%{id => {season, episode}}` map
@@ -40,16 +44,43 @@ defmodule MediaCentaurWeb.EpisodeMappingView do
     Map.new(placements, &{&1.artifact_id, encode_node(&1)})
   end
 
-  @doc "The `<select>` options as `{value, label}` (`settings_select/1`): the skip sentinel, then every spine node, sorted."
-  def episode_options(spine) do
-    sorted = Enum.sort_by(spine, &{&1.season, &1.episode})
-    [{@skip, "— don't map yet —"} | Enum.map(sorted, &{encode_node(&1), option_label(&1)})]
+  @doc "The picker's option for no choice yet (`settings_select/1`'s `options`)."
+  def skip_option, do: {@skip, "Choose an episode"}
+
+  @doc """
+  The picker's episodes as `settings_select/1` `groups`: one group per
+  season in order, the specials (season 0) first under their own heading,
+  each `{heading, [{value, label}]}`.
+  """
+  def episode_groups(spine) do
+    spine
+    |> Enum.sort_by(&{&1.season, &1.episode})
+    |> Enum.chunk_by(& &1.season)
+    |> Enum.map(fn [%{season: season} | _rest] = nodes ->
+      {season_heading(season), Enum.map(nodes, &{encode_node(&1), option_label(&1)})}
+    end)
   end
 
+  defp season_heading(0), do: "Specials"
+  defp season_heading(season), do: "Season #{season}"
+
+  @doc """
+  One episode's option label. It names the season as well as the episode,
+  because a closed picker shows the label without its group heading, and
+  says when the library already has a file there.
+  """
   def option_label(%SpineNode{} = node) do
-    base = "S#{node.season} · E#{node.episode}"
-    if node.title in [nil, ""], do: base, else: base <> " — " <> node.title
+    Enum.join([position_label(node), title_suffix(node.title), present_suffix(node.present?)])
   end
+
+  defp position_label(%{season: 0, episode: episode}), do: "Special #{episode}"
+  defp position_label(%{season: season, episode: episode}), do: "S#{season} E#{episode}"
+
+  defp title_suffix(title) when title in [nil, ""], do: ""
+  defp title_suffix(title), do: " — " <> title
+
+  defp present_suffix(true), do: " (has a file)"
+  defp present_suffix(_absent), do: ""
 
   def target_value(targets, artifact_id), do: Map.get(targets, artifact_id, @skip)
 
@@ -59,6 +90,9 @@ defmodule MediaCentaurWeb.EpisodeMappingView do
     |> Enum.reject(fn {_id, value} -> value == @skip end)
     |> Map.new(fn {id, value} -> {id, decode_node(value)} end)
   end
+
+  @doc "Whether any file has an episode chosen — what Confirm matches needs."
+  def any_chosen?(targets), do: included_targets(targets) != %{}
 
   def confidence_pct(nil), do: nil
   def confidence_pct(confidence) when is_float(confidence), do: "#{round(confidence * 100)}%"
@@ -70,37 +104,75 @@ defmodule MediaCentaurWeb.EpisodeMappingView do
   def humanize_model(:recommended), do: "Recommended"
   def humanize_model(other), do: other |> to_string() |> String.replace("_", " ")
 
-  @doc "One row per awaiting file: its path, claimed numbering, and current target."
+  @doc "One row per awaiting file: its file name and path, what its name says, and its current target."
   def file_rows(%ShowReview{} = review, targets) do
-    title_by_node = Map.new(review.spine, &{{&1.season, &1.episode}, &1.title})
-
     Enum.map(review.awaiting_files, fn file ->
-      value = target_value(targets, file.id)
-
       %{
         id: file.id,
+        file_name: Path.basename(file.file_path),
         file_path: file.file_path,
         claimed: claimed_label(file),
-        target_value: value,
-        target_label: target_label(value, title_by_node)
+        target_value: target_value(targets, file.id)
       }
     end)
   end
 
   defp claimed_label(%{claimed_season: nil, claimed_episode: nil, claimed_year: year})
-       when is_integer(year), do: "Filename says #{year}"
+       when is_integer(year), do: "The name says #{year}"
 
-  defp claimed_label(%{claimed_season: nil, claimed_episode: nil}), do: "Filename names no episode"
+  defp claimed_label(%{claimed_season: nil, claimed_episode: nil}), do: "The name gives no episode"
+
+  defp claimed_label(%{claimed_season: nil, claimed_episode: episode}),
+    do: "The name says episode #{episode}, no season"
+
+  defp claimed_label(%{claimed_season: season, claimed_episode: nil}),
+    do: "The name says season #{season}, no episode"
 
   defp claimed_label(%{claimed_season: season, claimed_episode: episode}),
-    do: "Filename says S#{season} · E#{episode}"
+    do: "The name says season #{season}, episode #{episode}"
 
-  defp target_label(@skip, _title_by_node), do: nil
+  @doc """
+  Why a show's files wait here, as one sentence: what their names say
+  against the show's episode list. Nil when the files wait for different
+  reasons, or for one this function has no sentence for.
+  """
+  def reason(%ShowReview{awaiting_files: files, spine: spine}) do
+    episode_counts =
+      spine |> Enum.reject(&(&1.season == 0)) |> Enum.frequencies_by(& &1.season)
 
-  defp target_label(value, title_by_node) do
-    {season, episode} = decode_node(value)
-    option_label(%SpineNode{season: season, episode: episode, title: title_by_node[{season, episode}]})
+    files
+    |> Enum.map(&file_reason(&1, episode_counts))
+    |> Enum.uniq()
+    |> case do
+      [reason] -> reason_sentence(reason)
+      _mixed -> nil
+    end
   end
+
+  defp file_reason(%{claimed_episode: nil}, _episode_counts), do: :no_episode
+
+  defp file_reason(%{claimed_season: nil, claimed_episode: episode}, episode_counts) do
+    case Map.to_list(episode_counts) do
+      [{season, count}] when episode > count -> {:past_season_end, season, count}
+      [_one_season] -> :unexplained
+      _several -> :no_season
+    end
+  end
+
+  defp file_reason(%{claimed_season: season}, episode_counts)
+       when not is_map_key(episode_counts, season) and season != 0, do: {:unlisted_season, season}
+
+  defp file_reason(_file, _episode_counts), do: :unexplained
+
+  defp reason_sentence(:no_episode), do: "The file names give no episode number."
+
+  defp reason_sentence(:no_season), do: "The file names give no season, and the show has more than one."
+
+  defp reason_sentence({:past_season_end, season, count}),
+    do: "Season #{season} has #{count} episodes, and these file names number past it."
+
+  defp reason_sentence({:unlisted_season, season}), do: "The episode list has no season #{season}."
+  defp reason_sentence(:unexplained), do: nil
 
   @doc "Master-list summaries: one entry per show with pending files, sorted by title."
   def show_summaries(awaiting_files) do

@@ -379,12 +379,18 @@ defmodule MediaCentaurWeb.Components.Settings do
   attr :name, :string, required: true
   attr :options, :list, required: true, doc: "`[{value, label}]`."
 
+  attr :groups, :list,
+    default: [],
+    doc:
+      "`[{heading, [{value, label}]}]`: options under a heading each (an `optgroup`), listed after `options`. For a long list with natural sections, a show's episodes by season."
+
   attr :selected, :any,
     required: true,
     doc: "the current option value — a string or atom, whatever the owner stores. Compared with `==`."
 
   attr :id, :string, default: nil
   attr :aria_label, :string, default: nil, doc: "when no visible label names the control."
+  attr :class, :any, default: nil, doc: "sizing utilities, e.g. `w-full` to fill a fixed-width column."
 
   @doc """
   The house native select (UIDR-041 §2), on its own: inside a form that
@@ -397,13 +403,18 @@ defmodule MediaCentaurWeb.Components.Settings do
       id={@id}
       name={@name}
       aria-label={@aria_label}
-      class="select select-bordered select-sm shrink-0 max-w-full text-sm"
+      class={["select select-bordered select-sm shrink-0 max-w-full text-sm", @class]}
       data-nav-item
       tabindex="0"
     >
       <option :for={{value, label} <- @options} value={value} selected={value == @selected}>
         {label}
       </option>
+      <optgroup :for={{heading, options} <- @groups} label={heading}>
+        <option :for={{value, label} <- options} value={value} selected={value == @selected}>
+          {label}
+        </option>
+      </optgroup>
     </select>
     """
   end

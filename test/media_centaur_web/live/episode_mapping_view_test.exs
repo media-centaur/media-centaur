@@ -28,14 +28,39 @@ defmodule MediaCentaurWeb.EpisodeMappingViewTest do
     end
   end
 
-  describe "episode_options/1" do
-    test "leads with the skip sentinel, then sorted labelled nodes" do
-      [skip | rest] = EpisodeMappingView.episode_options(spine())
+  describe "the episode picker" do
+    test "the option for no choice asks for one" do
+      assert {"skip", "Choose an episode"} = EpisodeMappingView.skip_option()
+    end
 
-      assert {"skip", "— don't map yet —"} = skip
-      assert {"1-1", "S1 · E1 — Alpha"} = hd(rest)
+    test "groups the episodes by season in order, the specials under their own heading" do
+      spine = [%SpineNode{season: 0, episode: 2, title: "Extra"} | spine()]
+
+      assert [{"Specials", [special]}, {"Season 1", season_one}] =
+               EpisodeMappingView.episode_groups(spine)
+
+      assert {"0-2", "Special 2 — Extra"} = special
+      assert Enum.map(season_one, &elem(&1, 0)) == ["1-1", "1-29", "1-30"]
+    end
+
+    test "an option names its season and episode, so the closed picker reads alone" do
+      [{"Season 1", options}] = EpisodeMappingView.episode_groups(spine())
+
+      assert {"1-29", "S1 E29 — Gamma"} in options
       # A title-less node shows only the number.
-      assert {"1-30", "S1 · E30"} in rest
+      assert {"1-30", "S1 E30"} in options
+    end
+
+    test "an episode the library already has a file for says so" do
+      [{"Season 1", options}] = EpisodeMappingView.episode_groups(spine())
+
+      assert {"1-1", "S1 E1 — Alpha (has a file)"} in options
+    end
+
+    test "any_chosen?/1 is false until a file has an episode" do
+      refute EpisodeMappingView.any_chosen?(%{})
+      refute EpisodeMappingView.any_chosen?(%{"a" => "skip"})
+      assert EpisodeMappingView.any_chosen?(%{"a" => "skip", "b" => "1-29"})
     end
   end
 
@@ -65,37 +90,110 @@ defmodule MediaCentaurWeb.EpisodeMappingViewTest do
   end
 
   describe "file_rows/2" do
-    test "builds a row per awaiting file with its claimed + current target labels" do
-      review = %ShowReview{
+    defp review_of(files, spine \\ spine()) do
+      %ShowReview{
         tmdb_id: 42,
-        awaiting_files: [
-          %AwaitingFile{id: "a", file_path: "/m/S02E01.mkv", claimed_season: 2, claimed_episode: 1},
-          %AwaitingFile{id: "b", file_path: "/m/loose.mkv", claimed_season: nil, claimed_episode: nil}
-        ],
-        spine: spine(),
+        awaiting_files: files,
+        spine: spine,
         resolution: %Resolution{recommended: nil, alternatives: []}
       }
+    end
+
+    test "builds a row per awaiting file: its file name, what the name says, its current target" do
+      review =
+        review_of([
+          %AwaitingFile{
+            id: "a",
+            file_path: "/m/Sample Show/S02E01.mkv",
+            claimed_season: 2,
+            claimed_episode: 1
+          },
+          %AwaitingFile{id: "b", file_path: "/m/loose.mkv", claimed_season: nil, claimed_episode: nil}
+        ])
 
       [row_a, row_b] = EpisodeMappingView.file_rows(review, %{"a" => "1-29"})
 
-      assert row_a.claimed == "Filename says S2 · E1"
+      assert row_a.file_name == "S02E01.mkv"
+      assert row_a.file_path == "/m/Sample Show/S02E01.mkv"
+      assert row_a.claimed == "The name says season 2, episode 1"
       assert row_a.target_value == "1-29"
-      assert row_a.target_label == "S1 · E29 — Gamma"
 
-      assert row_b.claimed == "Filename names no episode"
+      assert row_b.claimed == "The name gives no episode"
       assert row_b.target_value == "skip"
-      assert row_b.target_label == nil
+    end
+
+    test "a name with an episode number and no season says both" do
+      review = review_of([%AwaitingFile{id: "a", file_path: "/m/x - 14.mkv", claimed_episode: 14}])
+
+      assert [%{claimed: "The name says episode 14, no season"}] =
+               EpisodeMappingView.file_rows(review, %{})
+    end
+
+    test "a name with a season and no episode says both" do
+      review = review_of([%AwaitingFile{id: "a", file_path: "/m/x.mkv", claimed_season: 2}])
+
+      assert [%{claimed: "The name says season 2, no episode"}] =
+               EpisodeMappingView.file_rows(review, %{})
     end
 
     test "a file whose name claims only a year shows the year" do
-      review = %ShowReview{
-        tmdb_id: 42,
-        awaiting_files: [%AwaitingFile{id: "s", file_path: "/m/Special.2025.mkv", claimed_year: 2025}],
-        spine: spine(),
-        resolution: %Resolution{recommended: nil, alternatives: []}
-      }
+      review = review_of([%AwaitingFile{id: "s", file_path: "/m/Special.2025.mkv", claimed_year: 2025}])
 
-      assert [%{claimed: "Filename says 2025"}] = EpisodeMappingView.file_rows(review, %{})
+      assert [%{claimed: "The name says 2025"}] = EpisodeMappingView.file_rows(review, %{})
+    end
+  end
+
+  describe "reason/1 — why a show's files wait" do
+    defp one_season_spine do
+      for(episode <- 1..13, do: %SpineNode{season: 1, episode: episode}) ++
+        [%SpineNode{season: 0, episode: 1}]
+    end
+
+    test "numbers with no season that run past a one-season show's last episode" do
+      review =
+        review_of(
+          [
+            %AwaitingFile{id: "a", file_path: "/m/x - 14.mkv", claimed_episode: 14},
+            %AwaitingFile{id: "b", file_path: "/m/x - 15.mkv", claimed_episode: 15}
+          ],
+          one_season_spine()
+        )
+
+      assert EpisodeMappingView.reason(review) ==
+               "Season 1 has 13 episodes, and these file names number past it."
+    end
+
+    test "a season the episode list does not have" do
+      review =
+        review_of([
+          %AwaitingFile{id: "a", file_path: "/m/S02E01.mkv", claimed_season: 2, claimed_episode: 1}
+        ])
+
+      assert EpisodeMappingView.reason(review) == "The episode list has no season 2."
+    end
+
+    test "a number with no season on a show with several seasons" do
+      spine = [%SpineNode{season: 1, episode: 1}, %SpineNode{season: 2, episode: 1}]
+      review = review_of([%AwaitingFile{id: "a", file_path: "/m/x - 05.mkv", claimed_episode: 5}], spine)
+
+      assert EpisodeMappingView.reason(review) ==
+               "The file names give no season, and the show has more than one."
+    end
+
+    test "no episode in the name" do
+      review = review_of([%AwaitingFile{id: "a", file_path: "/m/loose.mkv"}])
+
+      assert EpisodeMappingView.reason(review) == "The file names give no episode number."
+    end
+
+    test "is nil when the files wait for different reasons" do
+      review =
+        review_of([
+          %AwaitingFile{id: "a", file_path: "/m/loose.mkv"},
+          %AwaitingFile{id: "b", file_path: "/m/S02E01.mkv", claimed_season: 2, claimed_episode: 1}
+        ])
+
+      assert EpisodeMappingView.reason(review) == nil
     end
   end
 

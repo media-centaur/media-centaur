@@ -30,6 +30,26 @@ defmodule MediaCentaurWeb.Storybook.Settings.SettingsSelect do
           selected: "members",
           aria_label: "Who to follow"
         }
+      },
+      %Variation{
+        id: :grouped,
+        description:
+          "A long list in sections: one leading option, then a show's episodes under a heading per season, filling a fixed-width column.",
+        attributes: %{
+          name: "target",
+          options: [{"skip", "Choose an episode"}],
+          groups: [
+            {"Specials", [{"0-1", "Special 1 — Sample Special"}]},
+            {"Season 1",
+             [
+               {"1-1", "S1 E1 — Sample Episode (has a file)"},
+               {"1-2", "S1 E2 — Another Episode"}
+             ]}
+          ],
+          selected: "1-2",
+          aria_label: "Episode",
+          class: "w-full"
+        }
       }
     ]
   end
