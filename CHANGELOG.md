@@ -4,6 +4,12 @@ User-facing release notes for Media Centaur. Internal refactors, test
 changes, and dependency bumps with no user impact are omitted here —
 see the git history for the full engineering trail.
 
+## v2.20.4 — 2026-12-05
+
+### Improved
+
+- **A download that is still under way reads "In progress".** On a download's details, each film or episode that had not finished was labelled "Trying", and so was the release being downloaded for it. The word suggested a problem when there was none. Both now read "In progress".
+
 ## v2.20.3 — 2026-12-05
 
 ### New
