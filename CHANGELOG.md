@@ -4,6 +4,24 @@ User-facing release notes for Media Centaur. Internal refactors, test
 changes, and dependency bumps with no user impact are omitted here —
 see the git history for the full engineering trail.
 
+## v2.20.3 — 2026-12-05
+
+### New
+
+- **A series download plan shows the results it rejected.** When a search finds nothing usable for a series, the plan now offers the same rejected list a movie plan has: every result the search left out, with the reason beside it. The list is grouped by reason. A list longer than 100 results shows the first 100 and counts the rest.
+
+### Improved
+
+- **Fansub release names are understood on a one-season show.** A release named like `[Group] Title - 05` states an episode and no season. On a show with exactly one season, search, the download plan and the import now read it as an episode of season 1, and a group-tagged name with no episode number as the complete series. On a show with more than one season these names are read as before.
+- **A resolution written as numbers is recognised.** A release name carrying `1920x1080` is read as 1080p, and `3840x2160` as 4K.
+- **Episode Mapping says what each file is and why it waits.** Each row shows the file name, with the full path in its tooltip, and what the name says in words. Each show's heading says why its files are waiting. The episode picker lists episodes under a heading per season, specials first, and marks an episode that already has a file. Confirm matches is available once a file has an episode chosen.
+
+### Fixed
+
+- **A special numbered after the last episode is no longer filed as a regular episode.** On a one-season show, a file whose name has an episode number and no season, and whose number is past the end of the season, was filed as a season 1 episode that does not exist. It now goes to Episode Mapping, where you choose what it is. A name that states its season is filed as before.
+- **A subtitle track with no language tag is remembered.** Choosing a subtitle track that carries no language tag was saved as subtitles turned off, so the next episode played without subtitles. The choice is now remembered and applied again, and the title's details show it as Untagged subtitles.
+- **Skip Intro appears once when a release marks two intro chapters in a row.** Some releases name the scene before the theme `Opening` and the theme itself `Intro`. Skip Intro appeared on the first and skipped only to the theme. It now appears on the last of consecutive intro chapters and skips past the intro.
+
 ## v2.20.2 — 2026-12-04
 
 ### Fixed
