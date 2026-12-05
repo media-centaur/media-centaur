@@ -13,7 +13,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.UnitBoard do
 
   ## The words
 
-  A unit's state has one word list, on `Row` — **Landed · Trying · Needs a
+  A unit's state has one word list, on `Row` — **Landed · In progress · Needs a
   pick · Gave up · Cancelled** — read by the row, the season header's
   counts and the Activity card's fold (`fold/1`, `Fold`). The cell and
   segment treatments for the same states live in
@@ -94,7 +94,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.UnitBoard do
 
     @spec word(outcome()) :: String.t()
     def word(:landed), do: "Landed"
-    def word(:trying), do: "Trying"
+    def word(:trying), do: "In progress"
     def word(:failed), do: "Failed"
     def word(:abandoned), do: "Abandoned with the download"
     def word(:stopped), do: "Stopped"
@@ -144,7 +144,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.UnitBoard do
     @doc "The one word for the unit's state."
     @spec word(t()) :: String.t()
     def word(%__MODULE__{awaiting_decision?: true}), do: "Needs a pick"
-    def word(%__MODULE__{state: :active}), do: "Trying"
+    def word(%__MODULE__{state: :active}), do: "In progress"
     def word(%__MODULE__{state: :satisfied}), do: "Landed"
     def word(%__MODULE__{state: :exhausted}), do: "Gave up"
     def word(%__MODULE__{state: :cancelled}), do: "Cancelled"
@@ -157,7 +157,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.UnitBoard do
     def severity(%__MODULE__{state: :cancelled}), do: :muted
 
     @doc """
-    The word with the thread's cost: "Landed · 28th release", "Trying ·
+    The word with the thread's cost: "Landed · 28th release", "In progress ·
     3rd release", "Gave up · 4 releases failed", "Cancelled · 48 releases
     failed"; the bare word when there is nothing to add.
     """

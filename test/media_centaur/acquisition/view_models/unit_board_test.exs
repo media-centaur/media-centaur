@@ -117,7 +117,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.UnitBoardTest do
   describe "Row — the one word list and the outcome line" do
     test "every state has its word" do
       assert Row.word(row(state: :satisfied)) == "Landed"
-      assert Row.word(row(state: :active)) == "Trying"
+      assert Row.word(row(state: :active)) == "In progress"
       assert Row.word(row(state: :active, awaiting_decision?: true)) == "Needs a pick"
       assert Row.word(row(state: :exhausted)) == "Gave up"
       assert Row.word(row(state: :cancelled)) == "Cancelled"
@@ -126,9 +126,9 @@ defmodule MediaCentaur.Acquisition.ViewModels.UnitBoardTest do
     test "the outcome line carries the thread's cost" do
       assert Row.outcome_line(row(state: :satisfied, attempt_count: 1)) == "Landed"
       assert Row.outcome_line(row(state: :satisfied, attempt_count: 28)) == "Landed · 28th release"
-      assert Row.outcome_line(row(state: :active, attempt_count: 3)) == "Trying · 3rd release"
-      assert Row.outcome_line(row(state: :active, attempt_count: 22)) == "Trying · 22nd release"
-      assert Row.outcome_line(row(state: :active, attempt_count: 11)) == "Trying · 11th release"
+      assert Row.outcome_line(row(state: :active, attempt_count: 3)) == "In progress · 3rd release"
+      assert Row.outcome_line(row(state: :active, attempt_count: 22)) == "In progress · 22nd release"
+      assert Row.outcome_line(row(state: :active, attempt_count: 11)) == "In progress · 11th release"
 
       cancelled = row(state: :cancelled, attempts: List.duplicate(failed(), 48), attempt_count: 48)
       assert Row.outcome_line(cancelled) == "Cancelled · 48 releases failed"
