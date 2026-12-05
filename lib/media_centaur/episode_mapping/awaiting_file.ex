@@ -1,7 +1,10 @@
 defmodule MediaCentaur.EpisodeMapping.AwaitingFile do
   @moduledoc """
-  A file diverted out of ingest because its parsed season is not in TMDB's
-  season list — the cour/absolute-numbering case.
+  A file diverted out of ingest because its name does not resolve to a
+  position on TMDB's list: a season TMDB does not list (the
+  cour/absolute-numbering case), no season or episode at all, or an
+  episode number with no season that runs past the end of a one-season
+  show (a release numbering its specials after the last episode).
   Rather than fabricate a phantom season to hold it, the pipeline parks the
   file here and the show-scoped mapping review reconciles it onto the
   canonical spine.

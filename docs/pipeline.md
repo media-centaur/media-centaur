@@ -112,6 +112,7 @@ A match has two parts: the **identity** (TMDB type and id) and, for a TV file, t
 |---|---|
 | a season TMDB lists and an episode number | placed there; an episode number beyond TMDB's list still links, because the list lags an airing show |
 | no season, no episode, or a season TMDB does not list | **parked** in the episode-mapping queue (`EpisodeMapping.divert/1`) with its claims, year included; the library creates the series and links nothing |
+| an episode number, no season, on a one-season show | season 1 is implied (`Parser.implied_season/1`): filed there when the number is within the season's episode count, **parked** claiming no season when it is past it (a release numbering its specials after the last episode) |
 | a bonus feature | no position — it belongs to the series |
 
 `EpisodeMapping` decides a parked file's position: its engine proposes placements from the claims (`GapFill` by order, `TitleMatch` by episode title, `YearMatch` by the year a yearly special is named for) and a person confirms them at `/episode-mapping`.

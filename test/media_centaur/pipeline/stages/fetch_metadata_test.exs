@@ -628,5 +628,61 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadataTest do
       assert result.metadata.season == nil
       assert %{claimed_season: nil, claimed_episode: 1} = result.metadata.divert
     end
+
+    test "diverts when its number is past the end of that one season, claiming no season" do
+      stub_routes([
+        {"/tv/1396",
+         tv_detail(%{
+           "number_of_seasons" => 1,
+           "seasons" => [
+             %{"season_number" => 0, "episode_count" => 3},
+             %{"season_number" => 1, "episode_count" => 13}
+           ]
+         })}
+      ])
+
+      payload =
+        payload_for(%{
+          tmdb_id: 1396,
+          tmdb_type: :tv,
+          type: :tv,
+          title: "Sample Show",
+          season: nil,
+          episode: 14,
+          file_path: "/downloads/[Group] Sample Show - 14 [246819ED].mkv"
+        })
+
+      assert {:ok, result} = FetchMetadata.run(payload)
+
+      assert result.metadata.season == nil
+      assert %{claimed_season: nil, claimed_episode: 14} = result.metadata.divert
+    end
+
+    test "a name that states its season keeps a number past TMDB's list" do
+      stub_routes([
+        {"/tv/1396/season/1", season_detail()},
+        {"/tv/1396",
+         tv_detail(%{
+           "number_of_seasons" => 1,
+           "seasons" => [%{"season_number" => 1, "episode_count" => 13}]
+         })}
+      ])
+
+      payload =
+        payload_for(%{
+          tmdb_id: 1396,
+          tmdb_type: :tv,
+          type: :tv,
+          title: "Sample Show",
+          season: 1,
+          episode: 14,
+          file_path: "/downloads/Sample.Show.S01E14.1080p.WEB-DL.mkv"
+        })
+
+      assert {:ok, result} = FetchMetadata.run(payload)
+
+      assert result.metadata.divert == nil
+      assert result.metadata.season.episode.attrs.episode_number == 14
+    end
   end
 end

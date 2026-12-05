@@ -224,15 +224,32 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadata do
   # the season the show's season count implies — season 1 on a one-season
   # show, none otherwise (`Parser.implied_season/1`) — before its position
   # is judged. Without one it diverts, as before.
+  #
+  # An implied season holds only up to the season's episode count: a
+  # number past it is something else the release carried (a special
+  # numbered on after the last episode), so it diverts, claiming what the
+  # name claimed. A season the name states keeps a number past TMDB's
+  # list, which lags an airing show.
   defp build_tv(tmdb_id, data, parsed) do
-    parsed = Parser.with_implied_season(parsed, data["number_of_seasons"])
+    placed = Parser.with_implied_season(parsed, data["number_of_seasons"])
+    implied? = placed.season != parsed.season
     entity_attrs = Mapper.tv_attrs(tmdb_id, data)
     images = build_images(data)
 
-    if divert?(data, parsed) do
+    if divert?(data, placed) or (implied? and past_season_end?(data, placed)) do
       build_divert_metadata(tmdb_id, data, parsed, entity_attrs, images)
     else
-      build_ingest_metadata(tmdb_id, data, parsed, entity_attrs, images)
+      build_ingest_metadata(tmdb_id, data, placed, entity_attrs, images)
+    end
+  end
+
+  defp past_season_end?(data, %{season: season, episode: episode}) do
+    data
+    |> Map.get("seasons", [])
+    |> Enum.find(&(&1["season_number"] == season))
+    |> case do
+      %{"episode_count" => count} when is_integer(count) -> episode > count
+      _season -> false
     end
   end
 
