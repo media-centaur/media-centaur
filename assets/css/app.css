@@ -4245,7 +4245,8 @@ body:has(.viewing) .gamepad-hint-bar {
    menu's button at the safe top right (beneath the prompt while one shows;
    the bar's own paused-only button, a remote's, is not drawn), and in the
    centre ten seconds back, play/pause (in place of the paused glyph) and
-   ten seconds forward; the track menu drops its remote-key hint, and the
+   ten seconds forward; the track menu and the prompt drop their remote-key
+   hints, and the
    seek bar's tap target reaches a finger's width above and below it. The
    deck is in the markup with the bar on every device and drawn here only:
    a remote's keys already do all of it. Every control is 48px or larger. */
@@ -4319,7 +4320,8 @@ body:has(.viewing) .gamepad-hint-bar {
   }
 
   .viewing-centre,
-  .viewing-menu-hint {
+  .viewing-menu-hint,
+  .viewing-prompt .viewing-key {
     display: none;
   }
 
