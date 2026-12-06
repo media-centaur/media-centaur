@@ -4,6 +4,18 @@ User-facing release notes for Media Centaur. Internal refactors, test
 changes, and dependency bumps with no user impact are omitted here —
 see the git history for the full engineering trail.
 
+## v2.20.5 — 2026-12-06
+
+### Improved
+
+- **Audio, subtitles and picture are one tap away on a phone.** While a film or episode plays in the app on a phone, a tap on the picture now shows a button at the top right that opens the player's menu. Before, the menu's button appeared only while the film was paused. A TV is unchanged.
+- **The player's menu is easier to read on a phone.** While the menu is open, the playback controls behind it are hidden instead of showing through.
+
+### Fixed
+
+- **The title no longer overlaps the controls when you pause on a phone.** Pausing moved the title up into the ten-seconds-back button.
+- **Skip Intro and Next Episode no longer show a remote's OK hint on a phone.** The buttons are tapped there, so the hint is gone. A TV still shows it.
+
 ## v2.20.4 — 2026-12-05
 
 ### Improved
