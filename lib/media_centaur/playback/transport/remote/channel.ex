@@ -11,6 +11,12 @@ defmodule MediaCentaur.Playback.Transport.Remote.Channel do
       answers the waiting caller (`request/3`, used by recovery); any other
       object is an mpv event or an unsolicited reply and goes to the
       attached session's transport as `{:transport, {:remote, {:message, object}}}`.
+    * **Inbound, the app's log** — a `log-message` event whose `prefix`
+      is `app` is a line of the app's own log (its page loads, its
+      channel's connects and failures), not mpv's: it is logged here at
+      info under `:playback`, whatever level the app gave it, so a
+      device's trouble never opens a Status issue by itself and is still
+      on the host when the device's own log is gone.
     * **Outbound** — `push/2` sends a command; the session's
       `Transport.Remote` is the usual caller.
 
@@ -55,6 +61,8 @@ defmodule MediaCentaur.Playback.Transport.Remote.Channel do
   @ping_interval_ms 15_000
   @pong_grace_ms 30_000
   @rival_window_ms 5_000
+  @app_log_prefix "app"
+  @app_log_text_limit 500
 
   defstruct [
     :player_id,
@@ -119,6 +127,12 @@ defmodule MediaCentaur.Playback.Transport.Remote.Channel do
         send(from, {ref, object})
         {:ok, %{state | pending: pending}}
 
+      # The app's own log line, not mpv's: the host keeps it whether or
+      # not a session holds the player.
+      {:ok, %{"event" => "log-message", "prefix" => @app_log_prefix} = object} ->
+        Log.info(:playback, app_log_line(state.player_id, object))
+        {:ok, state}
+
       {:ok, object} when is_map(object) ->
         if state.session, do: send(state.session, {:transport, {:remote, {:message, object}}})
         {:ok, state}
@@ -127,6 +141,27 @@ defmodule MediaCentaur.Playback.Transport.Remote.Channel do
         {:stop, :malformed_frame, state}
     end
   end
+
+  @doc """
+  The app's log line as the host logs it: whose it is, the level the app
+  gave it and the device's clock when it was written, since a line written
+  while the channel was down arrives when the next one opens.
+  """
+  @spec app_log_line(String.t(), map()) :: String.t()
+  def app_log_line(player_id, object) do
+    level = object |> Map.get("level", "info") |> to_string()
+    text = object |> Map.get("text", "") |> to_string() |> String.slice(0, @app_log_text_limit)
+    "player #{Format.short_id(player_id)} app (#{level}#{written_at(object)}): #{text}"
+  end
+
+  defp written_at(%{"time" => milliseconds}) when is_integer(milliseconds) do
+    case DateTime.from_unix(milliseconds, :millisecond) do
+      {:ok, datetime} -> ", " <> Calendar.strftime(datetime, "%H:%M:%S UTC")
+      {:error, _reason} -> ""
+    end
+  end
+
+  defp written_at(_object), do: ""
 
   @doc "A pong from the player."
   @spec pong(t()) :: t()

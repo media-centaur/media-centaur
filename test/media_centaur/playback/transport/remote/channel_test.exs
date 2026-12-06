@@ -116,6 +116,40 @@ defmodule MediaCentaur.Playback.Transport.Remote.ChannelTest do
     assert_received {:transport, {:remote, {:message, ^object}}}
   end
 
+  describe "the app's own log line" do
+    @line %{
+      "event" => "log-message",
+      "prefix" => "app",
+      "level" => "warn",
+      "text" => "page failed: http://host.test:2160/ — net::ERR_ADDRESS_UNREACHABLE",
+      "time" => 1_796_601_600_000
+    }
+
+    test "is the host's log to keep, not the session's event" do
+      state = connected()
+      {:ok, state} = Channel.handle_message(state, {:channel, {:attach, self()}})
+
+      assert {:ok, _state} = Channel.frame_in(state, Jason.encode!(@line))
+      refute_received {:transport, _}
+    end
+
+    test "reads as the player's, with the app's level and the device's clock" do
+      player_id = "111380f1-0000-4000-8000-000000000000"
+
+      assert Channel.app_log_line(player_id, @line) ==
+               "player 111380f1 app (warn, 00:00:00 UTC): page failed: http://host.test:2160/ — net::ERR_ADDRESS_UNREACHABLE"
+    end
+
+    test "mpv's own log message is the session's event" do
+      state = connected()
+      {:ok, state} = Channel.handle_message(state, {:channel, {:attach, self()}})
+      object = %{"event" => "log-message", "prefix" => "cplayer", "level" => "error", "text" => "failed"}
+
+      assert {:ok, _state} = Channel.frame_in(state, Jason.encode!(object))
+      assert_received {:transport, {:remote, {:message, ^object}}}
+    end
+  end
+
   test "a reply correlates to the request that asked for it" do
     state = connected()
     channel = self()
