@@ -77,7 +77,7 @@ defmodule MediaCentaurWeb.Storybook.ViewingLayer.ViewingLayer do
       %Variation{
         id: :paused,
         description:
-          "Paused — the bar stays, the fill turns amber, a pause glyph in the centre. On a coarse pointer the touch deck draws instead: Back at the top left, ten seconds back, play, ten seconds forward (`page-shot --device phone`).",
+          "Paused — the bar stays, the fill turns amber, a pause glyph in the centre. On a coarse pointer the touch deck draws instead: Back at the top left, the track menu's button at the top right, ten seconds back, play, ten seconds forward, and no button under the seek bar (`page-shot --device phone`).",
         attributes: %{viewing: viewing(state: :paused), bar_shown?: true}
       },
       %Variation{

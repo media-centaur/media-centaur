@@ -169,6 +169,23 @@ defmodule MediaCentaurWeb.Live.ViewingAwareTest do
     eventually(fn -> not has_element?(view, "[data-viewing]") end)
   end
 
+  # A finger has no Menu key and no DOWN to reach the paused bar's button
+  # (reported from the phone, 2026-12-04: no way to choose audio or
+  # subtitles while a film played), so the deck carries the menu's button
+  # whenever the bar is up.
+  test "the touch deck opens the track menu while the film plays", %{
+    conn: conn,
+    player: player,
+    params: params
+  } do
+    start_viewing!(params, player)
+    {:ok, view, _html} = conn |> from_lan() |> as_player(player) |> live(~p"/settings")
+
+    render_click(view, "viewing_tap", %{})
+    view |> element("#viewing-touch-tracks") |> render_click()
+    assert has_element?(view, "[data-nav-overlay='viewing_menu'][data-state='open']")
+  end
+
   test "the track menu opens on request; Back closes it first, then stops the viewing", %{
     conn: conn,
     player: player,

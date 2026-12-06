@@ -11,7 +11,9 @@ defmodule MediaCentaurWeb.Components.ViewingLayer do
       On screen while paused and for a few seconds after a key
       (`bar_shown?`), with a pause glyph in the centre while paused, and
       while paused an "Audio, subtitles & picture" button under the seek bar — the
-      track menu on a remote without a Menu key.
+      track menu on a remote without a Menu key. A coarse pointer does not
+      get that button: its touch deck carries the menu's button whenever
+      the bar is up.
     * **The prompt**: Skip Intro or Next Episode (`viewing.prompt`) as the
       primary button at the top right with its key hint — the layer's one
       nav item, so SELECT activates it (`viewing_prompt`).
@@ -122,9 +124,12 @@ defmodule MediaCentaurWeb.Components.ViewingLayer do
   @doc """
   The touch deck: a finger's controls, with the bar, drawn by CSS on a coarse
   pointer only (a remote's keys already do all of this). Back at the top
-  left pushes `viewing_back` — the door a remote's BACK takes — and, in the
-  centre, ten seconds back, play/pause and ten seconds forward push the
-  commands a remote's keys push (`campaigns/adaptive-layout.md`, M3).
+  left pushes `viewing_back` — the door a remote's BACK takes — the track
+  menu's button at the top right pushes `viewing_menu_open`, a remote's
+  MENU, whether the film plays or is paused (beneath the prompt while one
+  shows), and, in the centre, ten seconds back, play/pause and ten seconds
+  forward push the commands a remote's keys push
+  (`campaigns/adaptive-layout.md`, M3).
   """
   def viewing_touch_deck(assigns) do
     ~H"""
@@ -139,6 +144,17 @@ defmodule MediaCentaurWeb.Components.ViewingLayer do
         aria-label="Back"
       >
         <.icon name="hero-arrow-left" class="size-6" />
+      </.button>
+      <.button
+        id="viewing-touch-tracks"
+        variant="neutral"
+        shape="circle"
+        size="lg"
+        class="viewing-touch-tracks"
+        phx-click="viewing_menu_open"
+        aria-label="Audio, subtitles & picture"
+      >
+        <.icon name="hero-adjustments-horizontal" class="size-6" />
       </.button>
       <div class="viewing-touch-centre">
         <.button
@@ -238,7 +254,8 @@ defmodule MediaCentaurWeb.Components.ViewingLayer do
       <%!-- The track menu without a Menu key, which most Google TV remotes
             lack: DOWN reaches it while paused (`viewing_behavior.js`). Not a
             nav item — one would take the cursor as the pause renders it, and
-            the next OK would open the menu instead of resuming. --%>
+            the next OK would open the menu instead of resuming. Not drawn on
+            a coarse pointer, whose touch deck has the menu's button. --%>
       <div :if={@viewing.state == :paused} class="viewing-actions">
         <.button
           id="viewing-tracks"

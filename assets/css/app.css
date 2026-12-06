@@ -4241,7 +4241,9 @@ body:has(.viewing) .gamepad-hint-bar {
   pointer-events: none;
 }
 
-/* Touch (a phone): the touch deck — Back at the safe top left, and in the
+/* Touch (a phone): the touch deck — Back at the safe top left, the track
+   menu's button at the safe top right (beneath the prompt while one shows;
+   the bar's own paused-only button, a remote's, is not drawn), and in the
    centre ten seconds back, play/pause (in place of the paused glyph) and
    ten seconds forward; the track menu drops its remote-key hint, and the
    seek bar's tap target reaches a finger's width above and below it. The
@@ -4262,6 +4264,29 @@ body:has(.viewing) .gamepad-hint-bar {
     top: max(7.5%, env(safe-area-inset-top, 0px));
     width: 3rem;
     height: 3rem;
+  }
+
+  .viewing-touch-tracks {
+    position: absolute;
+    right: max(4%, env(safe-area-inset-right, 0px));
+    top: max(7.5%, env(safe-area-inset-top, 0px));
+    width: 3rem;
+    height: 3rem;
+  }
+
+  .viewing-osd:has(.viewing-prompt) .viewing-touch-tracks {
+    top: calc(max(7.5%, env(safe-area-inset-top, 0px)) + 3.75rem);
+  }
+
+  .viewing-actions {
+    display: none;
+  }
+
+  /* The open track menu covers most of a phone's screen, and its glass has
+     no blur on a remote player: the deck, the prompt and the bar beneath
+     it would read through it. */
+  .viewing:has(.viewing-menu-backdrop[data-state="open"]) .viewing-osd > :not(.viewing-subtitle) {
+    visibility: hidden;
   }
 
   .viewing-touch-centre {
