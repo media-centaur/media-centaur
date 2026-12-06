@@ -26,6 +26,11 @@ defmodule MediaCentaur.Playback.Transport.Remote.Channel do
   `closed/2` announce it on `playback:connections`
   (`Playback.subscribe_connections/0`).
 
+  One channel per player is the host's rule and the app's: the newer
+  connection evicts the older (`replace/1`), and a channel evicted within
+  `@rival_window_ms` of connecting logs a warning, which Status shows as an
+  issue: two connections are open as one player.
+
   Liveness: the handler pings on an interval; a client whose
   last pong is older than `pong_grace_ms/0` at the next ping is closed.
 
@@ -39,6 +44,9 @@ defmodule MediaCentaur.Playback.Transport.Remote.Channel do
   Players: Playback takes a player as a value.
   """
 
+  require MediaCentaur.Log, as: Log
+
+  alias MediaCentaur.Format
   alias MediaCentaur.Playback.Events
   alias MediaCentaur.Playback.Events.PlayerConnectionChanged
   alias MediaCentaur.Playback.Transport.Remote.PlayerRegistry
@@ -46,6 +54,7 @@ defmodule MediaCentaur.Playback.Transport.Remote.Channel do
 
   @ping_interval_ms 15_000
   @pong_grace_ms 30_000
+  @rival_window_ms 5_000
 
   defstruct [
     :player_id,
@@ -53,7 +62,8 @@ defmodule MediaCentaur.Playback.Transport.Remote.Channel do
     session_ref: nil,
     pending: %{},
     next_request_id: 1,
-    last_pong_at: nil
+    last_pong_at: nil,
+    connected_at: nil
   ]
 
   @type t :: %__MODULE__{}
@@ -96,7 +106,7 @@ defmodule MediaCentaur.Playback.Transport.Remote.Channel do
 
       Process.send_after(self(), {:channel, :ping}, @ping_interval_ms)
       Events.broadcast_connection(%PlayerConnectionChanged{player: player_id, connected: true})
-      {:ok, %__MODULE__{player_id: player_id, last_pong_at: now()}}
+      {:ok, %__MODULE__{player_id: player_id, last_pong_at: now(), connected_at: now()}}
     end
   end
 
@@ -160,8 +170,23 @@ defmodule MediaCentaur.Playback.Transport.Remote.Channel do
   # A deliberate close is a shutdown, not a crash: the handler's exit must
   # not land in the error log as one, and the device must read a normal
   # close that names the reason, as on `removed/1`, not a server error (1011).
-  def handle_message(state, {:channel, :replaced}),
-    do: {:stop, {:shutdown, :replaced}, {1000, "replaced"}, [], state}
+  #
+  # A reconnecting app replaces a channel that had been up a while. One
+  # replaced moments after it connected has a rival: two connections open
+  # as one player, each evicting the other as it reconnects, so about half
+  # of every viewing's commands reach the wrong one (a phone, 2026-12-04).
+  # The warning names it; an app that takes `replaced` as final ends it.
+  def handle_message(state, {:channel, :replaced}) do
+    if now() - state.connected_at < @rival_window_ms do
+      Log.warning(
+        :playback,
+        "player #{Format.short_id(state.player_id)}: its channel was replaced moments after it connected — " <>
+          "two connections are open as this player and cut each other off; close and reopen the app on the device"
+      )
+    end
+
+    {:stop, {:shutdown, :replaced}, {1000, "replaced"}, [], state}
+  end
 
   def handle_message(%{session_ref: ref} = state, {:DOWN, ref, :process, _pid, _reason}),
     do: {:ok, %{state | session: nil, session_ref: nil}}

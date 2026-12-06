@@ -369,6 +369,70 @@ defmodule MediaCentaur.Playback.Transport.RemoteTest do
     assert_received {:channel, {:push, ["quit"]}}
   end
 
+  describe "a channel dropping before the session's file started" do
+    defp opened(player_id, path) do
+      {:ok, transport} = Remote.new(player_id)
+      {:ok, url} = Remote.locator(transport, path)
+
+      {_events, transport} =
+        Remote.open(transport, %{session_options: [], content_url: url, start_position: 42.5})
+
+      assert_received {:channel, {:push, ["loadfile", ^url | _rest]}}
+
+      {_events, transport} =
+        Remote.handle_message(transport, {:transport, {:remote, {:channel_down, :closed}}})
+
+      {transport, url}
+    end
+
+    @tag :tmp_dir
+    test "the file is loaded again on the channel that comes back: the first load may never have arrived",
+         %{player_id: player_id, path: path} do
+      {transport, url} = opened(player_id, path)
+
+      assert {[{:attached, :reconnected}], _transport} =
+               Remote.handle_message(
+                 transport,
+                 {:transport, {:remote, {:channel_up, self(), transport.media_urls}}}
+               )
+
+      assert_received {:channel, {:push, ["loadfile", ^url, "replace", -1, options]}}
+      assert options =~ "start=%4%42.5"
+    end
+
+    @tag :tmp_dir
+    test "the file is named by the address the device now reaches us by", %{
+      player_id: player_id,
+      path: path,
+      presence: presence
+    } do
+      {transport, _url} = opened(player_id, path)
+      moved = "http://tv.elsewhere:2160/media/#{presence.id}?t=token"
+      urls = %{transport.media_urls | for_file: fn _presence_id -> moved end}
+
+      Remote.handle_message(transport, {:transport, {:remote, {:channel_up, self(), urls}}})
+
+      assert_received {:channel, {:push, ["loadfile", ^moved | _rest]}}
+    end
+
+    @tag :tmp_dir
+    test "an mpv that holds no file yet does not end the viewing: ours is on its way", %{
+      player_id: player_id,
+      path: path
+    } do
+      {transport, _url} = opened(player_id, path)
+
+      {_events, transport} =
+        Remote.handle_message(
+          transport,
+          {:transport, {:remote, {:channel_up, self(), transport.media_urls}}}
+        )
+
+      assert {[{:message, _object}], _transport} =
+               mpv_says(transport, %{"event" => "property-change", "name" => "path"})
+    end
+  end
+
   defp mpv_says(transport, object),
     do: Remote.handle_message(transport, {:transport, {:remote, {:message, object}}})
 

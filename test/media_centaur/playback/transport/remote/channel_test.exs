@@ -48,6 +48,31 @@ defmodule MediaCentaur.Playback.Transport.Remote.ChannelTest do
     assert pid == self()
   end
 
+  describe "a channel replaced" do
+    import ExUnit.CaptureLog
+
+    test "moments after it connected is a second app connected as the same player, and says so" do
+      state = connected()
+
+      log =
+        capture_log(fn ->
+          assert {:stop, {:shutdown, :replaced}, {1000, "replaced"}, [], _state} =
+                   Channel.handle_message(state, {:channel, :replaced})
+        end)
+
+      assert log =~ "two connections are open as this player"
+    end
+
+    test "after it has been up a while is a reconnect, and says nothing" do
+      state = connected()
+      state = %{state | connected_at: state.connected_at - 60_000}
+
+      log = capture_log(fn -> Channel.handle_message(state, {:channel, :replaced}) end)
+
+      refute log =~ "two connections"
+    end
+  end
+
   test "replace closes the older channel as a deliberate close and waits for it to go" do
     player_id = player_id()
     test_process = self()

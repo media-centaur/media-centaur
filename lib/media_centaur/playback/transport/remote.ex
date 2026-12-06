@@ -14,7 +14,10 @@ defmodule MediaCentaur.Playback.Transport.Remote do
   is offline. A channel that drops detaches the transport; the next
   channel for the same player announces itself and the transport
   reattaches — unless the channel closed because the player was removed,
-  which ends the viewing at once. `quit` on a remote player stops the file and shows the
+  which ends the viewing at once. A channel that dropped before the
+  session's file started may have taken the `loadfile` with it, so the
+  reattach sends it again; a command sent while detached is dropped, with
+  a debug line naming it. `quit` on a remote player stops the file and shows the
   device's UI again; the device's mpv lives on for the next viewing.
 
   File identity goes through `Library.FilePresence`: the host path the
@@ -209,7 +212,17 @@ defmodule MediaCentaur.Playback.Transport.Remote do
   end
 
   @impl true
-  def send(%{channel: nil}, _command), do: :ok
+  # The player is unreachable for now: the command is lost, and the log
+  # says which, since nothing on the device will.
+  def send(%{channel: nil} = transport, command) do
+    Log.debug(
+      :playback,
+      "#{describe(transport)} has no channel: dropped #{inspect(List.first(command))}"
+    )
+
+    :ok
+  end
+
   def send(%{channel: channel}, command), do: Channel.push(channel, command)
 
   @impl true
@@ -338,6 +351,26 @@ defmodule MediaCentaur.Playback.Transport.Remote do
     {[{:detached, reason}], %{transport | channel: nil}}
   end
 
+  # The channel went before our file started: the `loadfile` may never
+  # have reached the device, so it is sent again, to the address the
+  # device now reaches us by. An mpv that did get the first one starts the
+  # file over, and the end of that first load is dropped like any file's
+  # before ours (`started?`).
+  def handle_message(
+        %{started?: false} = transport,
+        {:transport, {:remote, {:channel_up, channel, media_urls}}}
+      ) do
+    Channel.attach(channel, self())
+    launch = transport.launch
+
+    Channel.push(
+      channel,
+      loadfile(launch, relocated(media_urls, launch.content_url), "replace", launch.start_position)
+    )
+
+    {[{:attached, :reconnected}], %{transport | channel: channel, media_urls: media_urls}}
+  end
+
   # Whatever the gap hid has happened by now: the file has started, and
   # has loaded unless the path report says otherwise.
   def handle_message(transport, {:transport, {:remote, {:channel_up, channel, media_urls}}}) do
@@ -379,6 +412,14 @@ defmodule MediaCentaur.Playback.Transport.Remote do
     basename = Path.basename(source)
     url = transport.media_urls.for_sidecar.(presence_id, basename)
     ["sub-add", url, "auto", basename] ++ List.wrap(language)
+  end
+
+  # A media URL composed for an earlier channel, as this channel's.
+  defp relocated(media_urls, url) do
+    case media_urls.presence_id.(url) do
+      nil -> url
+      presence_id -> media_urls.for_file.(presence_id)
+    end
   end
 
   # mpv ≥ 0.38's five-argument form: the index is required before the options.
