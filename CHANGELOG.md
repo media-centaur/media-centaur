@@ -4,6 +4,20 @@ User-facing release notes for Media Centaur. Internal refactors, test
 changes, and dependency bumps with no user impact are omitted here —
 see the git history for the full engineering trail.
 
+## v2.20.6 — 2026-12-06
+
+### New
+
+- **The Android app's own log shows up in Media Centaur's log.** With app version 0.4.3 or newer, what the app on a TV or phone records about itself (page loads, connecting, failures) appears in the log under that player, with the time on the device's clock. A problem on the device can now be read on the computer.
+
+### Improved
+
+- **Two connections fighting over one player are named on the Status page.** If two copies of the app connect as the same TV or phone, each cuts the other off and playback controls work only about half the time. Status now shows a warning that says so and what to do: close the app on that device and open it again.
+
+### Fixed
+
+- **Pressing Play on a TV or phone no longer does nothing when its connection dropped at that moment.** If the device's connection was lost just as a film was starting, the film never started and nothing said why. Media Centaur now starts it again as soon as the device reconnects.
+
 ## v2.20.5 — 2026-12-06
 
 ### Improved
