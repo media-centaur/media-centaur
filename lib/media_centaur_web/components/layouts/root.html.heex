@@ -14,6 +14,9 @@
           env(safe-area-inset-*) (the "compact shell" block in app.css). --%>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="csrf-token" content={get_csrf_token()} />
+    <%!-- The Android app takes an address for this install by this name
+          (`PageLoad` in the app's repository); the error pages carry it too. --%>
+    <meta name="application-name" content="Media Centaur" />
     <.live_title default="MediaCentaur" suffix=" · Media Centaur">
       {assigns[:page_title]}
     </.live_title>

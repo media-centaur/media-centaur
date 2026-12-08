@@ -34,6 +34,18 @@ defmodule MediaCentaurWeb.PairingControllerTest do
     assert Players.list() == []
   end
 
+  # The Android app takes an address for this install by this tag
+  # (`PageLoad` in the app); the pairing page is the first one it loads.
+  test "the pairing page declares the application's name", %{conn: conn} do
+    assert conn
+           |> from_lan()
+           |> get(~p"/pair")
+           |> html_response(200)
+           |> LazyHTML.from_document()
+           |> LazyHTML.query(~s|meta[name="application-name"]|)
+           |> LazyHTML.attribute("content") == ["Media Centaur"]
+  end
+
   test "a LAN device sees the pairing form", %{conn: conn} do
     html = conn |> from_lan() |> get(~p"/pair") |> html_response(200)
     assert html =~ "Pair this device"
