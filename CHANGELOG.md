@@ -4,6 +4,12 @@ User-facing release notes for Media Centaur. Internal refactors, test
 changes, and dependency bumps with no user impact are omitted here —
 see the git history for the full engineering trail.
 
+## v2.20.7 — 2026-12-08
+
+### Improved
+
+- **The TV and phone app can tell Media Centaur from another server.** Every page now says it belongs to Media Centaur, so an upcoming version of the app can show "This address isn't Media Centaur" when a mistyped address reaches something else, such as a router's page.
+
 ## v2.20.6 — 2026-12-06
 
 ### New
