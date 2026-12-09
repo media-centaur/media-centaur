@@ -480,12 +480,24 @@ defmodule MediaCentaurWeb.Live.TitleDetailHost do
 
     facts = Map.merge(facts, %{library: library, activity: activity_for(detail.ref, params)})
     refreshed = build_detail(socket, detail.title, facts, detail.preview)
-    socket = assign(socket, :title_detail, refreshed)
+    socket = socket |> assign(:title_detail, refreshed) |> leave_lost_view(refreshed)
 
     # An import landed while the title was open: the files start loading.
     if is_nil(detail.library) and library,
       do: start_files_load(socket, {:title, detail.ref}, refreshed),
       else: socket
+  end
+
+  # The view is the URL's (`?view=`), and only `handle_params` writes it.
+  # A subject that no longer has the one showing — its last files went
+  # while Manage was up, so it is unowned now — is patched to its own
+  # address, where `handle_params` resolves its root view. Left alone,
+  # BACK would be answered as a return from a sub-view the page no longer
+  # shows, and the modal would stay up.
+  defp leave_lost_view(%{assigns: %{modal_state: %ModalState{view: view}}} = socket, detail) do
+    if resolve_view(detail, Atom.to_string(view)) == view,
+      do: socket,
+      else: push_patch(socket, to: path(socket, address_query(detail)))
   end
 
   # The facts, from the contexts that own them, by identity. The library

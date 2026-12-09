@@ -2400,6 +2400,26 @@ defmodule MediaCentaurWeb.LibraryLiveTest do
              "modal must close (selection cleared) once no files remain"
     end
 
+    # Regression: a title open on Manage lost its last files (the library
+    # change reached the modal before the delete's own result), and the
+    # modal went on as the unowned title's with Manage still its stored
+    # view. The page said "not in a sub-view", so BACK asked for a close;
+    # the host compared the stale view, answered "return to the root view"
+    # and left the modal up with the input system outside it.
+    test "BACK closes a title whose last files went while Manage was showing", %{conn: conn} do
+      movie = create_standalone_movie(%{name: "Emptied Movie", tmdb_id: "703"})
+      file = create_linked_file(%{movie_id: movie.id})
+
+      {:ok, view, _html} = live_async!(conn, ~p"/library?title=movie-703&view=info")
+
+      {:ok, _paths} = Library.Deletion.delete_files([file.file_path])
+      # The title has no Manage view any more: the modal leaves it.
+      assert_patch(view, ~p"/library?title=movie-703")
+
+      render_hook(view, "close_title", %{})
+      assert_patch(view, ~p"/library")
+    end
+
     # Regression: the hosts rendered `<.entity_modal>` without passing the
     # `deleting` assign, so the attr's nil default always won and the
     # confirmed button snapped back to its idle label while the async
