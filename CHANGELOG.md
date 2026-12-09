@@ -4,6 +4,13 @@ User-facing release notes for Media Centaur. Internal refactors, test
 changes, and dependency bumps with no user impact are omitted here —
 see the git history for the full engineering trail.
 
+## v2.20.8 — 2026-12-09
+
+### Fixed
+
+- **On a phone, no button is outlined before you touch the screen.** The app on a phone used to open with the remote's highlight on the first button, and on the prompt during playback, until the first tap.
+- **Security update for a component the pages are built with.**
+
 ## v2.20.7 — 2026-12-08
 
 ### Improved
