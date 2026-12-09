@@ -1322,13 +1322,20 @@ export class Orchestrator {
     }
 
     const dismissEvent = this.reader.getDismissEvent?.() ?? "close_detail"
+    // The overlay can outlive the press two ways, and either way the cursor
+    // goes back into it from the DOM, or the next BACK would find no overlay.
     // A push LiveView refuses (its socket down, the host restarting) never
-    // reaches the server, so the overlay stays: drop the expectation and
-    // re-enter it from the DOM, or the next BACK would find no overlay.
-    this._hookEl.pushEvent(dismissEvent, {})?.catch(() => {
+    // reaches the server. A push the host answers has its reply's patch on
+    // the page when it resolves: an overlay still there was kept (the host
+    // read the press as a step back inside it), and no later patch would
+    // confirm the close this press expected.
+    const reenter = () => {
       this._expectedPresentation = undefined
       this.onViewChanged()
-    })
+    }
+    this._hookEl.pushEvent(dismissEvent, {})?.then(() => {
+      if (this._expectedPresentation === null && this.reader.getPresentation() === "modal") reenter()
+    }, reenter)
     // Proactively restore — don't wait for onViewChanged() which may not
     // fire if the hook element isn't directly patched by morphdom.
     this.focusMachine.presentationChanged(null, null, this._originContext ?? this._cursorStart())

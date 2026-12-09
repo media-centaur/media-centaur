@@ -3538,6 +3538,26 @@ describe("Orchestrator", () => {
       expect(t.hookEl.pushEvent).toHaveBeenCalledTimes(2)
       expect(t.hookEl.pushEvent).toHaveBeenLastCalledWith("viewing_back", {})
     })
+
+    // The host answers a dismiss, and may answer it by keeping the overlay —
+    // it judged the press a return to the root view where the page judged it
+    // a close (a title that lost its files while Manage was showing). The
+    // reply's patch has landed when the push resolves: an overlay still on
+    // the page then was not closed, so the cursor goes back into it instead
+    // of walking the page beneath.
+    test("a dismiss the host answers by keeping the overlay leaves it entered", async () => {
+      const t = openLayer()
+      t.hookEl.pushEvent = mock(() => Promise.resolve({ reply: null, ref: 1 }))
+
+      t.globals._dispatchKeyDown("Escape")
+      expect(t.system.focusMachine.inOverlay).toBe(false)
+      await Promise.resolve()
+      t.globals._flushRAF()
+
+      expect(t.system.focusMachine.inOverlay).toBe(true)
+      t.globals._dispatchKeyDown("Escape")
+      expect(t.hookEl.pushEvent).toHaveBeenCalledTimes(2)
+    })
   })
 
   // The detail modal is two regions rather than one flat list: an action row
