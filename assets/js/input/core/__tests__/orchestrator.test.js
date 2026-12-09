@@ -387,6 +387,26 @@ describe("Orchestrator", () => {
       expect(globals._storage["inputSystem:inputMethod"]).toBe("gamepad")
     })
 
+    // A touch screen has no parked cursor to show: its page starts with
+    // the pointer owning focus, so no ring is drawn before the first tap.
+    test("start takes the configured initial input method", () => {
+      const { system, calls } = setup({}, { initialInputMethod: "mouse" })
+
+      system.start({})
+
+      expect(system.inputDetector.current).toBe("mouse")
+      expect(calls.some(c => c.method === "setInputMethod" && c.args[0] === "mouse")).toBe(true)
+    })
+
+    test("a method carried over from the previous page wins over the initial one", () => {
+      const { system, globals } = setup({}, { initialInputMethod: "mouse" })
+      globals.sessionStorage.setItem("inputSystem:inputMethod", "gamepad")
+
+      system.start({})
+
+      expect(system.inputDetector.current).toBe("gamepad")
+    })
+
     test("start restores input method from sessionStorage", () => {
       const { system, calls, globals } = setup()
       globals.sessionStorage.setItem("inputSystem:inputMethod", "gamepad")

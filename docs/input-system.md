@@ -679,7 +679,7 @@ SessionStorage bridge for preserving the active input method (mouse/keyboard/gam
 - `destroy()`: save `inputSystem:inputMethod = <current method>`
 - `start()`: if saved → remove key, create `InputMethodDetector` with saved value, write `data-input` immediately
 
-Without this, navigating between pages (each a separate LiveView) would reset the input method to keyboard (the detector's start, and the static `data-input="keyboard"` in `root.html.heex`) and lose a gamepad or mouse mode. Combined with the hint bar living in `root.html.heex` (outside the LiveView boundary), this ensures zero flicker when using a gamepad across page transitions.
+Without this, navigating between pages (each a separate LiveView) would reset the input method to keyboard (the detector's start, and the static `data-input="keyboard"` in `root.html.heex`) and lose a gamepad or mouse mode. Combined with the hint bar living in `root.html.heex` (outside the LiveView boundary), this ensures zero flicker when using a gamepad across page transitions. A page starts with the keyboard's cursor, except on a touch screen (a coarse primary pointer, the phone running the TV app), which starts with the pointer so no focus ring is drawn before the first tap (`initialInputMethod` in `assets/js/input/index.js`, passed to the orchestrator as `config.initialInputMethod`; the head script in `root.html.heex` makes the same choice for the first paint).
 
 ## URL Persistence for Sidebar Navigation
 

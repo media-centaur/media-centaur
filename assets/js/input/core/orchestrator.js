@@ -128,12 +128,15 @@ export class Orchestrator {
   start(hookEl) {
     this._hookEl = hookEl
 
-    // Restore input method from previous mount (survives cross-LiveView navigation)
+    // Restore input method from previous mount (survives cross-LiveView navigation),
     const savedMethod = this._globals.sessionStorage.getItem("inputSystem:inputMethod")
-    if (savedMethod) {
-      this._globals.sessionStorage.removeItem("inputSystem:inputMethod")
-      this.inputDetector = new InputMethodDetector(savedMethod)
-      this.writer.setInputMethod(savedMethod)
+    // else the method the app says this device starts with
+    // (`config.initialInputMethod`), else the detector's own.
+    const startMethod = savedMethod ?? this._config.initialInputMethod
+    if (savedMethod) this._globals.sessionStorage.removeItem("inputSystem:inputMethod")
+    if (startMethod) {
+      this.inputDetector = new InputMethodDetector(startMethod)
+      this.writer.setInputMethod(startMethod)
     }
 
     // Create and start input sources

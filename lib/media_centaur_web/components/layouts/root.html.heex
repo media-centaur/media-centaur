@@ -81,6 +81,11 @@
           );
         };
         applyAutoScale();
+
+        // A touch screen starts with the pointer, so the first paint draws
+        // no focus ring; the input system makes the same choice when it
+        // mounts (`initialInputMethod` in assets/js/input/index.js).
+        if (matchMedia("(pointer: coarse)").matches) document.documentElement.dataset.input = "mouse";
         window.addEventListener("resize", applyAutoScale);
         screen.addEventListener?.("change", applyAutoScale);
 

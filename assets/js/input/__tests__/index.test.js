@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { actionForId, inputSources, remotePlayer, shellLeave } from "../index"
+import { actionForId, initialInputMethod, inputSources, remotePlayer, shellLeave } from "../index"
 import { Action } from "../core/index.js"
 import { inputConfig } from "../config"
 import { scrollGlider } from "../../scroll_glider"
@@ -577,6 +577,16 @@ describe("remotePlayer", () => {
 // A remote player (the TV app) has no gamepad, so its page starts no gamepad
 // source: no `gamepadconnected` listener, and so no Chromium gamepad polling
 // thread beside the glide (tv-performance campaign, decision 6).
+describe("initialInputMethod", () => {
+  test("a touch screen starts with the pointer", () => {
+    expect(initialInputMethod(() => ({ matches: true }))).toBe("mouse")
+  })
+
+  test("any other screen starts with the keyboard's cursor", () => {
+    expect(initialInputMethod(() => ({ matches: false }))).toBe("keyboard")
+  })
+})
+
 describe("inputSources", () => {
   const keyboard = () => "keyboard"
   const gamepad = () => "gamepad"

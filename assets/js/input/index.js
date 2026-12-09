@@ -7,7 +7,7 @@
  * hot-swap maps without a full remount.
  */
 
-import { Orchestrator, createDomReader, createDomWriter, KeyboardSource, GamepadSource } from "./core/index.js"
+import { Orchestrator, createDomReader, createDomWriter, KeyboardSource, GamepadSource, InputMethod } from "./core/index.js"
 import { Action } from "./core/actions.js"
 import { inputConfig } from "./config.js"
 import { ControlsBridge } from "./controls_bridge.js"
@@ -51,6 +51,18 @@ export function shellLeave(win) {
  */
 export function remotePlayer(documentElement) {
   return documentElement.dataset.player === "remote"
+}
+
+/**
+ * The input method a page starts with. A touch screen (a coarse primary
+ * pointer: the phone running the TV app) starts with the pointer: there
+ * is no cursor parked on the page to show, and the keyboard's focus ring
+ * stood on the first control until the first tap. Everything else starts
+ * with the keyboard's cursor (`InputMethodDetector`). The head script in
+ * `root.html.heex` makes the same choice for the first paint.
+ */
+export function initialInputMethod(matchMedia) {
+  return matchMedia("(pointer: coarse)").matches ? InputMethod.MOUSE : InputMethod.KEYBOARD
 }
 
 /**
@@ -164,6 +176,7 @@ export function createInputHook() {
         sources: inputSources(remotePlayer(document.documentElement), { keyboard, gamepad }),
         ...inputConfig,
         leaveApp: shellLeave(window),
+        initialInputMethod: initialInputMethod(window.matchMedia.bind(window)),
       })
       orchestrator.start(this)
 
