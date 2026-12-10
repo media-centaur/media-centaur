@@ -4,6 +4,14 @@ User-facing release notes for Media Centaur. Internal refactors, test
 changes, and dependency bumps with no user impact are omitted here —
 see the git history for the full engineering trail.
 
+## v2.20.9 — 2026-12-10
+
+### Fixed
+
+- **Back closes a title after you delete its files.** Deleting a title's last files from Manage left the window open on the title, where Back did nothing and the arrows moved around the page behind it. Back now closes it.
+- **Delete all is ready again when a deleted title comes back.** If a title was imported again while its window was still open, Delete all stayed greyed out as "Deleting…".
+- **Security update for a component the pages are built with.**
+
 ## v2.20.8 — 2026-12-09
 
 ### Fixed
