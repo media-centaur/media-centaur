@@ -4,7 +4,7 @@ defmodule MediaCentaur.MixProject do
   def project do
     [
       app: :media_centaur,
-      version: "2.20.8",
+      version: "2.20.9",
       elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
       # `:permanent` makes the VM halt when the OTP application stops. Outside
