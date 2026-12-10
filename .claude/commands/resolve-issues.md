@@ -27,7 +27,7 @@ Review the status issues in the currently running app and, for each, determine i
    that created the issue.
 
 Before implementing any fix — a recategorisation included — run the
-**`unify_design`** skill on the affected slice, so the fix lands as one coherent
+**`coherence`** skill on the affected slice, so the fix lands as one coherent
 design rather than a bolt-on.
 
 Be aware that we will see mid-development issues pop up — there's a non-zero
@@ -60,7 +60,7 @@ service enables — so incidents accrue here normally. For the category check,
 read where the line was minted: `MediaCentaur.Diagnostics.incident/1` shows the
 `component` and `module`, `MediaCentaur.Log` macros carry the component tag,
 and `lib/media_centaur/error_reports/fingerprint.ex` / `buckets.ex` decide the
-bucket. Then, in order: **`unify_design`** on the slice, **`automated-testing`**
+bucket. Then, in order: **`coherence`** on the slice, **`automated-testing`**
 plus the relevant thinking skill before writing any fix (test-first); apply code
 changes live by editing source (the dev server recompiles on the next request,
 or `systemctl --user restart media-centaur-dev`).
