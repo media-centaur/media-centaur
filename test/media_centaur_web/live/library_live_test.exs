@@ -2420,6 +2420,35 @@ defmodule MediaCentaurWeb.LibraryLiveTest do
       assert_patch(view, ~p"/library")
     end
 
+    # A title the library held is still a title once its files are gone:
+    # the modal stays, as the unowned title's (owner, 2026-12-10). The
+    # library change and the delete's own result arrive in either order,
+    # and both end here.
+    test "deleting every file of a title leaves its modal open on the title", %{conn: conn} do
+      movie = create_standalone_movie(%{name: "Kept Open Movie", tmdb_id: "704"})
+      _ = create_linked_file(%{movie_id: movie.id})
+
+      {:ok, view, _html} = live_async!(conn, ~p"/library?title=movie-704&view=info")
+
+      view |> element("button[phx-click='delete_all_prompt']") |> render_click()
+      view |> element("button[phx-click='delete_all_prompt']") |> render_click()
+      _ = render_async(view, 2_000)
+
+      assert Library.Files.list_by_entity_id(movie.id) == []
+      assert_patch(view, ~p"/library?title=movie-704")
+
+      # The title is imported again with the modal still open: its Manage
+      # view offers Delete all, not a delete still running.
+      again = create_standalone_movie(%{name: "Kept Open Movie", tmdb_id: "704"})
+      _ = create_linked_file(%{movie_id: again.id})
+      Library.broadcast_entities_changed([again.id])
+
+      render_patch(view, ~p"/library?title=movie-704&view=info")
+      _ = render_async(view, 2_000)
+
+      assert has_element?(view, "button[phx-click='delete_all_prompt']:not([disabled])")
+    end
+
     # Regression: the hosts rendered `<.entity_modal>` without passing the
     # `deleting` assign, so the attr's nil default always won and the
     # confirmed button snapped back to its idle label while the async

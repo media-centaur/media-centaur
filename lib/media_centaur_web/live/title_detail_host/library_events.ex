@@ -308,7 +308,9 @@ defmodule MediaCentaurWeb.Live.TitleDetailHost.LibraryEvents do
   Lands the async delete: clears `deleting`, then closes the modal when
   the entity has no files left on disk, or reloads the file list when
   some remain. A failure is flashed. A result for a subject the person
-  has moved on from is dropped.
+  has moved on from is dropped. A title that lost its last files is
+  unowned by the time its result lands (the library change comes first)
+  and its modal stays open on the title.
   """
   @spec apply_delete_result(socket(), LibraryHalf.subject(), {:ok, term()} | {:error, term()}) ::
           socket()
@@ -319,8 +321,11 @@ defmodule MediaCentaurWeb.Live.TitleDetailHost.LibraryEvents do
           do: land_delete(socket, detail, result),
           else: socket
 
+      # The delete took the title's last files: the library change that
+      # made it unowned arrived first, and the modal stays on the title.
+      # Nothing is deleting any more.
       _closed_or_unowned ->
-        socket
+        update(socket, :modal_state, &%{&1 | deleting: nil})
     end
   end
 
