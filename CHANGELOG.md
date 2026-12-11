@@ -4,6 +4,16 @@ User-facing release notes for Media Centaur. Internal refactors, test
 changes, and dependency bumps with no user impact are omitted here —
 see the git history for the full engineering trail.
 
+## v2.21.0 — 2026-12-11
+
+### Improved
+
+- **Subtitle files in a video's folder are picked up automatically.** Add, rename or delete a subtitle file next to a movie or an episode and the subtitle languages on its page follow within seconds. The Refresh movie subtitles button in Settings → Maintenance is gone.
+
+### Fixed
+
+- **Subtitles added to a video's folder after the video was already in your library were missing from its page and from a paired TV or phone.**
+
 ## v2.20.9 — 2026-12-10
 
 ### Fixed
