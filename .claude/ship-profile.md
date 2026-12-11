@@ -5,11 +5,10 @@ Consumed by the user-level `ship` skill. Only what is local to Media Centaur liv
 **Audience:** media-center users, not engineers. Notes land on the GitHub release page
 AND in the in-app updater (`Changelog.for_version/1` reads `CHANGELOG.md`).
 
-Because the updater parses `CHANGELOG.md` at runtime, a malformed entry fails on end
-users' update screens rather than in CI. Match the structure of the existing entries
-exactly — `### New` / `### Improved` / `### Fixed` subheadings under the version
-header, bullets beginning with a bold phrase. If you need a construct the existing
-entries do not already use, check `Changelog.for_version/1` first.
+The updater shows each version's body from `CHANGELOG.md` as markdown
+(`MediaCentaur.SelfUpdate.Changelog`); only the `## v<version> — <date>` header is
+parsed, and `scripts/ship release` writes that. What goes in the body is the
+`writing-copy` skill's *Release notes* section.
 
 **Version source of truth:** `mix.exs`. The release workflow rejects a tag/`mix.exs`
 mismatch, so never tag by hand.
