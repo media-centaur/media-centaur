@@ -25,6 +25,12 @@ defmodule MediaCentaur.Subtitles.Detector.Sidecar do
 
   @subtitle_extensions ~w(.srt .vtt .ass .ssa .sub)
 
+  @doc "True when `path` has a subtitle file extension, in any case."
+  @spec sidecar?(String.t()) :: boolean()
+  def sidecar?(path) when is_binary(path) do
+    String.downcase(Path.extname(path)) in @subtitle_extensions
+  end
+
   @spec scan(String.t()) :: [Track.t()]
   def scan(video_path) when is_binary(video_path) do
     dir = Path.dirname(video_path)

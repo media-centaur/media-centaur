@@ -305,7 +305,6 @@ defmodule MediaCentaurWeb.SettingsLive do
        repairing_images: false,
        rederiving_extra_names: false,
        refetching_backdrops: false,
-       refreshing_movie_subtitles: false,
        repair_last_result: nil,
        download_client_detect_status: nil,
        download_client_detecting: false,
@@ -958,11 +957,6 @@ defmodule MediaCentaurWeb.SettingsLive do
         Maintenance.refresh_image_cache_async(self())
         {:noreply, assign(socket, refreshing_images: true)}
     end
-  end
-
-  def handle_event("refresh_movie_subtitles", _params, socket) do
-    Maintenance.refresh_movie_subtitles_async(self())
-    {:noreply, assign(socket, refreshing_movie_subtitles: true)}
   end
 
   def handle_event("repair_missing_images", _params, socket) do
@@ -1713,22 +1707,6 @@ defmodule MediaCentaurWeb.SettingsLive do
      )}
   end
 
-  def handle_info({:movie_subtitles_refreshed, %{updated: updated, skipped: skipped}}, socket) do
-    msg =
-      if updated == 0 do
-        "No new subtitles detected — every movie file already had its tracks " <>
-          "(or none were available)."
-      else
-        "Detected subtitles on #{updated} movie file#{if updated == 1, do: "", else: "s"}" <>
-          if(skipped > 0, do: " (#{skipped} skipped).", else: ".")
-      end
-
-    {:noreply,
-     socket
-     |> assign(refreshing_movie_subtitles: false)
-     |> put_flash(:info, msg)}
-  end
-
   def handle_info({:image_repair_complete, result}, socket) do
     %{enqueued: enqueued, queue_reused: reused, queue_rebuilt: rebuilt, skipped: skipped} =
       result
@@ -2305,7 +2283,6 @@ defmodule MediaCentaurWeb.SettingsLive do
                 rederiving_extra_names={@rederiving_extra_names}
                 blank_extra_names_count={@blank_extra_names_count}
                 refetching_backdrops={@refetching_backdrops}
-                refreshing_movie_subtitles={@refreshing_movie_subtitles}
                 missing_images_summary={@missing_images_summary}
                 spoiler_free={@spoiler_free}
                 ui_scale={@ui_scale}
@@ -2620,7 +2597,6 @@ defmodule MediaCentaurWeb.SettingsLive do
       rederiving_extra_names={@rederiving_extra_names}
       refetching_backdrops={@refetching_backdrops}
       refreshing_images={@refreshing_images}
-      refreshing_movie_subtitles={@refreshing_movie_subtitles}
       repairing_images={@repairing_images}
     />
     """

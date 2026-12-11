@@ -83,6 +83,23 @@ defmodule MediaCentaur.Library.Files do
     do: Repo.all(from(w in WatchedFile, where: w.media_dir == ^media_dir))
 
   @doc """
+  Watched files that sit directly in any of the given directories.
+
+  Filters in Elixir for the reason `paths_under/1` does: a literal `%`
+  or `_` in a real path must not act as a SQL wildcard.
+  """
+  @spec list_in_directories([String.t()]) :: [WatchedFile.t()]
+  def list_in_directories([]), do: []
+
+  def list_in_directories(directories) do
+    directories = MapSet.new(directories)
+
+    WatchedFile
+    |> Repo.all()
+    |> Enum.filter(&MapSet.member?(directories, Path.dirname(&1.file_path)))
+  end
+
+  @doc """
   Paths of already-imported files that live under `dir` — used to check
   whether a folder is safe to delete wholesale (it isn't, if anything
   other than the files being deleted also lives there).

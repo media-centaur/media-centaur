@@ -1,8 +1,8 @@
 defmodule MediaCentaurWeb.SettingsLive.MaintenanceSection do
   @moduledoc """
   The Maintenance section of the Settings page — recoverable repair actions
-  for the library's metadata and cached artwork (image repair, subtitle
-  refresh, extra-name rederive, backdrop re-fetch, full image-cache
+  for the library's metadata and cached artwork (image repair,
+  extra-name rederive, backdrop re-fetch, full image-cache
   refresh). A title's TMDB facts are not repaired here — the library
   follows the TMDB store (ADR-071). Split out of the Danger Zone so the irreversible Clear database
   keeps a section to itself. `SettingsLive` delegates to `render/1` and
@@ -26,7 +26,6 @@ defmodule MediaCentaurWeb.SettingsLive.MaintenanceSection do
   attr :rederiving_extra_names, :boolean, required: true
   attr :refetching_backdrops, :boolean, required: true
   attr :refreshing_images, :boolean, required: true
-  attr :refreshing_movie_subtitles, :boolean, required: true
   attr :repairing_images, :boolean, required: true
 
   def render(assigns) do
@@ -116,26 +115,6 @@ defmodule MediaCentaurWeb.SettingsLive.MaintenanceSection do
             tabindex="0"
           >
             {if @refetching_backdrops, do: "Re-fetching…", else: "Re-fetch"}
-          </.button>
-        </div>
-
-        <div class="flex items-start justify-between gap-4 py-3">
-          <div class="min-w-0">
-            <p class="text-sm font-medium">Refresh movie subtitles</p>
-            <p class="text-xs text-base-content/55 mt-0.5">
-              Detects subtitle tracks (embedded streams via ffprobe + sidecar files) for movies imported before subtitle detection shipped. Skips files that already have tracks — safe to re-run.
-            </p>
-          </div>
-          <.button
-            variant="neutral"
-            size="sm"
-            class="shrink-0"
-            phx-click="refresh_movie_subtitles"
-            disabled={@refreshing_movie_subtitles}
-            data-nav-item
-            tabindex="0"
-          >
-            {if @refreshing_movie_subtitles, do: "Refreshing…", else: "Refresh"}
           </.button>
         </div>
 

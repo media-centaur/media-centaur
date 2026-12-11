@@ -1,7 +1,12 @@
 defmodule MediaCentaur.Watcher do
   use Boundary,
     # `Supervisor.set_enabled/1` persists the start flag (`Settings.Services`).
-    deps: [MediaCentaur.FlagSupervisor, MediaCentaur.Library, MediaCentaur.Settings],
+    deps: [
+      MediaCentaur.FlagSupervisor,
+      MediaCentaur.Library,
+      MediaCentaur.Settings,
+      MediaCentaur.Subtitles
+    ],
     # `IgnoreRules` is exported because "is this path library content?"
     # is asked outside this subsystem too: Settings validates a new rule
     # against the same matcher rather than re-deriving path matching in
@@ -38,6 +43,18 @@ defmodule MediaCentaur.Watcher do
 
   - `detect_file/2` broadcasts `{:file_detected, %{path, media_dir}}`
   - scans read existing WatchedFile file_paths to skip already-processed files
+
+  ## Sidecar subtitles
+
+  A subtitle file beside a video is not library content, but it changes
+  what a linked file's track records should say, and it can arrive long
+  after the import. An event on a sidecar path (created, modified,
+  deleted) buffers its directory; after a quiet second the buffered
+  directories go to `Library.Sidecars.refresh_directories/1`. No
+  size-stability poll: a record holds the sidecar's name and language,
+  never its content. Every scan ends with
+  `Library.Sidecars.refresh_media_dir/1`, which covers what happened
+  while nothing was watching.
 
   ## Internal helpers
 
@@ -83,6 +100,7 @@ defmodule MediaCentaur.Watcher do
   @size_stability_interval 5_000
   @size_stability_checks 2
   @deletion_debounce_ms 3_000
+  @sidecar_debounce_ms 1_000
   defstruct [
     :dir,
     :watcher_pid,
@@ -93,6 +111,10 @@ defmodule MediaCentaur.Watcher do
     was_unavailable: false,
     pending_files: %{},
     deletion_buffer: %DeletionBuffer{},
+    # Directories with a sidecar event since the last flush, and the
+    # sliding-window timer that flushes them.
+    sidecar_dirs: MapSet.new(),
+    sidecar_timer: nil,
     # Built in `init/1` and refreshed on a config broadcast; cached here
     # purely to keep a config read off the inotify event path.
     ignore_rules: nil
@@ -247,6 +269,9 @@ defmodule MediaCentaur.Watcher do
         send(self(), {:auto_scan, recovery: false})
         {:noreply, state}
 
+      sidecar_change?(path, domain_events, state) ->
+        {:noreply, buffer_sidecar_change(state, Path.dirname(path))}
+
       not interesting?(path, state) ->
         {:noreply, state}
 
@@ -361,6 +386,16 @@ defmodule MediaCentaur.Watcher do
     {:noreply, %{state | deletion_buffer: DeletionBuffer.new(), deletion_timer: nil}}
   end
 
+  def handle_info(:flush_sidecar_changes, state) do
+    directories = MapSet.to_list(state.sidecar_dirs)
+
+    Task.Supervisor.start_child(MediaCentaur.TaskSupervisor, fn ->
+      Library.Sidecars.refresh_directories(directories)
+    end)
+
+    {:noreply, %{state | sidecar_dirs: MapSet.new(), sidecar_timer: nil}}
+  end
+
   @impl true
   def terminate(_reason, state) do
     flush_deletions(state, "flushed #{deletion_count(state)} buffered deletions — shutdown")
@@ -453,6 +488,20 @@ defmodule MediaCentaur.Watcher do
 
   defp interesting?(path, state), do: IgnoreRules.library_content?(path, state.ignore_rules)
 
+  # Buffered sidecar changes are not flushed at shutdown: the scan the
+  # next start runs reconciles every linked file's sidecars.
+  defp sidecar_change?(path, domain_events, state) do
+    domain_events != [] and MediaCentaur.Subtitles.sidecar?(path) and
+      not IgnoreRules.ignored?(path, state.ignore_rules)
+  end
+
+  defp buffer_sidecar_change(state, directory) do
+    if state.sidecar_timer, do: Process.cancel_timer(state.sidecar_timer)
+    timer = Process.send_after(self(), :flush_sidecar_changes, @sidecar_debounce_ms)
+
+    %{state | sidecar_dirs: MapSet.put(state.sidecar_dirs, directory), sidecar_timer: timer}
+  end
+
   defp buffer_deletion(state, path) do
     buffer = DeletionBuffer.add(state.deletion_buffer, path, state.dir)
 
@@ -509,6 +558,9 @@ defmodule MediaCentaur.Watcher do
     # overwritten). One bulk write per scan keeps the cost flat
     # regardless of library size.
     FilePresence.stamp_many(video_files_with_size, dir)
+
+    # Sidecars written, renamed or deleted while nothing was watching.
+    Library.Sidecars.refresh_media_dir(dir)
 
     # No need to rebroadcast entity changes for "restored" files —
     # post-Phase-7 there is no `:present | :absent` state to flip;

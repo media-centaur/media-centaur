@@ -7,8 +7,12 @@ defmodule MediaCentaur.Subtitles do
   Responsibilities:
 
     * `detect/1` runs every available detector against a video file
-      path and returns a deduped list of `Track` values. Used at
-      pipeline-import time and from the maintenance backfill.
+      path and returns a deduped list of `Track` values. Used when a
+      file is linked at import.
+    * `refresh_sidecars/1` keeps the sidecar records of linked files
+      matching the sidecars on disk after import. Embedded tracks are
+      part of the video and are detected once; a sidecar is a separate
+      file that can arrive, be renamed or be deleted at any time.
     * `create_track/1`, `list_tracks_for_file/1`, and
       `replace_tracks_for_file/2` are the persistence API — every
       caller goes through here rather than `Repo` directly.
@@ -39,6 +43,10 @@ defmodule MediaCentaur.Subtitles do
   # Order matters only for debugging clarity — `detect/1` dedupes, so
   # the result is the union regardless.
   @detectors [Detector.Ffprobe, Detector.Sidecar]
+
+  # Files per recorded-tracks query in `refresh_sidecars/1`, under
+  # SQLite's bound-parameter limit.
+  @refresh_chunk 500
 
   @doc """
   Runs every detector against `file_path` and returns the deduped
@@ -140,18 +148,72 @@ defmodule MediaCentaur.Subtitles do
       when is_binary(watched_file_id) and is_list(tracks) do
     Repo.transaction(fn ->
       Repo.delete_all(from t in Track, where: t.watched_file_id == ^watched_file_id)
+      insert_tracks!(watched_file_id, tracks)
+    end)
+  end
 
-      Enum.map(tracks, fn track ->
-        attrs =
-          track
-          |> to_attrs()
-          |> Map.put(:watched_file_id, watched_file_id)
+  # Inside a transaction: inserts each track against the file, rolling
+  # the transaction back on the first that fails.
+  defp insert_tracks!(watched_file_id, tracks) do
+    Enum.map(tracks, fn track ->
+      attrs =
+        track
+        |> to_attrs()
+        |> Map.put(:watched_file_id, watched_file_id)
 
-        case create_track(attrs) do
-          {:ok, persisted} -> persisted
-          {:error, changeset} -> Repo.rollback(changeset)
-        end
-      end)
+      case create_track(attrs) do
+        {:ok, persisted} -> persisted
+        {:error, changeset} -> Repo.rollback(changeset)
+      end
+    end)
+  end
+
+  @doc "True when `path` is named as a subtitle sidecar: a subtitle file extension."
+  @spec sidecar?(String.t()) :: boolean()
+  defdelegate sidecar?(path), to: Detector.Sidecar
+
+  @doc """
+  Makes the `:sidecar` records of each given linked file (anything
+  exposing `:id` and `:file_path`) match the sidecars on disk beside
+  it, and returns the ids of the files whose records changed.
+
+  Embedded records are untouched and ffprobe does not run. A file whose
+  video is not on disk keeps its records: its directory cannot be read,
+  which says nothing about its sidecars.
+  """
+  @spec refresh_sidecars([linked_file]) :: [Ecto.UUID.t()]
+        when linked_file: %{:id => Ecto.UUID.t(), :file_path => String.t(), optional(atom()) => term()}
+  def refresh_sidecars(files) when is_list(files) do
+    files
+    |> Enum.chunk_every(@refresh_chunk)
+    |> Enum.flat_map(fn chunk ->
+      recorded = chunk |> Enum.map(& &1.id) |> list_tracks_for_files()
+      Enum.flat_map(chunk, &refresh_file_sidecars(&1, Map.get(recorded, &1.id, [])))
+    end)
+  end
+
+  defp refresh_file_sidecars(file, recorded) do
+    with true <- File.regular?(file.file_path),
+         on_disk = Detector.Sidecar.scan(file.file_path),
+         false <- sidecar_set(on_disk) == sidecar_set(recorded),
+         {:ok, _tracks} <- replace_sidecars(file.id, on_disk) do
+      [file.id]
+    else
+      _unchanged -> []
+    end
+  end
+
+  defp sidecar_set(tracks) do
+    for %{kind: :sidecar} = track <- tracks, into: MapSet.new(), do: {track.source, track.language}
+  end
+
+  defp replace_sidecars(watched_file_id, tracks) do
+    Repo.transaction(fn ->
+      Repo.delete_all(
+        from t in Track, where: t.watched_file_id == ^watched_file_id and t.kind == :sidecar
+      )
+
+      insert_tracks!(watched_file_id, tracks)
     end)
   end
 

@@ -11,7 +11,7 @@ defmodule MediaCentaur.Maintenance do
   @moduledoc """
   Operator-run library maintenance — the actions behind Settings →
   Maintenance and Settings → Danger Zone: clear the database, rebuild or
-  repair artwork, refresh subtitles and extra names. A title's TMDB
+  repair artwork and extra names. A title's TMDB
   facts are not repaired here: the library is a projection of the TMDB
   store (`MediaCentaur.Pipeline.TmdbProjection`, ADR-071).
 
@@ -38,8 +38,7 @@ defmodule MediaCentaur.Maintenance do
     Movie,
     MovieSeries,
     TVSeries,
-    VideoObject,
-    WatchedFile
+    VideoObject
   }
 
   # --- Async variants (ADR-049) ---
@@ -64,14 +63,6 @@ defmodule MediaCentaur.Maintenance do
     run_async(fn ->
       {:ok, count} = refresh_image_cache()
       send(reply_to, {:image_cache_refreshed, count})
-    end)
-  end
-
-  @doc "Async `refresh_movie_subtitles/0`; sends `{:movie_subtitles_refreshed, result}`."
-  def refresh_movie_subtitles_async(reply_to) do
-    run_async(fn ->
-      {:ok, result} = refresh_movie_subtitles()
-      send(reply_to, {:movie_subtitles_refreshed, result})
     end)
   end
 
@@ -163,69 +154,6 @@ defmodule MediaCentaur.Maintenance do
 
     Log.info(:library, "image cache refreshed — #{length(entities)} entities")
     {:ok, length(entities)}
-  end
-
-  @doc """
-  Backfills subtitle tracks for movie files that have none yet —
-  picks up libraries imported before subtitle detection shipped, or
-  movies whose subs changed since import.
-
-  Iterates only files linked to a movie (`movie_id` not nil) that
-  currently have no persisted tracks in `subtitles_tracks`, calls
-  `Subtitles.detect/1`, and persists the result via
-  `Subtitles.replace_tracks_for_file/2`. Idempotent: subsequent runs
-  skip files that already have tracks.
-
-  Survives a missing `ffprobe` — only sidecars are detected in that
-  case, exactly as during normal import.
-
-  Returns `{:ok, %{updated: n, skipped: n}}`.
-  """
-  @spec refresh_movie_subtitles() ::
-          {:ok, %{updated: non_neg_integer(), skipped: non_neg_integer()}}
-  def refresh_movie_subtitles do
-    Log.info(:library, "refreshing movie subtitles")
-
-    files = movie_files_without_tracks()
-
-    result = Enum.reduce(files, %{updated: 0, skipped: 0}, &process_subtitle_refresh/2)
-
-    Log.info(
-      :library,
-      "movie subtitles refresh — #{result.updated} updated, #{result.skipped} skipped"
-    )
-
-    {:ok, result}
-  end
-
-  # Movie-linked WatchedFiles whose `subtitles_tracks` row count is
-  # zero. The left-join + group_by keeps this a single SQL trip. After
-  # Library Schema v2 Phase 2 Task B, WatchedFile reaches the Movie
-  # through `PlayableItem(container_type: :movie)`.
-  defp movie_files_without_tracks do
-    Repo.all(
-      from f in WatchedFile,
-        join: pi in MediaCentaur.Library.PlayableItem,
-        on: pi.id == f.playable_item_id and pi.container_type == :movie,
-        left_join: t in MediaCentaur.Subtitles.Track,
-        on: t.watched_file_id == f.id,
-        group_by: f.id,
-        having: count(t.id) == 0,
-        select: f
-    )
-  end
-
-  defp process_subtitle_refresh(%WatchedFile{file_path: path, id: id}, acc) do
-    case MediaCentaur.Subtitles.detect(path) do
-      [] ->
-        Map.update!(acc, :skipped, &(&1 + 1))
-
-      tracks ->
-        case MediaCentaur.Subtitles.replace_tracks_for_file(id, tracks) do
-          {:ok, _} -> Map.update!(acc, :updated, &(&1 + 1))
-          {:error, _} -> Map.update!(acc, :skipped, &(&1 + 1))
-        end
-    end
   end
 
   @doc """

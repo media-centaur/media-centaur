@@ -55,6 +55,8 @@ stateDiagram-v2
 
 **File stability check:** When a file is created or modified, the watcher polls its size twice at 5-second intervals. Only after the size stabilizes is the file broadcast as detected. This handles in-progress downloads and copies.
 
+**Sidecar subtitles:** A subtitle file beside a video (`.srt`, `.vtt`, `.ass`, `.ssa`, `.sub`) is not library content, but it decides what a linked file's sidecar track records should say, and it can arrive long after the import: a subtitle fetcher writes it minutes or days later, a user drops one in by hand. The watcher reports both moments it can observe. An event on a sidecar path buffers its directory, and after one quiet second the buffered directories go to `Library.Sidecars.refresh_directories/1`. Every scan ends with `Library.Sidecars.refresh_media_dir/1`, which covers what changed while nothing was watching. Both are direct calls, as presence stamping is: the fact has one consumer. See [Sidecar Changes](#sidecar-changes).
+
 **Deletion debouncing:** File removals are buffered with a 3-second sliding window. All deletions in the window are flushed together in one PubSub broadcast.
 
 ## Configuration
@@ -110,6 +112,15 @@ The v0.21.0 crash fix lives in the same path: previously, creating or modifying 
 
 **UI-initiated deletions** bypass inotify entirely. `Library.Removal` calls `File.rm`/`File.rm_rf` and then invokes `FileTracker.cleanup_removed_files/1` directly. If the watcher's inotify also fires for the same paths (single-file deletes), the second cleanup is a no-op because `cleanup_removed_files` is idempotent. For folder deletions, `rm -rf` typically only generates a directory-level inotify event (not per-file), which the watcher ignores.
 
+### Sidecar Changes
+
+1. inotify reports a create, modify or delete event for a path with a subtitle extension that no ignore rule covers
+2. The path's directory is buffered; each further sidecar event restarts a one-second timer
+3. When the timer fires, `Library.Sidecars.refresh_directories/1` runs on a supervised task: for each linked file sitting directly in those directories, `Subtitles.refresh_sidecars/1` lists the directory and replaces the file's `:sidecar` records if they differ. Embedded records are untouched and ffprobe does not run
+4. Titles whose records changed are broadcast as `EntitiesChanged`, which rebuilds their detail rows; remote playback and the media endpoint read the records on the next play
+
+There is no size-stability poll: a record holds the sidecar's name and language, never its content. A file whose video is not on disk keeps its records, so an unmounted drive does not clear them. Changes buffered at shutdown are dropped; the scan at the next start reconciles every linked file.
+
 ### Mount Recovery
 
 1. Health check runs every 30 seconds
@@ -118,7 +129,7 @@ The v0.21.0 crash fix lives in the same path: previously, creating or modifying 
    - directory disappeared → transition to `:unavailable`
    - device id changed under `:watching` (drive mounted onto an existing empty mountpoint, or a different filesystem swapped in) → tear down the inotify watcher and re-init with `was_unavailable: true` so the recovery scan re-broadcasts entities for image re-resolution
    - directory accessible after `:unavailable` → re-init
-4. Auto-scan runs after re-init to detect any files added while the directory was unavailable or while inotify was attached to a stale inode
+4. Auto-scan runs after re-init to detect any files added while the directory was unavailable or while inotify was attached to a stale inode, and to reconcile sidecar records
 5. State change broadcast to `"watcher:state"` PubSub topic
 
 Why device-id tracking matters: inotify watches inodes, not paths. If a watcher attaches to an empty mountpoint at startup and a drive is mounted on top later, no inotify events ever fire — the watch is on the now-shadowed pre-mount inode. The device-id check is the only kernel-level signal that a remount happened.
@@ -139,7 +150,7 @@ The dashboard provides a "Scan directories" button that calls `Watcher.Rescan.sc
 
 | Module | Description | Path |
 |--------|-------------|------|
-| `MediaCentaur.Watcher` | Per-directory GenServer, inotify + PubSub. Stamps `Library.FilePresence` on detection; broadcasts `{:files_removed, paths}` on inotify delete | `lib/media_centaur/watcher.ex` |
+| `MediaCentaur.Watcher` | Per-directory GenServer, inotify + PubSub. Stamps `Library.FilePresence` on detection; broadcasts `{:files_removed, paths}` on inotify delete; hands sidecar changes to `Library.Sidecars` | `lib/media_centaur/watcher.ex` |
 | `MediaCentaur.Watcher.Supervisor` | The subsystem's supervisor and operational facade: `set_enabled/1`, `running?/0`, `suspend/1`, statuses | `lib/media_centaur/watcher/supervisor.ex` |
 | `MediaCentaur.Watcher.Dirs` | The `start_watchers` flag's children: the two DynamicSupervisors and the controller, alive only while watching is on | `lib/media_centaur/watcher/dirs.ex` |
 | `MediaCentaur.Watcher.Dirs.Controller` | Starts a watcher per configured dir and an image-dir monitor per outside image dir; reconciles both on a media-dir change | `lib/media_centaur/watcher/dirs/controller.ex` |

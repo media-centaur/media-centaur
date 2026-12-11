@@ -54,6 +54,7 @@ defmodule MediaCentaur.Library do
       ProgressRecords,
       Relink,
       SearchIndex,
+      Sidecars,
       Season,
       Seasons,
       Stats,

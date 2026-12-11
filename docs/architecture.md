@@ -97,7 +97,7 @@ The backend is organised into the bounded contexts below plus a TMDB adapter, al
 | `MediaCentaur.Settings.Controls` | Compile-time keybinding catalog + persisted overrides | Used by Settings → Controls UI. |
 | `MediaCentaur.Downloads` | Download-client drivers (`qBittorrent`, `SABnzbd`) behind one `@behaviour`, queue monitor, client health | Two-slot model — see [docs/download-clients.md](download-clients.md). |
 | `MediaCentaur.Search` | Indexer search providers (Prowlarr) + query expansion | Feeds Acquisition; gated by `Capabilities`. |
-| `MediaCentaur.Subtitles` | `subtitles_*` table, embedded + sidecar track detection | Owned by Library's ingest path, read by Playback. |
+| `MediaCentaur.Subtitles` | `subtitles_*` table, embedded + sidecar track detection | Written by Library: both kinds when a file is linked, sidecar records again whenever the watcher sees a sidecar change or scans (`Library.Sidecars`). Read by Playback. |
 | `MediaCentaur.EpisodeMapping` | `episode_mapping_awaiting_files`, the placement engine and its models | Decides which episode on TMDB's list a file of a known series is. |
 | `MediaCentaur.ErrorReports` | `incidents` table, error buckets, public-issue submission | Drives the Status page's report modal. |
 | `MediaCentaur.IntegrationHealth` | The connection state owner: per-integration `configured? × test_state` in ETS for the four `Capabilities` subjects | Runs every connection test (`verify/1`), persists an explicit verify's result through `Capabilities`, seeds from the persisted test at boot and probes nothing on its own; serves Settings and the Setup tour (UIDR-041). No DB tables. |
@@ -270,5 +270,5 @@ Protocol specifications live in [`specs/`](../specs/):
 | `MediaCentaur.ImageFiles` | Shared image download + libvips resize service | `lib/media_centaur/image_files.ex` |
 | `MediaCentaur.Log` | Component-tagged thinking-log macros | `lib/media_centaur/log.ex` |
 | `MediaCentaur.Storage` | Disk usage measurement | `lib/media_centaur/storage.ex` |
-| `MediaCentaur.Maintenance` | Operator-run library maintenance (clear DB, rebuild/repair artwork, credits and subtitle backfills) | `lib/media_centaur/maintenance.ex` |
+| `MediaCentaur.Maintenance` | Operator-run library maintenance (clear DB, rebuild/repair artwork, credits backfill) | `lib/media_centaur/maintenance.ex` |
 | `MediaCentaur.BootHeal` | Boot-time idempotent backfills (extra names, ExtraFile rows, media-info probe) | `lib/media_centaur/boot_heal.ex` |

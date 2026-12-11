@@ -130,6 +130,107 @@ defmodule MediaCentaur.SubtitlesTest do
     end
   end
 
+  describe "refresh_sidecars/1 — sidecar records follow the sidecars on disk" do
+    setup do
+      dir = Path.join(System.tmp_dir!(), "subtitles_refresh_#{System.unique_integer([:positive])}")
+      File.mkdir_p!(dir)
+      on_exit(fn -> File.rm_rf!(dir) end)
+
+      video_path = Path.join(dir, "Sample.Movie.2020.mkv")
+      File.write!(video_path, "")
+
+      watched_file =
+        create_linked_file(%{
+          movie_id: create_standalone_movie().id,
+          file_path: video_path,
+          media_dir: dir
+        })
+
+      %{dir: dir, watched_file: watched_file}
+    end
+
+    test "a sidecar written after import is recorded, embedded records untouched", %{
+      dir: dir,
+      watched_file: watched_file
+    } do
+      {:ok, embedded} =
+        Subtitles.create_track(%{
+          watched_file_id: watched_file.id,
+          kind: :embedded,
+          language: "zh",
+          source: "stream:2"
+        })
+
+      sidecar_path = Path.join(dir, "Sample.Movie.2020.en.srt")
+      File.write!(sidecar_path, "")
+
+      assert Subtitles.refresh_sidecars([watched_file]) == [watched_file.id]
+
+      tracks = Subtitles.list_tracks_for_file(watched_file.id)
+
+      assert Enum.map(tracks, &{&1.kind, &1.language, &1.source}) == [
+               {:embedded, "zh", "stream:2"},
+               {:sidecar, "en", sidecar_path}
+             ]
+
+      assert hd(tracks).id == embedded.id
+    end
+
+    test "a sidecar deleted from disk loses its record", %{dir: dir, watched_file: watched_file} do
+      {:ok, _gone} =
+        Subtitles.create_track(%{
+          watched_file_id: watched_file.id,
+          kind: :sidecar,
+          language: "en",
+          source: Path.join(dir, "Sample.Movie.2020.en.srt")
+        })
+
+      assert Subtitles.refresh_sidecars([watched_file]) == [watched_file.id]
+      assert Subtitles.list_tracks_for_file(watched_file.id) == []
+    end
+
+    test "records that already match are left alone and not reported", %{
+      dir: dir,
+      watched_file: watched_file
+    } do
+      File.write!(Path.join(dir, "Sample.Movie.2020.en.srt"), "")
+      assert Subtitles.refresh_sidecars([watched_file]) == [watched_file.id]
+      [recorded] = Subtitles.list_tracks_for_file(watched_file.id)
+
+      assert Subtitles.refresh_sidecars([watched_file]) == []
+      assert [^recorded] = Subtitles.list_tracks_for_file(watched_file.id)
+    end
+
+    test "a file whose video is not on disk keeps its records", %{dir: dir} do
+      absent =
+        create_linked_file(%{
+          movie_id: create_standalone_movie().id,
+          file_path: Path.join(dir, "Unmounted.Movie.mkv"),
+          media_dir: dir
+        })
+
+      {:ok, recorded} =
+        Subtitles.create_track(%{
+          watched_file_id: absent.id,
+          kind: :sidecar,
+          language: "en",
+          source: Path.join(dir, "Unmounted.Movie.en.srt")
+        })
+
+      assert Subtitles.refresh_sidecars([absent]) == []
+      assert [^recorded] = Subtitles.list_tracks_for_file(absent.id)
+    end
+  end
+
+  describe "sidecar?/1" do
+    test "a path with a subtitle extension, in any case" do
+      assert Subtitles.sidecar?("/media/Sample.Movie.en.srt")
+      assert Subtitles.sidecar?("/media/Sample.Movie.ASS")
+      refute Subtitles.sidecar?("/media/Sample.Movie.mkv")
+      refute Subtitles.sidecar?("/media/Sample.Movie.nfo")
+    end
+  end
+
   describe "replace_tracks_for_file/2" do
     test "replaces the existing track set atomically" do
       watched_file = create_linked_file(%{movie_id: create_standalone_movie().id})
