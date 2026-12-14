@@ -86,7 +86,7 @@ defmodule MediaCentaur.Subtitles do
     Repo.all(
       from t in Track,
         where: t.watched_file_id == ^watched_file_id,
-        order_by: [asc: t.inserted_at, asc: t.id]
+        order_by: [asc: t.inserted_at, asc: fragment("?.rowid", t)]
     )
   end
 
@@ -102,7 +102,7 @@ defmodule MediaCentaur.Subtitles do
       from t in Track,
         join: w in assoc(t, :watched_file),
         where: w.file_presence_id == ^presence_id and t.kind == :sidecar,
-        order_by: [asc: t.inserted_at, asc: t.id]
+        order_by: [asc: t.inserted_at, asc: fragment("?.rowid", t)]
     )
   end
 
@@ -124,7 +124,7 @@ defmodule MediaCentaur.Subtitles do
       Repo.all(
         from t in Track,
           where: t.watched_file_id in ^watched_file_ids,
-          order_by: [asc: t.inserted_at, asc: t.id]
+          order_by: [asc: t.inserted_at, asc: fragment("?.rowid", t)]
       ),
       & &1.watched_file_id
     )
