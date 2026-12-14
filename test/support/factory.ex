@@ -742,6 +742,23 @@ defmodule MediaCentaur.TestFactory do
     })
   end
 
+  @doc """
+  Records what a probe and the watcher would know about a linked file:
+  `:height` (and any other `FileMediaInfo` field) and `:size` in bytes.
+  The playing-file order (`Library.Files.by_playing_order/1`) reads both.
+  """
+  def describe_file(%Library.WatchedFile{} = file, attrs) do
+    {size, media_info} = attrs |> Map.new() |> Map.pop(:size)
+
+    if size do
+      Library.FilePresence.stamp(file.file_path, file.media_dir, DateTime.utc_now(), size: size)
+    end
+
+    if media_info != %{}, do: Library.MediaInfo.store(file.file_presence_id, media_info)
+
+    file
+  end
+
   # Translates the factory's legacy-shape attrs into a PlayableItem id.
   defp resolve_playable_item_id_for_factory(%{playable_item_id: id}) when is_binary(id), do: id
 

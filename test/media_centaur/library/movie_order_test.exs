@@ -75,21 +75,21 @@ defmodule MediaCentaur.Library.MovieOrderTest do
     end
   end
 
-  describe "find_by_content_url/2" do
-    test "returns {ordinal, movie_id, movie_name} for matching url" do
+  describe "find_by_id/2" do
+    test "returns {ordinal, movie_id, movie_name} for a movie of the collection" do
       movie_a = build_movie(%{name: "First", content_url: "/m1.mkv", position: 0})
       movie_b = build_movie(%{name: "Second", content_url: "/m2.mkv", position: 1})
       entity = build_entity(%{type: :movie_series, movies: [movie_a, movie_b]})
 
-      assert {1, movie_a.id, "First"} == MovieOrder.find_by_content_url(entity, "/m1.mkv")
-      assert {2, movie_b.id, "Second"} == MovieOrder.find_by_content_url(entity, "/m2.mkv")
+      assert {1, movie_a.id, "First"} == MovieOrder.find_by_id(entity, movie_a.id)
+      assert {2, movie_b.id, "Second"} == MovieOrder.find_by_id(entity, movie_b.id)
     end
 
-    test "returns nil when no match" do
+    test "returns nil for a movie the collection does not hold" do
       movie = build_movie(%{name: "Only", content_url: "/m1.mkv", position: 0})
       entity = build_entity(%{type: :movie_series, movies: [movie]})
 
-      assert MovieOrder.find_by_content_url(entity, "/nonexistent.mkv") == nil
+      assert MovieOrder.find_by_id(entity, Ecto.UUID.generate()) == nil
     end
   end
 

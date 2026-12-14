@@ -86,7 +86,8 @@ defmodule MediaCentaur.Playback.SessionRecovery do
 
     with [_watched_file | _] <- Library.Files.list_by_paths([content_url]),
          {:ok, entity} <- resolve_typed_entity(entity_id) do
-      {season_number, episode_number, episode_name} = PlayableFks.context_by_url(entity, content_url)
+      leaf_id = PlayableFks.leaf_id_for_path(content_url)
+      {season_number, episode_number, episode_name} = PlayableFks.context(entity, leaf_id)
 
       struct!(
         %{
@@ -96,7 +97,7 @@ defmodule MediaCentaur.Playback.SessionRecovery do
             episode_number: episode_number,
             episode_name: episode_name
         },
-        PlayableFks.resolve(entity, content_url)
+        PlayableFks.resolve(entity, leaf_id)
       )
     else
       # The file is not in the library, or its entity is gone, but mpv is

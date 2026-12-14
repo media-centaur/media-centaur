@@ -11,21 +11,24 @@ defmodule MediaCentaur.Library.Deletion do
       paths that disappeared on their own (inotify deletions via
       `Library.FileEventHandler`, TTL expiry via `Library.AbsenceSweeper`).
 
-  The cascade groups removed files by top-level entity, deletes the
-  matching child records (episodes, movies, extras, images, playable
-  items, progress), and destroys the entity outright when no
-  `WatchedFile` remains.
+  The cascade groups removed files by top-level entity and walks upward
+  from the file rows: it deletes the `WatchedFile` rows, then each
+  playable item left with no file, then each episode left with no
+  playable item, and destroys the entity outright when no `WatchedFile`
+  remains. A file is one of possibly several of its playable item, so
+  removing it never removes the item, the episode or the progress while
+  another file remains.
   """
   require MediaCentaur.Log, as: Log
   import Ecto.Query
 
   alias MediaCentaur.Repo
   alias MediaCentaur.Library
-  alias MediaCentaur.Library.{EntityCascade, FilePresence, WatchedFile}
+  alias MediaCentaur.Library.{EntityCascade, FilePresence, PlayableItem, WatchedFile}
   alias MediaCentaur.Library.Helpers
 
   import EntityCascade,
-    only: [bulk_destroy: 2, delete_images: 1, delete_playable_items: 2]
+    only: [bulk_destroy: 2, delete_images: 1]
 
   # ---------------------------------------------------------------------------
   # Disk deletion — user-initiated, from the detail modal and Review
@@ -149,15 +152,10 @@ defmodule MediaCentaur.Library.Deletion do
   end
 
   defp cleanup_entity_files(entity_id, watched_files, removed_paths) do
-    removed_file_paths =
-      watched_files
-      |> MapSet.new(& &1.file_path)
-      |> MapSet.intersection(removed_paths)
-
-    seasons = delete_children_for_paths(entity_id, removed_file_paths)
-
-    # WatchedFile records cleaned up after children to avoid FK violations
     files_to_delete = Enum.filter(watched_files, &MapSet.member?(removed_paths, &1.file_path))
+    seasons = Library.Seasons.list_for_tv_series(entity_id)
+
+    delete_extras_for_paths(entity_id, removed_paths)
 
     if files_to_delete != [] do
       ids = Enum.map(files_to_delete, & &1.id)
@@ -173,6 +171,11 @@ defmodule MediaCentaur.Library.Deletion do
       Repo.delete_all(from(w in WatchedFile, where: w.id in ^ids))
     end
 
+    files_to_delete
+    |> Enum.map(& &1.playable_item_id)
+    |> Enum.uniq()
+    |> delete_emptied_episodes()
+
     # Check if entity is now orphaned (no remaining WatchedFiles)
     remaining_files = Library.Files.list_by_entity_id(entity_id)
 
@@ -185,42 +188,42 @@ defmodule MediaCentaur.Library.Deletion do
     [entity_id]
   end
 
-  defp delete_children_for_paths(entity_id, removed_paths) do
-    seasons = Library.Seasons.list_for_tv_series(entity_id)
-
-    Enum.each(seasons, fn season ->
-      matched_episodes =
-        Enum.filter(
-          Library.Episodes.list_for_season(season.id, load: [:images]),
-          &(&1.content_url && MapSet.member?(removed_paths, &1.content_url))
+  # The walk upward from the removed file rows: a playable item left with
+  # no file goes, and an episode left with no playable item goes with it.
+  # An item that still has a file keeps its episode and its progress.
+  #
+  # Only episodes need this step. A movie or video object is the entity
+  # the files were grouped under (a collection's movie included), so the
+  # orphan check in `cleanup_entity_files/3` removes it.
+  defp delete_emptied_episodes(playable_item_ids) do
+    emptied =
+      Repo.all(
+        from(p in PlayableItem,
+          left_join: w in WatchedFile,
+          on: w.playable_item_id == p.id,
+          where: p.id in ^playable_item_ids and p.container_type == :episode and is_nil(w.id)
         )
-
-      Enum.each(matched_episodes, fn episode ->
-        delete_images(episode.images || [])
-        delete_playable_items(:episode, episode.id)
-      end)
-
-      bulk_destroy(matched_episodes, Library.Episode)
-    end)
-
-    matched_movies =
-      Enum.filter(
-        Library.Containers.list_child_movies(entity_id, load: [:images, :external_ids]),
-        &(&1.content_url && MapSet.member?(removed_paths, &1.content_url))
       )
 
-    Enum.each(matched_movies, fn movie ->
-      delete_images(movie.images || [])
-      # ExternalId rows reference the movie via `movie_id` FK — delete
-      # them before the Movie row or the cascade trips the FK constraint
-      # (Library Schema v2 Phase 1 Task 6 made ExternalId the sole home
-      # for TMDB/IMDB ids, so every matched movie has at least the
-      # TMDB row attached).
-      bulk_destroy(movie.external_ids || [], Library.ExternalId)
-    end)
+    Repo.delete_all(from(p in PlayableItem, where: p.id in ^Enum.map(emptied, & &1.id)))
 
-    bulk_destroy(matched_movies, Library.Movie)
+    episode_ids = emptied |> Enum.map(& &1.container_id) |> Enum.uniq()
 
+    episodes =
+      Repo.all(
+        from(e in Library.Episode,
+          left_join: p in PlayableItem,
+          on: p.container_type == :episode and p.container_id == e.id,
+          where: e.id in ^episode_ids and is_nil(p.id),
+          preload: [:images]
+        )
+      )
+
+    Enum.each(episodes, &delete_images(&1.images))
+    bulk_destroy(episodes, Library.Episode)
+  end
+
+  defp delete_extras_for_paths(entity_id, removed_paths) do
     matched_extras =
       Enum.filter(
         Library.Extras.list_for_owner(entity_id),
@@ -228,8 +231,6 @@ defmodule MediaCentaur.Library.Deletion do
       )
 
     bulk_destroy(matched_extras, Library.Extra)
-
-    seasons
   end
 
   defp cleanup_empty_seasons(seasons) do

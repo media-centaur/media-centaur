@@ -29,6 +29,7 @@ defmodule MediaCentaur.Library.Files do
     Episode,
     Extra,
     ExtraFile,
+    FileMediaInfo,
     FilePresence,
     MediaInfo,
     Movie,
@@ -117,24 +118,40 @@ defmodule MediaCentaur.Library.Files do
   end
 
   @doc """
-  The on-disk path for a PlayableItem's currently-present file, or `nil`
-  when it has no `WatchedFile`.
+  `WatchedFile` rows in playing order: the first row of a playable item
+  is its **playing file**, the one that plays and that the UI shows.
 
-  `WatchedFile.file_path` is the sole source of truth for "the file on
-  disk for this playable thing" since Library Schema v2 Phase 2 Task I
-  dropped the `content_url` columns. Presence is structurally guaranteed
-  by the FK on `file_presence_id` (cascade-delete from `FilePresence`).
+  Highest resolution first (the probed `height`), then the largest file,
+  then the earliest linked. A file with no probe result or no recorded
+  size ranks below one that has it (SQLite sorts `NULL` last on a
+  descending key). `inserted_at` has one-second precision, so two files
+  linked in the same second are told apart by `rowid`, which SQLite
+  assigns in insertion order.
 
-  When a PlayableItem has multiple WatchedFiles — rare, only the
-  multi-cut shape produces this — the earliest by insertion order wins.
-  Callers needing every variant should query `WatchedFile` directly.
+  This is the only definition of the order. A preload takes it through
+  `Library.ContentUrls.required_preload/0`; nothing sorts an item's files
+  any other way.
+  """
+  @spec by_playing_order(Ecto.Queryable.t()) :: Ecto.Query.t()
+  def by_playing_order(queryable \\ WatchedFile) do
+    from(w in queryable,
+      left_join: p in FilePresence,
+      on: p.id == w.file_presence_id,
+      left_join: m in FileMediaInfo,
+      on: m.file_presence_id == p.id,
+      order_by: [desc: m.height, desc: p.size, asc: w.inserted_at, asc: fragment("?.rowid", w)]
+    )
+  end
+
+  @doc """
+  The path of a PlayableItem's playing file (`by_playing_order/1`), or
+  `nil` when it has no `WatchedFile`.
   """
   @spec playable_file_path(Ecto.UUID.t() | term()) :: String.t() | nil
   def playable_file_path(playable_item_id) when is_binary(playable_item_id) do
     Repo.one(
-      from(w in WatchedFile,
+      from(w in by_playing_order(),
         where: w.playable_item_id == ^playable_item_id,
-        order_by: [asc: w.inserted_at],
         limit: 1,
         select: w.file_path
       )
@@ -142,6 +159,46 @@ defmodule MediaCentaur.Library.Files do
   end
 
   def playable_file_path(_), do: nil
+
+  @doc """
+  The files of each of the given playable items, in playing order, keyed
+  by playable item id. An item with no file has no key.
+  """
+  @spec list_by_playable_items([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => [WatchedFile.t()]}
+  def list_by_playable_items([]), do: %{}
+
+  def list_by_playable_items(playable_item_ids) do
+    from(w in by_playing_order(), where: w.playable_item_id in ^playable_item_ids)
+    |> Repo.all()
+    |> Enum.group_by(& &1.playable_item_id)
+  end
+
+  @doc """
+  The leaf a file belongs to: `{container_type, container_id}` of the
+  `PlayableItem` its `WatchedFile` row points at.
+
+  This is how a path is turned into an episode, movie or video object.
+  Comparing a path with a leaf's `content_url` only recognises the
+  playing file, so a second file of the same leaf would go unrecognised.
+  """
+  @spec fetch_leaf_for_path(String.t()) ::
+          {:ok, {PlayableItem.container_type(), Ecto.UUID.t()}} | {:error, :not_found}
+  def fetch_leaf_for_path(file_path) when is_binary(file_path) do
+    leaf =
+      Repo.one(
+        from(w in WatchedFile,
+          join: p in PlayableItem,
+          on: p.id == w.playable_item_id,
+          where: w.file_path == ^file_path,
+          select: {p.container_type, p.container_id}
+        )
+      )
+
+    case leaf do
+      nil -> {:error, :not_found}
+      leaf -> {:ok, leaf}
+    end
+  end
 
   @doc """
   An Ecto subquery selecting `file_path` from every linked file — both

@@ -44,68 +44,68 @@ defmodule MediaCentaur.Playback.PlayableFksTest do
   end
 
   describe "resolve/2" do
-    test "a movie resolves to its own id, ignoring the content_url" do
+    test "a movie resolves to its own id, whatever leaf is named" do
       entity = %{type: :movie, id: "movie-1"}
 
-      assert PlayableFks.resolve(entity, "/media/anything.mkv") == %{movie_id: "movie-1"}
+      assert PlayableFks.resolve(entity, "movie-1") == %{movie_id: "movie-1"}
       assert PlayableFks.resolve(entity, nil) == %{movie_id: "movie-1"}
     end
 
     test "a video object resolves to its own id" do
       entity = %{type: :video_object, id: "video-1"}
 
-      assert PlayableFks.resolve(entity, "/media/clip.mkv") == %{video_object_id: "video-1"}
+      assert PlayableFks.resolve(entity, "video-1") == %{video_object_id: "video-1"}
     end
 
-    test "a tv series resolves to the episode matching the content_url" do
+    test "a tv series resolves to the episode it holds" do
       entity =
         tv_series([
           episode("ep-1", 1, "/media/s01e01.mkv", "Pilot"),
           episode("ep-2", 2, "/media/s01e02.mkv", "Second")
         ])
 
-      assert PlayableFks.resolve(entity, "/media/s01e02.mkv") == %{episode_id: "ep-2"}
+      assert PlayableFks.resolve(entity, "ep-2") == %{episode_id: "ep-2"}
     end
 
-    test "a tv series with no matching content_url resolves to a nil episode_id" do
+    test "a tv series that does not hold the leaf resolves to a nil episode_id" do
       entity = tv_series([episode("ep-1", 1, "/media/s01e01.mkv", "Pilot")])
 
-      assert PlayableFks.resolve(entity, "/media/absent.mkv") == %{episode_id: nil}
+      assert PlayableFks.resolve(entity, "ep-absent") == %{episode_id: nil}
     end
 
     test "a tv series with no seasons or episodes does not raise" do
-      assert PlayableFks.resolve(%{type: :tv_series, id: "s", seasons: nil}, "/x") ==
+      assert PlayableFks.resolve(%{type: :tv_series, id: "s", seasons: nil}, "ep-1") ==
                %{episode_id: nil}
 
       assert PlayableFks.resolve(
                %{type: :tv_series, id: "s", seasons: [%{season_number: 1, episodes: nil}]},
-               "/x"
+               "ep-1"
              ) == %{episode_id: nil}
     end
 
-    test "a movie series resolves to the movie matching the content_url" do
+    test "a movie series resolves to the movie it holds" do
       entity =
         movie_series([
           movie("movie-1", "First", "/media/first.mkv", 1, ~D[2001-01-01]),
           movie("movie-2", "Second", "/media/second.mkv", 2, ~D[2002-01-01])
         ])
 
-      assert PlayableFks.resolve(entity, "/media/second.mkv") == %{movie_id: "movie-2"}
+      assert PlayableFks.resolve(entity, "movie-2") == %{movie_id: "movie-2"}
     end
 
-    test "a movie series with no matching content_url resolves to a nil movie_id" do
+    test "a movie series that does not hold the leaf resolves to a nil movie_id" do
       entity = movie_series([movie("movie-1", "First", "/media/first.mkv", 1, ~D[2001-01-01])])
 
-      assert PlayableFks.resolve(entity, "/media/absent.mkv") == %{movie_id: nil}
+      assert PlayableFks.resolve(entity, "movie-absent") == %{movie_id: nil}
     end
 
     test "an unrecognised entity type resolves to an empty FK map" do
-      assert PlayableFks.resolve(%{type: :something_new, id: "x"}, "/media/a.mkv") == %{}
+      assert PlayableFks.resolve(%{type: :something_new, id: "x"}, "leaf-1") == %{}
       assert PlayableFks.resolve(%{}, nil) == %{}
     end
   end
 
-  describe "context_by_url/2" do
+  describe "context/2" do
     test "a tv series yields {season, episode, name}" do
       entity =
         tv_series([
@@ -113,13 +113,13 @@ defmodule MediaCentaur.Playback.PlayableFksTest do
           episode("ep-2", 2, "/media/s01e02.mkv", "Second")
         ])
 
-      assert PlayableFks.context_by_url(entity, "/media/s01e02.mkv") == {1, 2, "Second"}
+      assert PlayableFks.context(entity, "ep-2") == {1, 2, "Second"}
     end
 
     test "a tv series with no match yields an all-nil context" do
       entity = tv_series([episode("ep-1", 1, "/media/s01e01.mkv", "Pilot")])
 
-      assert PlayableFks.context_by_url(entity, "/media/absent.mkv") == {nil, nil, nil}
+      assert PlayableFks.context(entity, "ep-absent") == {nil, nil, nil}
     end
 
     test "a movie series yields {0, ordinal, name} — season zero marks a flat list" do
@@ -129,21 +129,21 @@ defmodule MediaCentaur.Playback.PlayableFksTest do
           movie("movie-2", "Second", "/media/second.mkv", 2, ~D[2002-01-01])
         ])
 
-      assert {0, ordinal, "Second"} = PlayableFks.context_by_url(entity, "/media/second.mkv")
+      assert {0, ordinal, "Second"} = PlayableFks.context(entity, "movie-2")
       assert is_integer(ordinal)
     end
 
-    test "a movie series with no matching content_url yields an all-nil context" do
+    test "a movie series that does not hold the leaf yields an all-nil context" do
       entity = movie_series([movie("movie-1", "First", "/media/first.mkv", 1, ~D[2001-01-01])])
 
-      assert PlayableFks.context_by_url(entity, "/media/absent.mkv") == {nil, nil, nil}
+      assert PlayableFks.context(entity, "movie-absent") == {nil, nil, nil}
     end
 
     test "an unrecognised entity type yields an all-nil context" do
-      assert PlayableFks.context_by_url(%{type: :movie, id: "m"}, "/media/a.mkv") ==
+      assert PlayableFks.context(%{type: :movie, id: "m"}, "m") ==
                {nil, nil, nil}
 
-      assert PlayableFks.context_by_url(%{}, nil) == {nil, nil, nil}
+      assert PlayableFks.context(%{}, nil) == {nil, nil, nil}
     end
   end
 end

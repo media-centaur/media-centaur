@@ -13,18 +13,21 @@ defmodule MediaCentaur.Library.ContentUrls do
   their natural `record.content_url` reads.
 
   `populate/1` walks the record's preloaded `playable_items.watched_files`
-  and records the first WatchedFile's `file_path` on the leaf, stamping
-  `nil` when no WatchedFile is linked — the same shape the dropped
-  column carried. Containers recurse: `:seasons → :episodes` for
+  and records the playing file's `file_path` on the leaf, stamping `nil`
+  when no WatchedFile is linked — the same shape the dropped column
+  carried. The playing file is the head of the preloaded list, because
+  `required_preload/0` loads the files in `Library.Files.by_playing_order/1`. Containers recurse: `:seasons → :episodes` for
   `TVSeries`, `:movies` for `MovieSeries`.
 
-  Callers must preload `playable_items: :watched_files` at the leaf
-  level. `Library.Containers.full_preloads_by_type/0` and every
-  `Containers.fetch*` path already include it.
+  Callers must preload `required_preload/0` at the leaf level, never a
+  bare `playable_items: :watched_files`, whose file order is whatever the
+  database returned. `Library.Containers.full_preloads_by_type/0` and
+  every `Containers.fetch*` path already include it.
   """
 
   alias MediaCentaur.Library.{
     Episode,
+    Files,
     Movie,
     MovieSeries,
     PlayableItem,
@@ -34,8 +37,6 @@ defmodule MediaCentaur.Library.ContentUrls do
     WatchedFile
   }
 
-  @leaf_preload [playable_items: :watched_files]
-
   @doc """
   The preload chain `populate/1` needs at the leaf level.
 
@@ -43,7 +44,7 @@ defmodule MediaCentaur.Library.ContentUrls do
   preload it depends on can never drift apart.
   """
   @spec required_preload() :: keyword()
-  def required_preload, do: @leaf_preload
+  def required_preload, do: [playable_items: [watched_files: Files.by_playing_order()]]
 
   @doc """
   Stamps `:content_url` on a record and any preloaded leaves beneath it.
@@ -103,7 +104,7 @@ defmodule MediaCentaur.Library.ContentUrls do
     # time. Raising here surfaces the bug at the test boundary instead.
     raise ArgumentError,
           "ContentUrls.populate/1 called on #{inspect(leaf.__struct__)} without :playable_items preloaded. " <>
-            "Preload `playable_items: :watched_files` before calling this function."
+            "Preload `ContentUrls.required_preload/0` before calling this function."
   end
 
   defp populate_leaf(leaf), do: leaf

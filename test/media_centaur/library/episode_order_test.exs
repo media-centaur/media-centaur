@@ -173,37 +173,30 @@ defmodule MediaCentaur.Library.EpisodeOrderTest do
     end
   end
 
-  describe "find_by_content_url/2" do
+  describe "position_of/2" do
     setup do
+      first = build_episode(%{episode_number: 1, content_url: "/s1e1.mkv"})
+      second = build_episode(%{episode_number: 2, content_url: "/s1e2.mkv"})
+      later = build_episode(%{episode_number: 1, content_url: "/s2e1.mkv"})
+
       entity =
         build_entity(%{
           seasons: [
-            build_season(%{
-              season_number: 1,
-              episodes: [
-                build_episode(%{episode_number: 1, content_url: "/s1e1.mkv"}),
-                build_episode(%{episode_number: 2, content_url: "/s1e2.mkv"})
-              ]
-            }),
-            build_season(%{
-              season_number: 2,
-              episodes: [
-                build_episode(%{episode_number: 1, content_url: "/s2e1.mkv"})
-              ]
-            })
+            build_season(%{season_number: 1, episodes: [first, second]}),
+            build_season(%{season_number: 2, episodes: [later]})
           ]
         })
 
-      %{entity: entity}
+      %{entity: entity, second: second, later: later}
     end
 
-    test "returns {season_number, episode_number} for matching url", %{entity: entity} do
-      assert EpisodeOrder.find_by_content_url(entity, "/s1e2.mkv") == {1, 2}
-      assert EpisodeOrder.find_by_content_url(entity, "/s2e1.mkv") == {2, 1}
+    test "returns {season_number, episode_number} for an episode of the series", context do
+      assert EpisodeOrder.position_of(context.entity, context.second.id) == {1, 2}
+      assert EpisodeOrder.position_of(context.entity, context.later.id) == {2, 1}
     end
 
-    test "returns nil when no match", %{entity: entity} do
-      assert EpisodeOrder.find_by_content_url(entity, "/nonexistent.mkv") == nil
+    test "returns nil for an episode the series does not hold", %{entity: entity} do
+      assert EpisodeOrder.position_of(entity, Ecto.UUID.generate()) == nil
     end
   end
 

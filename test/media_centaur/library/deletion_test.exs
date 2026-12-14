@@ -228,6 +228,77 @@ defmodule MediaCentaur.Library.DeletionTest do
       assert {:ok, _} = Library.Containers.fetch(:tv_series, tv_series.id)
     end
 
+    test "removing one of an episode's two files keeps the episode, the other file and the progress" do
+      tv_series = create_entity(%{type: :tv_series, name: "Sample Show"})
+      season = create_season(%{tv_series_id: tv_series.id, season_number: 1})
+
+      episode =
+        create_episode(%{
+          season_id: season.id,
+          episode_number: 1,
+          name: "First",
+          content_url: "/media/tv/Sample.Show.S01E01.1080p.mkv"
+        })
+
+      item = create_playable_item_for_episode(episode)
+
+      create_linked_file(%{
+        playable_item_id: item.id,
+        file_path: "/media/tv/Sample.Show.S01E01.720p.mkv",
+        media_dir: "/media/tv"
+      })
+
+      progress =
+        create_watch_progress(%{
+          episode_id: episode.id,
+          position_seconds: 120.0,
+          duration_seconds: 1800.0
+        })
+
+      # The playing file is the one removed: the leaf used to be found by
+      # comparing the removed path with it, and deleted with everything
+      # under it.
+      {:ok, before_removal} = Library.Episodes.fetch(episode.id)
+      entity_ids = Deletion.cleanup_removed_files([before_removal.content_url])
+
+      assert entity_ids == [tv_series.id]
+
+      assert {:ok, remaining} = Library.Episodes.fetch(episode.id)
+      assert remaining.content_url != before_removal.content_url
+      assert [%{file_path: path}] = Library.Files.list_all()
+      assert path == remaining.content_url
+      assert Repo.get(PlayableItem, item.id)
+      assert Repo.get(MediaCentaur.Library.WatchProgress, progress.id)
+    end
+
+    test "removing one of a collection movie's two files keeps the movie and the other file" do
+      movie_series = create_entity(%{type: :movie_series, name: "Sample Collection"})
+
+      movie =
+        create_movie(%{
+          movie_series_id: movie_series.id,
+          name: "Movie A",
+          position: 1,
+          content_url: "/media/movies/Movie.A.1080p.mkv"
+        })
+
+      item = create_playable_item_for_movie(movie)
+
+      create_linked_file(%{
+        playable_item_id: item.id,
+        file_path: "/media/movies/Movie.A.720p.mkv",
+        media_dir: "/media/movies"
+      })
+
+      {:ok, before_removal} = Library.Containers.fetch(:movie, movie.id)
+      Deletion.cleanup_removed_files([before_removal.content_url])
+
+      assert {:ok, remaining} = Library.Containers.fetch(:movie, movie.id)
+      assert remaining.content_url != before_removal.content_url
+      assert [%{file_path: path}] = Library.Files.list_all()
+      assert path == remaining.content_url
+    end
+
     test "deletes empty season when all its episodes are removed" do
       tv_series = create_entity(%{type: :tv_series, name: "Sample Show"})
 

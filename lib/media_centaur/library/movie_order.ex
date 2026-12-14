@@ -69,15 +69,15 @@ defmodule MediaCentaur.Library.MovieOrder do
   end
 
   @doc """
-  Finds the `{ordinal, movie_id, movie_name}` for a movie matching a content_url.
-
-  Returns the tuple or `nil`.
+  The `{ordinal, movie_id, movie_name}` of the movie with `movie_id`
+  among the collection's movies that have a file, or `nil`.
   """
-  def find_by_content_url(entity, content_url) do
+  @spec find_by_id(map(), Ecto.UUID.t() | nil) :: {pos_integer(), Ecto.UUID.t(), String.t() | nil} | nil
+  def find_by_id(entity, movie_id) do
     entity
     |> list_available()
-    |> Enum.find_value(fn {ordinal, movie_id, url} ->
-      if url == content_url do
+    |> Enum.find_value(fn {ordinal, id, _url} ->
+      if id == movie_id do
         movie = Enum.find(entity.movies || [], &(&1.id == movie_id))
         {ordinal, movie_id, movie && movie.name}
       end

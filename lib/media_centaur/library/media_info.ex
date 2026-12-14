@@ -28,17 +28,22 @@ defmodule MediaCentaur.Library.MediaInfo do
   def refresh(file_presence_id, file_path) do
     case MediaProbe.probe(file_path) do
       {:ok, attrs} ->
-        attrs = Map.put(attrs, :file_presence_id, file_presence_id)
-
-        case Repo.get_by(FileMediaInfo, file_presence_id: file_presence_id) do
-          nil -> Repo.insert!(FileMediaInfo.changeset(%FileMediaInfo{}, attrs))
-          existing -> Repo.update!(FileMediaInfo.changeset(existing, attrs))
-        end
-
+        store(file_presence_id, attrs)
         :ok
 
       :error ->
         :skipped
+    end
+  end
+
+  @doc "Upserts the `FileMediaInfo` row of a file presence from probe `attrs`."
+  @spec store(Ecto.UUID.t(), map()) :: FileMediaInfo.t()
+  def store(file_presence_id, attrs) do
+    attrs = Map.put(attrs, :file_presence_id, file_presence_id)
+
+    case Repo.get_by(FileMediaInfo, file_presence_id: file_presence_id) do
+      nil -> Repo.insert!(FileMediaInfo.changeset(%FileMediaInfo{}, attrs))
+      existing -> Repo.update!(FileMediaInfo.changeset(existing, attrs))
     end
   end
 

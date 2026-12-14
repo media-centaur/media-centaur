@@ -1212,21 +1212,10 @@ defmodule MediaCentaur.Library.Views.Detail do
     %{
       episodes_by_season_id: Enum.group_by(episodes, & &1.season_id),
       playable_item_by_episode_id: Map.new(playable_items, &{&1.container_id, &1}),
-      watched_files_by_playable_item_id: group_watched_files(Enum.map(playable_items, & &1.id)),
+      watched_files_by_playable_item_id: build_watched_files_map(playable_items),
       extras_by_season_id: group_season_extras(season_ids),
       images_by_episode_id: group_episode_images(episode_ids)
     }
-  end
-
-  defp group_watched_files([]), do: %{}
-
-  defp group_watched_files(playable_item_ids) do
-    from(w in WatchedFile,
-      where: w.playable_item_id in ^playable_item_ids,
-      order_by: [asc: w.inserted_at, asc: w.id]
-    )
-    |> Repo.all()
-    |> Enum.group_by(& &1.playable_item_id)
   end
 
   defp group_season_extras([]), do: %{}
@@ -1304,14 +1293,6 @@ defmodule MediaCentaur.Library.Views.Detail do
   defp playable_item_id(nil), do: nil
   defp playable_item_id(%PlayableItem{id: id}), do: id
 
-  defp group_movie_watched_files([]), do: %{}
-
-  defp group_movie_watched_files(playable_item_ids) do
-    from(w in WatchedFile, where: w.playable_item_id in ^playable_item_ids)
-    |> Repo.all()
-    |> Enum.group_by(& &1.playable_item_id)
-  end
-
   defp file_path(nil), do: nil
   defp file_path(%WatchedFile{file_path: path}), do: path
 
@@ -1339,8 +1320,7 @@ defmodule MediaCentaur.Library.Views.Detail do
       playable_item_by_movie_id =
         Map.new(playable_items, &{&1.container_id, &1})
 
-      watched_files_by_playable_item_id =
-        group_movie_watched_files(Enum.map(playable_items, & &1.id))
+      watched_files_by_playable_item_id = build_watched_files_map(playable_items)
 
       images_by_movie_id = group_movie_images(movie_ids)
       tmdb_id_by_movie_id = movie_tmdb_ids(movie_ids)
@@ -1415,26 +1395,12 @@ defmodule MediaCentaur.Library.Views.Detail do
   end
 
   # Watched files for every PlayableItem in the set, one query, grouped
-  # by `playable_item_id` and ordered so the first file is the canonical
-  # one. The builder reads presence (`!= []`), the `:watched_files` list,
-  # and — via `build_subtitle_tracks_map/1` — the file ids for subtitles
-  # all from this single load.
+  # by `playable_item_id` in playing order, so the first file of an item
+  # is its playing file. The builder reads presence (`!= []`), the
+  # `:watched_files` list, and — via `build_subtitle_tracks_map/1` — the
+  # file ids for subtitles all from this single load.
   defp build_watched_files_map(playable_items) do
-    playable_item_ids = Enum.map(playable_items, & &1.id)
-
-    if playable_item_ids == [] do
-      %{}
-    else
-      Enum.group_by(
-        Repo.all(
-          from(w in WatchedFile,
-            where: w.playable_item_id in ^playable_item_ids,
-            order_by: [asc: w.inserted_at, asc: w.id]
-          )
-        ),
-        & &1.playable_item_id
-      )
-    end
+    playable_items |> Enum.map(& &1.id) |> Library.Files.list_by_playable_items()
   end
 
   # Subtitle tracks per PlayableItem, derived from the already-loaded

@@ -65,10 +65,11 @@ defmodule MediaCentaur.Playback.NextEpisode do
       {:ok, type, record} ->
         entity = EntityShape.to_entity_view(record, type)
 
-        case PlayableFks.resolve(entity, content_url) do
+        leaf_id = PlayableFks.leaf_id_for_path(content_url)
+
+        case PlayableFks.resolve(entity, leaf_id) do
           %{episode_id: episode_id} when not is_nil(episode_id) ->
-            {season_number, episode_number, episode_name} =
-              PlayableFks.context_by_url(entity, content_url)
+            {season_number, episode_number, episode_name} = PlayableFks.context(entity, leaf_id)
 
             {:ok,
              %Entry{

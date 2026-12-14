@@ -342,7 +342,7 @@ defmodule MediaCentaur.Library.Inbound do
             # `EntityCascade.destroy!` drops the orphan container AND
             # its newly-attached PlayableItem (the discriminator FK has
             # no DB-level enforcement, so cascade must do it
-            # explicitly). See `EntityCascade.delete_playable_items/2`.
+            # explicitly).
             EntityCascade.destroy!(type_record.id)
             link_to_existing(winner, event)
         end

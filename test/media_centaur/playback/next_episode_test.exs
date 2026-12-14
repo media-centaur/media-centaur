@@ -163,6 +163,24 @@ defmodule MediaCentaur.Playback.NextEpisodeTest do
       assert identity.content_url == episode_two.content_url
     end
 
+    test "maps a second file of an episode to that episode", %{dir: dir} do
+      %{tv_series: tv_series, episode_two: episode_two} =
+        create_series_with_two_episodes(dir)
+
+      second_file = media_file!(dir, "Sample.Show.S01E02.720p.mkv")
+
+      create_linked_file(%{
+        playable_item_id: create_playable_item_for_episode(episode_two).id,
+        file_path: second_file,
+        media_dir: dir
+      })
+
+      assert {:ok, identity} = NextEpisode.identify(tv_series.id, second_file)
+      assert identity.episode_id == episode_two.id
+      assert identity.episode_number == 2
+      assert identity.content_url == second_file
+    end
+
     test "returns :none for a path outside the series", %{dir: dir} do
       %{tv_series: tv_series} = create_series_with_two_episodes(dir)
 

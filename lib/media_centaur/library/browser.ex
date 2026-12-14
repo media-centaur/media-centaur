@@ -20,13 +20,10 @@ defmodule MediaCentaur.Library.Browser do
   alias MediaCentaur.Library.{EpisodeOrder, MovieOrder}
   alias MediaCentaur.Repo
 
-  # Leaf preload chain for materialising the virtual `Episode.content_url` /
-  # `Movie.content_url` / `VideoObject.content_url` field (Library Schema
-  # v2 Phase 2 Task I). `Library.ContentUrls.populate/1` walks
-  # `playable_items.watched_files` and stamps the file path on the leaf
-  # struct — the catalog grid keeps reading `entity.content_url` /
-  # `episode.content_url` without code changes.
-  @leaf_file_path_preload [playable_items: :watched_files]
+  # Leaf preload chain for materialising the virtual `content_url` field,
+  # owned by `Library.ContentUrls`, which stamps the playing file's path
+  # on the leaf struct.
+  @leaf_file_path_preload Library.ContentUrls.required_preload()
 
   @standalone_movie_preloads [:images, :external_ids, :watched_files] ++ @leaf_file_path_preload
   @hoisted_movie_preloads [:images, :external_ids, :watched_files, :movie_series] ++

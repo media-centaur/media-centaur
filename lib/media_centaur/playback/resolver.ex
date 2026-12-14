@@ -98,7 +98,7 @@ defmodule MediaCentaur.Playback.Resolver do
 
   defp entry_for(entity, item_id, position) do
     content_url = item_content_url(entity, item_id)
-    {season, episode, episode_name} = PlayableFks.context_by_url(entity, content_url)
+    {season, episode, episode_name} = PlayableFks.context(entity, item_id)
     action = if position > 0, do: :resume, else: :play
 
     Log.info(:playback, fn ->
@@ -117,7 +117,7 @@ defmodule MediaCentaur.Playback.Resolver do
          content_url: content_url,
          start_position: position
        },
-       PlayableFks.resolve(entity, content_url)
+       PlayableFks.resolve(entity, item_id)
      )}
   end
 

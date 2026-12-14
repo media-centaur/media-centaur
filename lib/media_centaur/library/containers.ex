@@ -85,15 +85,15 @@ defmodule MediaCentaur.Library.Containers do
     :images,
     :external_ids,
     :extras,
-    :watched_files,
-    {:playable_items, :watched_files}
+    :watched_files
+    | @leaf_file_path_preload
   ]
 
   @video_object_full_preloads [
     :images,
     :external_ids,
-    :watched_files,
-    {:playable_items, :watched_files}
+    :watched_files
+    | @leaf_file_path_preload
   ]
 
   @doc "The canonical list of container types."

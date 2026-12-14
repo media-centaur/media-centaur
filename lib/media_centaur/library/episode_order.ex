@@ -2,7 +2,7 @@ defmodule MediaCentaur.Library.EpisodeOrder do
   @moduledoc """
   Ordering and position lookup over a TV series entity's seasons and
   episodes: sorting, the playable sequence, and finding an episode by
-  position or by content URL. Used by TitleProgress (the ordered set)
+  position or by id. Used by TitleProgress (the ordered set)
   and the playback resolver.
 
   The movie-collection parallel is `MediaCentaur.Library.MovieOrder`.
@@ -109,14 +109,14 @@ defmodule MediaCentaur.Library.EpisodeOrder do
   end
 
   @doc """
-  Finds the `{season_number, episode_number}` for an episode matching a content_url.
-
-  Returns `{season_number, episode_number}` or `nil`.
+  The `{season_number, episode_number}` of the episode with `episode_id`,
+  or `nil` when the series has no such episode.
   """
-  def find_by_content_url(entity, content_url) do
+  @spec position_of(map(), Ecto.UUID.t() | nil) :: {integer(), integer()} | nil
+  def position_of(entity, episode_id) do
     Enum.find_value(entity.seasons || [], fn season ->
       Enum.find_value(season.episodes || [], fn episode ->
-        if episode.content_url == content_url do
+        if episode.id == episode_id do
           {season.season_number, episode.episode_number}
         end
       end)

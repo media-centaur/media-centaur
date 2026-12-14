@@ -1,6 +1,7 @@
 defmodule MediaCentaur.Library.SeriesWatchPositionsTest do
   use MediaCentaur.DataCase, async: false
 
+  alias MediaCentaur.Library.Deletion
   alias MediaCentaur.Library.EntityCascade
   alias MediaCentaur.Library.SeriesWatchPositions
 
@@ -139,7 +140,25 @@ defmodule MediaCentaur.Library.SeriesWatchPositionsTest do
        context do
     create_series_watch_position(%{profile_id: context.profile.id, playable_item_id: context.item_id})
 
-    EntityCascade.delete_playable_items(:episode, context.episode.id)
+    finished_path = "/media/tv/Sample.Show.S01E05.mkv"
+
+    create_linked_file(%{
+      playable_item_id: context.item_id,
+      file_path: finished_path,
+      media_dir: "/media/tv"
+    })
+
+    # A second episode keeps a file, so removing the finished one's file
+    # removes that episode and leaves the series.
+    create_episode(%{
+      season_id: context.episode.season_id,
+      episode_number: 6,
+      name: "Episode 6",
+      content_url: "/media/tv/Sample.Show.S01E06.mkv"
+    })
+
+    Deletion.cleanup_removed_files([finished_path])
+    assert {:error, :not_found} = MediaCentaur.Library.Episodes.fetch(context.episode.id)
     assert SeriesWatchPositions.get(context.profile.id, context.series.id)
 
     EntityCascade.destroy!(context.series.id)

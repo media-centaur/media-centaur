@@ -136,7 +136,13 @@ TV season. One per entity per season number.
 ### Episode
 
 TV episode within a season. `content_url` is virtual — materialised from the
-WatchedFile chain at read time. `cast_person_ids` is the episode's cast
+WatchedFile chain at read time. When the episode's playable item has more than
+one file, it is the **playing file**: the first in
+`Library.Files.by_playing_order/1` (highest resolution, then largest, then
+earliest linked). The same rule stamps a Movie's and a VideoObject's
+`content_url`. To find the leaf a path belongs to, use
+`Library.Files.fetch_leaf_for_path/1`; never compare the path with a
+`content_url`, which only matches the playing file. `cast_person_ids` is the episode's cast
 membership (season regulars + guest stars) as TMDB person ids referencing the
 parent series' aggregate-cast embeds.
 
@@ -285,7 +291,7 @@ This is the v0.20.0 fix for the silent-failure mode where pressing Play on an un
 
 **Per-file deletion:**
 1. `File.rm(path)` — `:enoent` (already absent) treated as success
-2. `Deletion.cleanup_removed_files([path])` — removes WatchedFile, child records (episode/movie/extra matched by `content_url`), cascades record deletion if orphaned
+2. `Deletion.cleanup_removed_files([path])` — removes the WatchedFile row, then each playable item left with no file and each episode left with no playable item (an episode with a second file keeps its row and its progress), removes an extra whose own file it was, and cascades record deletion if the entity is orphaned
 3. Broadcasts `{:entities_changed, entity_ids}`
 
 **Folder deletion:**
