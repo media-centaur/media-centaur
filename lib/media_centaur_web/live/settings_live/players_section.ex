@@ -129,8 +129,7 @@ defmodule MediaCentaurWeb.SettingsLive.PlayersSection do
         </.button>
         <p :if={@reach == :loopback} class="text-warning">
           Other devices can't reach this install: it listens on 127.0.0.1 only. Set
-          <code class="font-mono">bind = "0.0.0.0"</code>
-          in the config file and restart the service.
+          <code class="font-mono">bind = "0.0.0.0"</code> in the config file and restart the service.
         </p>
       </.settings_card>
     </div>

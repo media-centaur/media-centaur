@@ -42,8 +42,7 @@ defmodule MediaCentaurWeb.Storybook.Foundations.Spacing do
           column is the project's most common application —
           most cards land at <code class="psb:text-xs">p-3</code>
           / <code class="psb:text-xs">p-4</code>, sections at <code class="psb:text-xs">space-y-6</code>, and anything past
-          <code class="psb:text-xs">p-8</code>
-          shows up only at the page or hero level.
+          <code class="psb:text-xs">p-8</code> shows up only at the page or hero level.
         </p>
 
         <div class="psb:rounded-md psb:border psb:border-slate-300/40 psb:overflow-hidden">

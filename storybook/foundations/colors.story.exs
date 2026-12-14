@@ -131,8 +131,7 @@ defmodule MediaCentaurWeb.Storybook.Foundations.Colors do
                 with a hairline border. Use for: cards and panels that should let the
                 gradient show through. Companion classes: <code class="psb:text-xs">.glass-nav</code>
                 (top bar), <code class="psb:text-xs">.glass-sidebar</code>
-                (rail), <code class="psb:text-xs">.glass-inset</code>
-                (inner panels).
+                (rail), <code class="psb:text-xs">.glass-inset</code> (inner panels).
               </p>
             </div>
 

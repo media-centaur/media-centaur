@@ -443,8 +443,7 @@ defmodule MediaCentaurWeb.Components.ViewingLayer do
           <kbd class="viewing-key">◀ ▶</kbd>
           column <kbd class="viewing-key">▲ ▼</kbd>
           choose <kbd class="viewing-key">OK</kbd>
-          apply <kbd class="viewing-key">BACK</kbd>
-          close
+          apply <kbd class="viewing-key">BACK</kbd> close
         </div>
       </div>
     </div>

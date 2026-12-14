@@ -129,7 +129,7 @@ defmodule MediaCentaur.MixProject do
       {:decimal, "~> 3.0", override: true},
       {:file_system, "~> 1.0"},
       {:broadway, "~> 1.1"},
-      {:image, "~> 0.72"},
+      {:image, "~> 1.2"},
       {:toml, "~> 0.7"},
       {:oban, "~> 2.24"},
       {:tidewave, "~> 0.9", only: :dev},
