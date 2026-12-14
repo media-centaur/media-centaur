@@ -1403,18 +1403,15 @@ defmodule MediaCentaur.Library.Views.Detail do
     playable_items |> Enum.map(& &1.id) |> Library.Files.list_by_playable_items()
   end
 
-  # Subtitle tracks per PlayableItem, derived from the already-loaded
-  # watched-files map: collect every file id, fetch all tracks in one
-  # batch query, then regroup by PlayableItem.
+  # Subtitle tracks per PlayableItem: the tracks of its playing file (the
+  # head of its list), which are the ones playback offers. Derived from
+  # the already-loaded watched-files map with one batch query.
   defp build_subtitle_tracks_map(watched_files_by_pi_id) do
-    watched_file_ids =
-      watched_files_by_pi_id |> Map.values() |> List.flatten() |> Enum.map(& &1.id)
+    playing_file_ids = for {_item_id, [playing | _]} <- watched_files_by_pi_id, do: playing.id
+    tracks_by_file_id = Subtitles.list_tracks_for_files(playing_file_ids)
 
-    tracks_by_file_id = Subtitles.list_tracks_for_files(watched_file_ids)
-
-    Map.new(watched_files_by_pi_id, fn {playable_item_id, files} ->
-      tracks = Enum.flat_map(files, fn file -> Map.get(tracks_by_file_id, file.id, []) end)
-      {playable_item_id, tracks}
+    Map.new(watched_files_by_pi_id, fn {playable_item_id, [playing | _]} ->
+      {playable_item_id, Map.get(tracks_by_file_id, playing.id, [])}
     end)
   end
 

@@ -90,6 +90,38 @@ defmodule MediaCentaur.Library.PlayingFileTest do
     end
   end
 
+  describe "the detail view's subtitle tracks" do
+    test "are the playing file's, not every file's" do
+      %{item: item} =
+        episode_with_files([
+          {"/media/tv/Sample.Show.S01E01.720p.mkv", %{height: 720}},
+          {"/media/tv/Sample.Show.S01E01.1080p.mkv", %{height: 1080}}
+        ])
+
+      [lower, higher] =
+        Enum.sort_by(
+          Library.Files.list_by_paths([
+            "/media/tv/Sample.Show.S01E01.720p.mkv",
+            "/media/tv/Sample.Show.S01E01.1080p.mkv"
+          ]),
+          & &1.file_path,
+          :desc
+        )
+
+      {:ok, _} =
+        MediaCentaur.Subtitles.replace_tracks_for_file(lower.id, [
+          %{kind: :embedded, language: "de", source: "stream:2"}
+        ])
+
+      {:ok, _} =
+        MediaCentaur.Subtitles.replace_tracks_for_file(higher.id, [
+          %{kind: :embedded, language: "en", source: "stream:2"}
+        ])
+
+      assert [%{language: "en"}] = Views.Detail.read(item.id).subtitle_tracks
+    end
+  end
+
   describe "fetch_leaf_for_path/1" do
     test "names the leaf of every file of an item, not only the playing one" do
       %{episode: episode} =
