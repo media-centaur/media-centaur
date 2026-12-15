@@ -71,6 +71,38 @@ defmodule MediaCentaur.EpisodeMapping.ResolveShowTest do
     assert {placement.season, placement.episode} == {1, 3}
   end
 
+  test "says why a file waits when its length contradicts the episode its name claims" do
+    create_tv_series(%{name: "Sample Show", tmdb_id: "42"})
+
+    TmdbStubs.stub_routes([
+      {"/tv/42/season/1",
+       TmdbStubs.season_detail(%{
+         "season_number" => 1,
+         "episodes" => [%{"episode_number" => 1, "name" => "Alpha", "runtime" => 21}]
+       })},
+      {"/tv/42", TmdbStubs.tv_detail(%{"id" => 42, "seasons" => [%{"season_number" => 1}]})}
+    ])
+
+    path = "/media/s/Sample.Show.S01E01.mkv"
+    describe_path(path, "/media/s", %{duration_seconds: 2496})
+
+    {:ok, awaiting} =
+      EpisodeMapping.divert(%{
+        file_path: path,
+        media_dir: "/media/s",
+        tmdb_id: 42,
+        claimed_season: 1,
+        claimed_episode: 1
+      })
+
+    review = EpisodeMapping.resolve_show(42)
+
+    assert review.reasons == %{awaiting.id => {:runtime, 2496, 1260}}
+    # The only gap node is the one its length contradicts: nothing is recommended.
+    assert review.resolution.recommended == nil
+    assert review.resolution.unplaced == [awaiting.id]
+  end
+
   test "returns an empty-but-valid review when the show is unknown to the library" do
     TmdbStubs.stub_tmdb_error("/tv/777", 404)
 

@@ -1,0 +1,36 @@
+defmodule MediaCentaur.EpisodeMapping.Runtime do
+  @moduledoc """
+  Judges a file's **duration** (its playing time, from the probe) against
+  an episode's **runtime** (TMDB's length of it).
+
+  Runtime is a veto, never a proposal: many episodes share a runtime, so
+  a duration cannot name an episode, but a duration far from an episode's
+  runtime says the file is not that episode. The band is wide on purpose.
+  TMDB often lists the broadcast slot (30 minutes for an episode that
+  runs 22), and a whole season is then uniformly short of its runtime;
+  a file placed on the wrong episode is typically half or double the
+  length (a special numbered as an episode, a double-length finale).
+
+  Inside the band the verdict is `:silent`, not agreement: a file one
+  episode late in a season of equal-length episodes fits every node.
+  """
+
+  @shortest 0.6
+  @longest 1.5
+
+  @type verdict :: :silent | :contradicts
+
+  @doc """
+  `:contradicts` when `duration_seconds` is under 60% or over 150% of
+  `runtime_seconds`; `:silent` inside the band, and when either is
+  unknown.
+  """
+  @spec verdict(integer() | nil, integer() | nil) :: verdict()
+  def verdict(duration_seconds, runtime_seconds)
+      when is_integer(duration_seconds) and is_integer(runtime_seconds) and runtime_seconds > 0 do
+    ratio = duration_seconds / runtime_seconds
+    if ratio < @shortest or ratio > @longest, do: :contradicts, else: :silent
+  end
+
+  def verdict(_duration_seconds, _runtime_seconds), do: :silent
+end

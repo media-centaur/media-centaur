@@ -44,3 +44,15 @@ decision stands as the design for that work.
   edition-marker parsing is ambiguous and needs a review path.
 * Every playback-adjacent read path must honour one pick function; the two
   divergent paths collapse to it.
+
+## Amendment 2026-12-15
+
+Two of the consequences above are now built, by other records' rules:
+
+* The one pick function is `Library.Files.by_playing_order/1` (highest
+  resolution, then largest, then earliest linked). Every read of an
+  item's files goes through it.
+* A second file for an episode that already has one is judged like any
+  other file, by `EpisodeMapping.Engine.place/3` (ADR-085): it links as a
+  rendition unless its length or title contradicts the episode. Telling
+  a cut from a rendition by an edition marker is still not built.

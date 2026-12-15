@@ -28,7 +28,7 @@ defmodule MediaCentaur.EpisodeMapping.Spine do
         |> Enum.map(& &1["season_number"])
         |> Enum.reject(&is_nil/1)
         |> Enum.sort()
-        |> Enum.flat_map(&season_nodes(tmdb_id, &1, present_keys))
+        |> Enum.flat_map(&stored_season_nodes(tmdb_id, &1, present_keys))
 
       {:error, reason} ->
         log_tmdb_failure(reason, "show #{tmdb_id}")
@@ -36,12 +36,22 @@ defmodule MediaCentaur.EpisodeMapping.Spine do
     end
   end
 
-  defp season_nodes(tmdb_id, season_number, present_keys) do
+  @doc """
+  One season's nodes from a TMDB season payload the caller already holds.
+  Import judges a file against the season its name claims, which it has
+  just fetched; `assemble/2` builds every season the same way.
+  """
+  @spec season_nodes(integer(), map(), MapSet.t({integer(), integer()})) :: [SpineNode.t()]
+  def season_nodes(season_number, %{} = season_payload, present_keys) do
+    season_payload
+    |> Map.get("episodes", [])
+    |> Enum.map(&node(season_number, &1, present_keys))
+  end
+
+  defp stored_season_nodes(tmdb_id, season_number, present_keys) do
     case TMDB.Store.ensure_season(tmdb_id, season_number) do
       {:ok, %{payload: season_data}} ->
-        season_data
-        |> Map.get("episodes", [])
-        |> Enum.map(&node(season_number, &1, present_keys))
+        season_nodes(season_number, season_data, present_keys)
 
       {:error, reason} ->
         log_tmdb_failure(reason, "show #{tmdb_id} season #{season_number}")
@@ -75,6 +85,10 @@ defmodule MediaCentaur.EpisodeMapping.Spine do
 
   defp air_date(nil), do: nil
 
+  # TMDB gives a runtime in minutes, and 0 or nothing for one it lacks.
+  defp runtime_seconds(minutes) when is_integer(minutes) and minutes > 0, do: minutes * 60
+  defp runtime_seconds(_missing), do: nil
+
   defp node(season_number, episode, present_keys) do
     number = episode["episode_number"]
 
@@ -83,6 +97,7 @@ defmodule MediaCentaur.EpisodeMapping.Spine do
       episode: number,
       title: episode["name"],
       air_date: air_date(episode["air_date"]),
+      runtime_seconds: runtime_seconds(episode["runtime"]),
       present?: MapSet.member?(present_keys, {season_number, number})
     }
   end

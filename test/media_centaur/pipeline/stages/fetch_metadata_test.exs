@@ -658,7 +658,12 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadataTest do
       assert %{claimed_season: nil, claimed_episode: 14} = result.metadata.divert
     end
 
-    test "a name that states its season keeps a number past TMDB's list" do
+    # Until ADR-085 a stated season kept a number past TMDB's list, on the
+    # premise that the list lags an airing show. That rule linked a
+    # release's wrongly numbered finale as an episode the season does not
+    # have. Import now fetches the season fresh for an episode the library
+    # lacks, and a number the fresh list does not hold waits for a person.
+    test "a name that states its season waits when its number is past TMDB's list" do
       stub_routes([
         {"/tv/1396/season/1", season_detail()},
         {"/tv/1396",
@@ -681,8 +686,65 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadataTest do
 
       assert {:ok, result} = FetchMetadata.run(payload)
 
+      assert result.metadata.season == nil
+      assert %{claimed_season: 1, claimed_episode: 14} = result.metadata.divert
+    end
+  end
+
+  describe "a TV file's length against the episode it claims" do
+    defp episode_payload(duration_seconds) do
+      %{
+        payload_for(%{
+          tmdb_id: 1396,
+          tmdb_type: :tv,
+          type: :tv,
+          title: "Sample Show",
+          season: 1,
+          episode: 1,
+          file_path: "/downloads/Sample.Show.S01E01.1080p.WEB-DL.mkv"
+        })
+        | duration_seconds: duration_seconds
+      }
+    end
+
+    setup do
+      stub_routes([
+        {"/tv/1396/season/1",
+         season_detail(%{
+           "season_number" => 1,
+           "episodes" => [
+             %{"episode_number" => 1, "name" => "First", "runtime" => 21},
+             %{"episode_number" => 2, "name" => "Second", "runtime" => 21}
+           ]
+         })},
+        {"/tv/1396",
+         tv_detail(%{
+           "number_of_seasons" => 1,
+           "seasons" => [%{"season_number" => 1, "episode_count" => 2}]
+         })}
+      ])
+
+      :ok
+    end
+
+    test "links a file near the episode's runtime" do
+      assert {:ok, result} = FetchMetadata.run(episode_payload(1250))
+
       assert result.metadata.divert == nil
-      assert result.metadata.season.episode.attrs.episode_number == 14
+      assert result.metadata.season.episode.attrs.episode_number == 1
+    end
+
+    test "links a file that could not be probed" do
+      assert {:ok, result} = FetchMetadata.run(episode_payload(nil))
+
+      assert result.metadata.divert == nil
+    end
+
+    test "parks a file twice the episode's runtime instead of linking it" do
+      assert {:ok, result} = FetchMetadata.run(episode_payload(2496))
+
+      assert result.metadata.season == nil
+      assert %{claimed_season: 1, claimed_episode: 1} = result.metadata.divert
     end
   end
 end

@@ -106,16 +106,19 @@ After ingest, `Library.Inbound` subscribes and handles: entity creation/linking,
 
 ### Where a position is decided
 
-A match has two parts: the **identity** (TMDB type and id) and, for a TV file, the **position** (season and episode on TMDB's episode list). Discovery and Review decide identity only. FetchMetadata resolves the position from what the file's name claims:
+A match has two parts: the **identity** (TMDB type and id) and, for a TV file, the **position** (season and episode on TMDB's episode list). Discovery and Review decide identity only. Import probes the file (`Library.MediaInfo.probe_file/2`), and FetchMetadata gathers what the file's name claims, the file's duration and the claimed season's episode list, then asks `EpisodeMapping.Engine.place/3` ([ADR-085](../decisions/architecture/2026-12-15-085-episode-placement-is-decided-by-evidence.md)). FetchMetadata decides nothing itself:
 
-| The name claims | Outcome |
+| The file | Outcome |
 |---|---|
-| a season TMDB lists and an episode number | placed there; an episode number beyond TMDB's list still links, because the list lags an airing show |
-| no season, no episode, or a season TMDB does not list | **parked** in the episode-mapping queue (`EpisodeMapping.divert/1`) with its claims, year included; the library creates the series and links nothing |
-| an episode number, no season, on a one-season show | season 1 is implied (`Parser.implied_season/1`): filed there when the number is within the season's episode count, **parked** claiming no season when it is past it (a release numbering its specials after the last episode) |
-| a bonus feature | no position — it belongs to the series |
+| claims an episode TMDB lists, and nothing contradicts it | placed there. A file that could not be probed, or an episode with no runtime, has nothing to contradict it |
+| claims an episode TMDB lists, but runs under 60% or over 150% of its runtime, or carries the title of a different episode | **parked** in the episode-mapping queue (`EpisodeMapping.divert/1`) with its claims; the library creates the series and links nothing |
+| claims no season, no episode, a season TMDB does not list, or a number past the season's list | **parked**, as above |
+| claims an episode number, no season, on a one-season show | season 1 is implied (`Parser.implied_season/1`), then judged as above; parked claiming no season when it does not link |
+| is a bonus feature | no position — it belongs to the series |
 
-`EpisodeMapping` decides a parked file's position: its engine proposes placements from the claims (`GapFill` by order, `TitleMatch` by episode title, `YearMatch` by the year a yearly special is named for) and a person confirms them at `/episode-mapping`.
+The season is fetched fresh from TMDB for an episode the library does not have. When that fetch fails, the show's own episode count still refuses a number past the season's end; with no count either, the file links on its name.
+
+`EpisodeMapping` decides a parked file's position: its engine proposes placements from the claims (`GapFill` by order, `TitleMatch` by episode title, `YearMatch` by the year a yearly special is named for), never one the file's length contradicts, and a person confirms them at `/episode-mapping`. The page says why each file waits from the same `place/3` verdict.
 
 ---
 

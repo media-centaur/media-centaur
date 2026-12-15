@@ -14,19 +14,28 @@ defmodule MediaCentaur.EpisodeMapping.Engine do
   no title covered. The raw per-model interpretations are kept as ranked
   `alternatives` for the review surface.
 
-  ## When it auto-links (conservative rule, decided 2026-06-24)
+  ## What links without a person
 
-  `auto?` is true only when **≥2 models corroborate the same node for every
-  recommended placement**, the placements **fill the gap exactly** (1:1, no
-  partial/overflow), and **nothing is unplaced**. Everything else is
-  `proposed` and awaits the user — human arbitration is the designed state.
+  `place/3` is the one automatic rule, asked by import for each file as
+  it arrives: the file links to the episode its name claims when that
+  episode is on the spine and no evidence contradicts it, and waits in
+  the queue otherwise. Evidence that can contradict: the file's length
+  against the episode's runtime (`EpisodeMapping.Runtime`), and an
+  episode title in the name that identifies a different episode
+  (`Models.TitleMatch`). `resolve/3` never links: a batch in the queue
+  is a person's to confirm.
+
+  The runtime veto applies to both. `resolve/3` drops every placement a
+  file's length contradicts before it merges, so the queue never
+  recommends the node that sent the file there.
 
   Pinned placements are honored: their nodes are marked taken and their
   artifacts are withheld from the models, so proposals form *around* the
   pin rather than overturning it.
   """
 
-  alias MediaCentaur.EpisodeMapping.{Artifact, Interpretation, Resolution, SpineNode}
+  alias MediaCentaur.EpisodeMapping.{Artifact, Interpretation, Resolution, Runtime, SpineNode}
+  alias MediaCentaur.Parser
   alias MediaCentaur.EpisodeMapping.Models.{GapFill, TitleMatch, YearMatch}
 
   @default_models [TitleMatch, YearMatch, GapFill]
@@ -41,6 +50,7 @@ defmodule MediaCentaur.EpisodeMapping.Engine do
     interpretations =
       models
       |> Enum.flat_map(& &1.propose(spine_for_models, artifacts_for_models))
+      |> Enum.flat_map(&without_contradicted(&1, spine_for_models, artifacts_for_models))
       |> Enum.sort_by(& &1.confidence, :desc)
 
     recommended = merge(interpretations, artifacts_for_models)
@@ -49,9 +59,101 @@ defmodule MediaCentaur.EpisodeMapping.Engine do
       recommended: recommended,
       alternatives: interpretations,
       pinned: pinned,
-      unplaced: unplaced(recommended, artifacts_for_models),
-      auto?: auto?(recommended, interpretations, spine_for_models)
+      unplaced: unplaced(recommended, artifacts_for_models)
     }
+  end
+
+  @typedoc """
+  Why a file waits instead of linking: its name gives no episode, or no
+  season on a show with several; the spine has no such season, or no
+  such episode in it (with the season's episode count); its duration
+  contradicts the episode's runtime (both in seconds); or its title names
+  another episode.
+  """
+  @type reason ::
+          :no_episode
+          | :no_season
+          | {:season_not_listed, integer()}
+          | {:episode_not_listed, integer(), integer(), non_neg_integer()}
+          | {:runtime, integer(), integer()}
+          | {:title, integer(), integer()}
+
+  @doc """
+  Decides one file against the spine: `{:link, {season, episode}}` or
+  `{:queue, reason}`.
+
+  `spine` holds at least the season the name claims; `[]` means TMDB
+  lists no such season. `:unknown` means the list could not be read, and
+  the file links on its name: there is nothing to judge it against.
+  `season_count` is the show's count of regular seasons, for a name that
+  states none (`Parser.implied_season/1`).
+  """
+  @spec place([SpineNode.t()] | :unknown, Artifact.t(), integer() | nil) ::
+          {:link, {integer(), integer()}} | {:queue, reason()}
+  def place(_spine, %Artifact{claimed_episode: nil}, _season_count), do: {:queue, :no_episode}
+
+  def place(spine, %Artifact{} = artifact, season_count) do
+    case artifact.claimed_season || Parser.implied_season(season_count) do
+      nil -> {:queue, :no_season}
+      season -> place_at(spine, artifact, season, artifact.claimed_episode)
+    end
+  end
+
+  defp place_at(:unknown, _artifact, season, episode), do: {:link, {season, episode}}
+
+  defp place_at(spine, artifact, season, episode) do
+    season_nodes = Enum.filter(spine, &(&1.season == season))
+
+    case Enum.find(season_nodes, &(&1.episode == episode)) do
+      nil when season_nodes == [] -> {:queue, {:season_not_listed, season}}
+      nil -> {:queue, {:episode_not_listed, season, episode, length(season_nodes)}}
+      node -> judge(spine, artifact, node)
+    end
+  end
+
+  defp judge(spine, artifact, node) do
+    cond do
+      Runtime.verdict(artifact.duration_seconds, node.runtime_seconds) == :contradicts ->
+        {:queue, {:runtime, artifact.duration_seconds, node.runtime_seconds}}
+
+      other = titled_elsewhere(spine, artifact, node) ->
+        {:queue, {:title, other.season, other.episode}}
+
+      true ->
+        {:link, {node.season, node.episode}}
+    end
+  end
+
+  # The node the file's title identifies, when it is not the claimed one.
+  defp titled_elsewhere(spine, artifact, node) do
+    case TitleMatch.propose(spine, [artifact]) do
+      [%Interpretation{placements: [%{season: season, episode: episode} = placement]}]
+      when season != node.season or episode != node.episode ->
+        placement
+
+      _same_or_no_title ->
+        nil
+    end
+  end
+
+  # An interpretation without the placements a file's length contradicts;
+  # none at all when nothing is left of it.
+  defp without_contradicted(interpretation, spine, artifacts) do
+    runtime_by_node = Map.new(spine, &{{&1.season, &1.episode}, &1.runtime_seconds})
+    duration_by_id = Map.new(artifacts, &{&1.id, &1.duration_seconds})
+
+    kept =
+      Enum.reject(interpretation.placements, fn placement ->
+        Runtime.verdict(
+          duration_by_id[placement.artifact_id],
+          runtime_by_node[{placement.season, placement.episode}]
+        ) == :contradicts
+      end)
+
+    case kept do
+      [] -> []
+      kept -> [%{interpretation | placements: kept}]
+    end
   end
 
   # Mark pinned nodes present (so models never reuse them) and drop pinned
@@ -135,47 +237,6 @@ defmodule MediaCentaur.EpisodeMapping.Engine do
     |> Enum.map(& &1.id)
     |> Enum.reject(&MapSet.member?(placed, &1))
   end
-
-  defp auto?(nil, _interpretations, _spine), do: false
-
-  defp auto?(recommended, interpretations, spine) do
-    fills_gap_exactly?(recommended, spine) and
-      one_to_one?(recommended) and
-      all_corroborated?(recommended, interpretations)
-  end
-
-  # Exact fit: the recommended placements cover every fillable gap node
-  # (missing, excluding season 0) and no more — no partial, no overflow.
-  defp fills_gap_exactly?(recommended, spine) do
-    gap =
-      spine
-      |> Enum.filter(&(not &1.present? and &1.season != 0))
-      |> MapSet.new(&{&1.season, &1.episode})
-
-    placed = MapSet.new(recommended.placements, &{&1.season, &1.episode})
-
-    MapSet.size(gap) > 0 and MapSet.equal?(gap, placed)
-  end
-
-  defp one_to_one?(recommended) do
-    nodes = Enum.map(recommended.placements, &{&1.season, &1.episode})
-    length(Enum.uniq(nodes)) == length(nodes)
-  end
-
-  # Every recommended placement must appear identically in ≥2 interpretations.
-  defp all_corroborated?(recommended, interpretations) do
-    Enum.all?(recommended.placements, fn placement ->
-      count =
-        Enum.count(interpretations, fn i ->
-          Enum.any?(i.placements, &same_placement?(&1, placement))
-        end)
-
-      count >= 2
-    end)
-  end
-
-  defp same_placement?(a, b),
-    do: a.artifact_id == b.artifact_id and a.season == b.season and a.episode == b.episode
 
   defp placement_key(placement), do: {placement.artifact_id, placement.season, placement.episode}
 end

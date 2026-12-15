@@ -39,6 +39,7 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadata do
   """
   require MediaCentaur.Log, as: Log
 
+  alias MediaCentaur.EpisodeMapping.{Artifact, Engine, Spine, SpineNode}
   alias MediaCentaur.Library.ExternalIds
   alias MediaCentaur.Parser
   alias MediaCentaur.Pipeline.Payload
@@ -105,9 +106,9 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadata do
   # TV
   # ---------------------------------------------------------------------------
 
-  defp fetch_metadata(%Payload{tmdb_id: tmdb_id, parsed: parsed} = _payload, :tv) do
+  defp fetch_metadata(%Payload{tmdb_id: tmdb_id} = payload, :tv) do
     with {:ok, data} <- title_payload({tmdb_id, :tv_series}) do
-      build_tv(tmdb_id, data, parsed)
+      build_tv(tmdb_id, data, payload)
     end
   end
 
@@ -220,58 +221,87 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadata do
     {:ok, metadata}
   end
 
-  # A name with an episode and no season (a fansub release name) takes
-  # the season the show's season count implies — season 1 on a one-season
-  # show, none otherwise (`Parser.implied_season/1`) — before its position
-  # is judged. Without one it diverts, as before.
+  # Where a TV file belongs is decided by `EpisodeMapping.Engine.place/3`,
+  # never here (ADR-085): the file links to the episode its name claims
+  # when that episode is on TMDB's list and neither its length nor its
+  # title contradicts it, and is parked in the episode-mapping queue
+  # otherwise. This stage only gathers what the engine reads: the claims
+  # from the name, the file's duration, and the claimed season's episode
+  # list. A bonus feature belongs to the series itself and has no
+  # position.
   #
-  # An implied season holds only up to the season's episode count: a
-  # number past it is something else the release carried (a special
-  # numbered on after the last episode), so it diverts, claiming what the
-  # name claimed. A season the name states keeps a number past TMDB's
-  # list, which lags an airing show.
-  defp build_tv(tmdb_id, data, parsed) do
-    placed = Parser.with_implied_season(parsed, data["number_of_seasons"])
-    implied? = placed.season != parsed.season
-    entity_attrs = Mapper.tv_attrs(tmdb_id, data)
-    images = build_images(data)
+  # A name with an episode and no season (a fansub release name) takes
+  # the season the show's season count implies — season 1 on a
+  # one-season show, none otherwise (`Parser.implied_season/1`) — which
+  # is the season fetched here and the one the engine judges.
+  defp build_tv(tmdb_id, data, %Payload{parsed: %{type: :extra} = parsed}) do
+    season = if parsed.season, do: season_payload(tmdb_id, parsed)
+    build_ingest_metadata(tmdb_id, data, parsed, season)
+  end
 
-    if divert?(data, placed) or (implied? and past_season_end?(data, placed)) do
-      build_divert_metadata(tmdb_id, data, parsed, entity_attrs, images)
-    else
-      build_ingest_metadata(tmdb_id, data, placed, entity_attrs, images)
+  defp build_tv(tmdb_id, data, %Payload{parsed: parsed, duration_seconds: duration_seconds}) do
+    claimed = Parser.with_implied_season(parsed, data["number_of_seasons"])
+    season = claimed_season(tmdb_id, data, claimed)
+
+    artifact = %Artifact{
+      id: parsed.file_path,
+      claimed_season: parsed.season,
+      claimed_episode: parsed.episode,
+      claimed_title: parsed.episode_title,
+      claimed_year: parsed.year,
+      duration_seconds: duration_seconds
+    }
+
+    case Engine.place(spine(claimed, season, data), artifact, data["number_of_seasons"]) do
+      {:link, {season_number, episode_number}} ->
+        placed = %{parsed | season: season_number, episode: episode_number}
+        build_ingest_metadata(tmdb_id, data, placed, season)
+
+      {:queue, reason} ->
+        build_divert_metadata(tmdb_id, data, parsed, reason)
     end
   end
 
-  defp past_season_end?(data, %{season: season, episode: episode}) do
+  # The claimed season's episode list: `{:ok, payload}`, `{:error, _}`
+  # when TMDB could not be read, `:unlisted` when the show's own season
+  # list has no such season (nothing to fetch), and `nil` when the name
+  # claims no season or no episode. A trimmed `data` (a TV detail without
+  # `seasons`) cannot say a season is unlisted, so the fetch decides.
+  defp claimed_season(_tmdb_id, _data, %{season: nil}), do: nil
+  defp claimed_season(_tmdb_id, _data, %{episode: nil}), do: nil
+
+  defp claimed_season(tmdb_id, data, %{season: season} = claimed) do
+    case tmdb_season_numbers(data) do
+      [] ->
+        season_payload(tmdb_id, claimed)
+
+      season_numbers ->
+        if season in season_numbers, do: season_payload(tmdb_id, claimed), else: :unlisted
+    end
+  end
+
+  # What the engine judges against. When the season's episode list could
+  # not be read, the show's own season entry still says how many episodes
+  # it has: a spine of bare numbers, enough to refuse a number past the
+  # end. With neither, the spine is `:unknown` and the file links on its
+  # name, as it would with TMDB down for any other reason.
+  defp spine(claimed, {:ok, season_payload}, _data),
+    do: Spine.season_nodes(claimed.season, season_payload, MapSet.new())
+
+  defp spine(claimed, {:error, _reason}, data) do
     data
     |> Map.get("seasons", [])
-    |> Enum.find(&(&1["season_number"] == season))
+    |> Enum.find(&(&1["season_number"] == claimed.season))
     |> case do
-      %{"episode_count" => count} when is_integer(count) -> episode > count
-      _season -> false
+      %{"episode_count" => count} when is_integer(count) and count > 0 ->
+        for episode <- 1..count, do: %SpineNode{season: claimed.season, episode: episode}
+
+      _no_count ->
+        :unknown
     end
   end
 
-  # A TV file's position resolves when its name claims a season TMDB lists
-  # and an episode number; an episode number beyond TMDB's list still
-  # resolves, because the list lags an airing show. Anything else — no
-  # season, no episode, or an unlisted season (the cour / absolute-numbering
-  # mismatch) — goes to the episode-mapping queue, which is the one place a
-  # position is decided; building a season for it would mint a phantom. A
-  # bonus feature belongs to the series itself and has no position. The
-  # season check is skipped on a trimmed `data` (a TV detail without
-  # `seasons`), which cannot judge it.
-  defp divert?(_data, %{type: :extra}), do: false
-  defp divert?(_data, %{season: nil}), do: true
-  defp divert?(_data, %{episode: nil}), do: true
-
-  defp divert?(data, %{season: season}) do
-    case tmdb_season_numbers(data) do
-      [] -> false
-      season_numbers -> season not in season_numbers
-    end
-  end
+  defp spine(_claimed, _unlisted_or_no_claim, _data), do: []
 
   defp tmdb_season_numbers(data) do
     data
@@ -280,13 +310,15 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadata do
     |> Enum.reject(&is_nil/1)
   end
 
-  defp build_ingest_metadata(tmdb_id, data, parsed, entity_attrs, images) do
+  defp build_ingest_metadata(tmdb_id, data, parsed, season_result) do
+    entity_attrs = Mapper.tv_attrs(tmdb_id, data)
+    images = build_images(data)
+
     season =
-      if parsed.season do
-        case season_payload(tmdb_id, parsed) do
-          {:ok, season_data} -> build_season(season_data, parsed)
-          {:error, _reason} -> build_minimal_season(parsed)
-        end
+      case season_result do
+        {:ok, season_data} -> build_season(season_data, parsed)
+        {:error, _reason} -> build_minimal_season(parsed)
+        nil -> nil
       end
 
     metadata = %{
@@ -307,11 +339,11 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadata do
   # No phantom season; the file is parked in the episode-mapping queue by
   # `Pipeline.Stages.Ingest`, which reads this `divert` payload. The series
   # entity is still created (no season/episode, no file link).
-  defp build_divert_metadata(tmdb_id, data, parsed, entity_attrs, images) do
+  defp build_divert_metadata(tmdb_id, data, parsed, reason) do
     metadata = %{
       entity_type: :tv_series,
-      entity_attrs: entity_attrs,
-      images: images,
+      entity_attrs: Mapper.tv_attrs(tmdb_id, data),
+      images: build_images(data),
       identifier: %{source: "tmdb", external_id: to_string(tmdb_id)},
       child_movie: nil,
       season: nil,
@@ -328,8 +360,8 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadata do
 
     Log.info(
       :pipeline,
-      "diverted TV file to episode mapping — tmdb:#{tmdb_id} has no episode at " <>
-        "season #{inspect(parsed.season)}, episode #{inspect(parsed.episode)}"
+      "diverted TV file to episode mapping — tmdb:#{tmdb_id}, name claims " <>
+        "season #{inspect(parsed.season)}, episode #{inspect(parsed.episode)}: #{inspect(reason)}"
     )
 
     {:ok, metadata}

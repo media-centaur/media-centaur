@@ -45,6 +45,15 @@ defmodule MediaCentaur.EpisodeMapping do
   - `Interpretation` — one model's full proposal: placements + confidence
     + rationale.
 
+  ## Import asks here
+
+  Every TV file import brings in is placed by `Engine.place/3`: it links
+  to the episode its name claims when that episode is on the spine and
+  nothing contradicts it (its length against the runtime, a title naming
+  another episode), and waits in the queue otherwise
+  (`Pipeline.Stages.FetchMetadata`, ADR-085). No caller links a file on
+  its name alone.
+
   ## Pure core vs. persistence
 
   The engine + models are **pure** (`Engine`, `Models.*`) — they read an
@@ -82,10 +91,6 @@ defmodule MediaCentaur.EpisodeMapping do
     phantom `/episode-mapping` entry at the gone path (the file re-diverts at its
     new path). Cheap fix if it bites: prune awaiting rows whose `file_path`
     is absent from the watcher's present-set, on scan. Not built (speculative).
-  - **Auto-apply withheld by design.** `Engine.resolve` computes `auto?`, but
-    every batch goes through manual confirm on `/episode-mapping` (conservative
-    rollout). Enabling it is a one-liner: when `resolve_show` returns `auto?`,
-    call `confirm_recommended`.
   - **Absolute-number model not built** — `GapFill` + `TitleMatch` cover the
     Sample Title Gm case; add an absolute-number `Model` when a release surfaces an
     extracted absolute episode number.
@@ -98,7 +103,7 @@ defmodule MediaCentaur.EpisodeMapping do
   require MediaCentaur.Log, as: Log
   alias MediaCentaur.Format
   alias MediaCentaur.Library
-  alias MediaCentaur.EpisodeMapping.{Artifact, AwaitingFile, Engine, ShowReview, Spine}
+  alias MediaCentaur.EpisodeMapping.{AwaitingFile, ShowReview, Spine}
   alias MediaCentaur.Repo
   alias MediaCentaur.Topics
 
@@ -254,28 +259,26 @@ defmodule MediaCentaur.EpisodeMapping do
     series = Library.ExternalIds.find_by_external_id(:tv_series, to_string(tmdb_id))
     present_keys = if series, do: Library.ExternalIds.present_episode_keys(series.id), else: MapSet.new()
 
-    spine = Spine.assemble(tmdb_id, present_keys)
-    artifacts = Enum.map(awaiting, &to_artifact/1)
-    resolution = Engine.resolve(spine, artifacts, Keyword.take(opts, [:pinned]))
-
-    %ShowReview{
-      tmdb_id: tmdb_id,
-      series_title: series_title(series, awaiting),
-      tv_series_id: series && series.id,
-      awaiting_files: awaiting,
-      spine: spine,
-      resolution: resolution
-    }
+    ShowReview.assemble(
+      %{
+        tmdb_id: tmdb_id,
+        series_title: series_title(series, awaiting),
+        tv_series_id: series && series.id,
+        awaiting_files: awaiting,
+        spine: Spine.assemble(tmdb_id, present_keys),
+        durations: durations_by_path(awaiting)
+      },
+      Keyword.take(opts, [:pinned])
+    )
   end
 
-  defp to_artifact(%AwaitingFile{} = file) do
-    %Artifact{
-      id: file.id,
-      claimed_season: file.claimed_season,
-      claimed_episode: file.claimed_episode,
-      claimed_title: file.claimed_title,
-      claimed_year: file.claimed_year
-    }
+  # Each file's playing time from its probe result (`Library.FileMediaInfo`),
+  # by path. Derived, not stored on the queue row (ADR-057).
+  defp durations_by_path(awaiting) do
+    awaiting
+    |> Enum.map(& &1.file_path)
+    |> Library.MediaInfo.by_paths()
+    |> Map.new(fn {path, info} -> {path, info.duration_seconds} end)
   end
 
   defp series_title(nil, [%AwaitingFile{series_title: title} | _]), do: title

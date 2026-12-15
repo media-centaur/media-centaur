@@ -90,13 +90,8 @@ defmodule MediaCentaurWeb.EpisodeMappingViewTest do
   end
 
   describe "file_rows/2" do
-    defp review_of(files, spine \\ spine()) do
-      %ShowReview{
-        tmdb_id: 42,
-        awaiting_files: files,
-        spine: spine,
-        resolution: %Resolution{recommended: nil, alternatives: []}
-      }
+    defp review_of(files, spine \\ spine(), durations \\ %{}) do
+      ShowReview.assemble(%{tmdb_id: 42, awaiting_files: files, spine: spine, durations: durations})
     end
 
     test "builds a row per awaiting file: its file name, what the name says, its current target" do
@@ -140,6 +135,44 @@ defmodule MediaCentaurWeb.EpisodeMappingViewTest do
       review = review_of([%AwaitingFile{id: "s", file_path: "/m/Special.2025.mkv", claimed_year: 2025}])
 
       assert [%{claimed: "The name says 2025"}] = EpisodeMappingView.file_rows(review, %{})
+    end
+  end
+
+  describe "a file whose episode exists and something says it is not that episode" do
+    test "its row says its length against the episode's" do
+      spine = [%SpineNode{season: 1, episode: 1, title: "First", runtime_seconds: 1260}]
+      file = %AwaitingFile{id: "a", file_path: "/m/S01E01.mkv", claimed_season: 1, claimed_episode: 1}
+
+      review = review_of([file], spine, %{"/m/S01E01.mkv" => 2496})
+
+      assert [%{contradiction: "It runs 42 min, and that episode runs 21 min."}] =
+               EpisodeMappingView.file_rows(review, %{})
+
+      assert review.resolution.recommended == nil
+    end
+
+    test "its row says which episode its title is" do
+      spine = [
+        %SpineNode{season: 1, episode: 1, title: "First"},
+        %SpineNode{season: 1, episode: 2, title: "Second"}
+      ]
+
+      file = %AwaitingFile{
+        id: "a",
+        file_path: "/m/S01E01.mkv",
+        claimed_season: 1,
+        claimed_episode: 1,
+        claimed_title: "Second"
+      }
+
+      assert [%{contradiction: "Its title is the title of S1 E2."}] =
+               EpisodeMappingView.file_rows(review_of([file], spine), %{})
+    end
+
+    test "a file that waits for its name alone has no such line" do
+      file = %AwaitingFile{id: "a", file_path: "/m/loose.mkv"}
+
+      assert [%{contradiction: nil}] = EpisodeMappingView.file_rows(review_of([file]), %{})
     end
   end
 

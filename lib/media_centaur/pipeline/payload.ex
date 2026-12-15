@@ -14,6 +14,8 @@ defmodule MediaCentaur.Pipeline.Payload do
 
   **Parse stage:**
   - `parsed` — `%Parser.Result{}` with title, year, type, season, episode
+  - `duration_seconds` — the file's playing time from the probe
+    (`Pipeline.Import`), nil when it could not be probed
 
   **Search stage:**
   - `tmdb_id` — integer TMDB ID of the best match
@@ -51,6 +53,7 @@ defmodule MediaCentaur.Pipeline.Payload do
 
     # Parse stage
     :parsed,
+    :duration_seconds,
 
     # Search stage
     :tmdb_id,

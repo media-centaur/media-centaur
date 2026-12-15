@@ -13,8 +13,8 @@ defmodule MediaCentaur.Library.Files do
   They are deliberately adjacent — the same "upsert a row for this path,
   stamping its `FilePresence` first" shape serves both, and
   `upsert_by_path/2` is now written once. The one real difference stays
-  visible at the call site: linking a `WatchedFile` triggers a media-info
-  probe, linking an `ExtraFile` does not. That duplication resolves when
+  visible at the call site: linking a `WatchedFile` makes sure the file
+  has media info, linking an `ExtraFile` does not. That duplication resolves when
   `Extra` becomes a `PlayableItem`, not before.
 
   This module also resolves a file back to the **top-level entity** the
@@ -48,12 +48,14 @@ defmodule MediaCentaur.Library.Files do
   def list_all, do: Repo.all(WatchedFile)
 
   @doc """
-  Inserts (or re-points by `file_path`) a `WatchedFile` row, then probes
-  the file for media info.
+  Inserts (or re-points by `file_path`) a `WatchedFile` row, then makes
+  sure the file has media info.
 
-  The probe is best-effort — `MediaInfo.refresh/2` returns `:skipped`
-  when ffprobe is unavailable or the file is unreadable, and a later
-  sweep can always retry because the data is recomputable.
+  Import has usually probed the file already (`MediaInfo.probe_file/2`);
+  a file that reached here another way is probed now. The probe is
+  best-effort — `MediaInfo.ensure/2` returns `:skipped` when ffprobe is
+  unavailable or the file is unreadable, and a later sweep can always
+  retry because the data is recomputable.
   """
   @spec link(map()) :: {:ok, WatchedFile.t()} | {:error, Ecto.Changeset.t()}
   def link(attrs) do
@@ -61,7 +63,7 @@ defmodule MediaCentaur.Library.Files do
 
     case result do
       {:ok, %WatchedFile{} = watched_file} ->
-        MediaInfo.refresh(watched_file.file_presence_id, watched_file.file_path)
+        MediaInfo.ensure(watched_file.file_presence_id, watched_file.file_path)
 
       _error ->
         :ok

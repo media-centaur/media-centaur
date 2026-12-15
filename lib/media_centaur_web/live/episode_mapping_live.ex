@@ -342,6 +342,7 @@ defmodule MediaCentaurWeb.EpisodeMappingLive do
           <div class="min-w-0 flex-1">
             <div class="truncate text-sm font-mono" data-tip={row.file_path}>{row.file_name}</div>
             <div class="text-xs text-base-content/55">{row.claimed}</div>
+            <div :if={row.contradiction} class="text-xs text-warning">{row.contradiction}</div>
           </div>
           <.icon name="hero-arrow-right-mini" class="size-4 text-base-content/30 shrink-0" />
           <form id={"override-#{row.id}"} phx-change="override" class="shrink-0 w-80">

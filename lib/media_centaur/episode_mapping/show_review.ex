@@ -5,14 +5,20 @@ defmodule MediaCentaur.EpisodeMapping.ShowReview do
   maps back to a file path to display and link) and the spine (so a
   placement's `{season, episode}` maps to a canonical title).
 
-  Assembled by `EpisodeMapping.resolve_show/2`; purely a read model, never
-  persisted.
+  `reasons` says why each awaiting file waits (`Engine.reason/0`), keyed
+  by file id: the rule that sent it here (`Engine.place/3`), judged now
+  against the whole spine. A file that would link today (the spine gained
+  its episode since) has no reason.
+
+  `EpisodeMapping.resolve_show/2` gathers the inputs (queue, spine,
+  durations) and `assemble/2` derives the rest; purely a read model,
+  never persisted.
   """
 
-  alias MediaCentaur.EpisodeMapping.{AwaitingFile, Resolution, SpineNode}
+  alias MediaCentaur.EpisodeMapping.{Artifact, AwaitingFile, Engine, Resolution, SpineNode}
 
   @enforce_keys [:tmdb_id, :awaiting_files, :spine, :resolution]
-  defstruct [:tmdb_id, :series_title, :tv_series_id, :awaiting_files, :spine, :resolution]
+  defstruct [:tmdb_id, :series_title, :tv_series_id, :awaiting_files, :spine, :resolution, reasons: %{}]
 
   @type t :: %__MODULE__{
           tmdb_id: integer(),
@@ -20,6 +26,50 @@ defmodule MediaCentaur.EpisodeMapping.ShowReview do
           tv_series_id: Ecto.UUID.t() | nil,
           awaiting_files: [AwaitingFile.t()],
           spine: [SpineNode.t()],
-          resolution: Resolution.t()
+          resolution: Resolution.t(),
+          reasons: %{Ecto.UUID.t() => Engine.reason()}
         }
+
+  @doc """
+  The review of one show from what was read for it. `inputs` carries
+  `:tmdb_id`, `:awaiting_files` and `:spine`, and optionally
+  `:series_title`, `:tv_series_id` and `:durations` (each file's playing
+  time in seconds, by path). `opts[:pinned]` goes to `Engine.resolve/3`.
+  Pure.
+  """
+  @spec assemble(map(), keyword()) :: t()
+  def assemble(%{tmdb_id: tmdb_id, awaiting_files: awaiting, spine: spine} = inputs, opts \\ []) do
+    durations = Map.get(inputs, :durations, %{})
+    artifacts = Enum.map(awaiting, &to_artifact(&1, durations))
+
+    %__MODULE__{
+      tmdb_id: tmdb_id,
+      series_title: inputs[:series_title],
+      tv_series_id: inputs[:tv_series_id],
+      awaiting_files: awaiting,
+      spine: spine,
+      resolution: Engine.resolve(spine, artifacts, opts),
+      reasons: reasons(spine, artifacts)
+    }
+  end
+
+  defp reasons(spine, artifacts) do
+    season_count = spine |> Enum.reject(&(&1.season == 0)) |> Enum.uniq_by(& &1.season) |> length()
+
+    for artifact <- artifacts,
+        {:queue, reason} <- [Engine.place(spine, artifact, season_count)],
+        into: %{},
+        do: {artifact.id, reason}
+  end
+
+  defp to_artifact(%AwaitingFile{} = file, durations) do
+    %Artifact{
+      id: file.id,
+      claimed_season: file.claimed_season,
+      claimed_episode: file.claimed_episode,
+      claimed_title: file.claimed_title,
+      claimed_year: file.claimed_year,
+      duration_seconds: Map.get(durations, file.file_path)
+    }
+  end
 end

@@ -1,0 +1,74 @@
+---
+status: accepted
+date: 2026-12-15
+---
+# Episode placement is decided once, by evidence
+
+Amends the import consequence of ADR-059 and retires the "display-only"
+premise of `Library.FileMediaInfo` and `Library.MediaProbe`.
+
+## Context and Problem Statement
+
+A file only claims to be an episode. Until this record, import linked a
+TV file to the season and episode in its name whenever TMDB listed that
+season, and the episode-mapping engine weighed evidence only for the
+files import could not place. A name that stated its season kept its
+number even past the end of TMDB's episode list, on the premise that the
+list lags an airing show.
+
+A 7-episode season showed the cost. All seven files came from one
+release group whose source counts a special as episode 1. Every file
+linked one episode late, the release's eighth file linked as an episode
+the season does not have, and nothing noticed. The evidence that settled
+it by hand was each file's probed duration against TMDB's runtime: one
+file ran twice its episode's length, another a quarter of it. That
+evidence existed at import and was declared unusable: the probe ran after
+the link, and its result was "display-only by design".
+
+## Decision Outcome
+
+Chosen option: "one function decides, from all the evidence there is",
+because a rule that reads only the name is the fault, and a second place
+to decide would repeat it.
+
+* `EpisodeMapping.Engine.place/3` decides every TV file import brings
+  in. The file links to the episode its name claims when that episode is
+  on the spine and nothing contradicts it. It waits in the
+  episode-mapping queue when the name gives no position, when the spine
+  has no such season or episode, or when evidence contradicts the claim.
+  No caller links a file on its name alone.
+* Evidence that contradicts: the file's duration under 60% or over 150%
+  of the episode's runtime (`EpisodeMapping.Runtime`), and an episode
+  title in the name that identifies a different episode
+  (`Models.TitleMatch`). Inside the band runtime says nothing. The band
+  was measured on a real library on 2026-12-14: 209 of 230 comparable
+  files were within five minutes of the runtime, and one whole season
+  ran 27% short because TMDB lists its broadcast slot.
+* Missing evidence is not a contradiction. A file that could not be
+  probed, an episode with no runtime, or an episode list that could not
+  be read leaves the file to link on its name.
+* A second file for an episode that already has one is judged the same
+  way and links as another file of that episode (ADR-059's rendition).
+* A number past the season's list waits, stated season or not. Import
+  fetches the season fresh for an episode the library lacks, so the list
+  it judges against is TMDB's current one.
+* Import probes each file before it places it, once. The stored result
+  serves placement and the More-info pane. `FileMediaInfo.height` and
+  `duration_seconds` are evidence; the container title stays display
+  only.
+* The queue never links without a person. `Resolution.auto?`, computed
+  and never acted on, is removed; `Engine.resolve/3` drops every
+  placement a file's length contradicts before it recommends.
+
+### Consequences
+
+* Good, because a file whose length contradicts its name waits for a
+  person instead of linking wrong.
+* Good, because the page that asks the person says why, from the same
+  function that sent the file there.
+* Bad, because an episode TMDB has not listed yet waits in the queue
+  until someone confirms it. A queued file is not judged again when the
+  list catches up.
+* Bad, because runtime cannot see a release shifted by one across
+  episodes of equal length. That needs the release's other files, which
+  the queue and acquisition read in the campaign's later milestones.

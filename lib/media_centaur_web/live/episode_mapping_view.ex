@@ -104,7 +104,11 @@ defmodule MediaCentaurWeb.EpisodeMappingView do
   def humanize_model(:recommended), do: "Recommended"
   def humanize_model(other), do: other |> to_string() |> String.replace("_", " ")
 
-  @doc "One row per awaiting file: its file name and path, what its name says, and its current target."
+  @doc """
+  One row per awaiting file: its file name and path, what its name says,
+  what contradicts that (when its episode exists and something says the
+  file is not it), and its current target.
+  """
   def file_rows(%ShowReview{} = review, targets) do
     Enum.map(review.awaiting_files, fn file ->
       %{
@@ -112,6 +116,7 @@ defmodule MediaCentaurWeb.EpisodeMappingView do
         file_name: Path.basename(file.file_path),
         file_path: file.file_path,
         claimed: claimed_label(file),
+        contradiction: contradiction_sentence(review.reasons[file.id]),
         target_value: target_value(targets, file.id)
       }
     end)
@@ -133,15 +138,14 @@ defmodule MediaCentaurWeb.EpisodeMappingView do
 
   @doc """
   Why a show's files wait here, as one sentence: what their names say
-  against the show's episode list. Nil when the files wait for different
-  reasons, or for one this function has no sentence for.
+  against the show's episode list. The reasons are the engine's
+  (`EpisodeMapping.Engine.reason/0`); this only words them. Nil when the
+  files wait for different reasons, or for one that belongs to a single
+  file (`file_rows/2` words those on the file's row).
   """
-  def reason(%ShowReview{awaiting_files: files, spine: spine}) do
-    episode_counts =
-      spine |> Enum.reject(&(&1.season == 0)) |> Enum.frequencies_by(& &1.season)
-
+  def reason(%ShowReview{awaiting_files: files, reasons: reasons}) do
     files
-    |> Enum.map(&file_reason(&1, episode_counts))
+    |> Enum.map(&shared_reason(reasons[&1.id]))
     |> Enum.uniq()
     |> case do
       [reason] -> reason_sentence(reason)
@@ -149,20 +153,11 @@ defmodule MediaCentaurWeb.EpisodeMappingView do
     end
   end
 
-  defp file_reason(%{claimed_episode: nil}, _episode_counts), do: :no_episode
+  # Files past the end of a season share a reason whatever their numbers.
+  defp shared_reason({:episode_not_listed, season, _episode, count}),
+    do: {:past_season_end, season, count}
 
-  defp file_reason(%{claimed_season: nil, claimed_episode: episode}, episode_counts) do
-    case Map.to_list(episode_counts) do
-      [{season, count}] when episode > count -> {:past_season_end, season, count}
-      [_one_season] -> :unexplained
-      _several -> :no_season
-    end
-  end
-
-  defp file_reason(%{claimed_season: season}, episode_counts)
-       when not is_map_key(episode_counts, season) and season != 0, do: {:unlisted_season, season}
-
-  defp file_reason(_file, _episode_counts), do: :unexplained
+  defp shared_reason(reason), do: reason
 
   defp reason_sentence(:no_episode), do: "The file names give no episode number."
 
@@ -171,8 +166,19 @@ defmodule MediaCentaurWeb.EpisodeMappingView do
   defp reason_sentence({:past_season_end, season, count}),
     do: "Season #{season} has #{count} episodes, and these file names number past it."
 
-  defp reason_sentence({:unlisted_season, season}), do: "The episode list has no season #{season}."
-  defp reason_sentence(:unexplained), do: nil
+  defp reason_sentence({:season_not_listed, season}), do: "The episode list has no season #{season}."
+  defp reason_sentence(_per_file_or_none), do: nil
+
+  defp contradiction_sentence({:runtime, duration_seconds, runtime_seconds}),
+    do:
+      "It runs #{minutes(duration_seconds)} min, and that episode runs #{minutes(runtime_seconds)} min."
+
+  defp contradiction_sentence({:title, season, episode}),
+    do: "Its title is the title of #{position_label(%{season: season, episode: episode})}."
+
+  defp contradiction_sentence(_reason), do: nil
+
+  defp minutes(seconds), do: round(seconds / 60)
 
   @doc "Master-list summaries: one entry per show with pending files, sorted by title."
   def show_summaries(awaiting_files) do

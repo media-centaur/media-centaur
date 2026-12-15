@@ -30,6 +30,7 @@ defmodule MediaCentaur.Pipeline.Import do
   alias MediaCentaur.Parser
 
   alias MediaCentaur.Library.ImageCache
+  alias MediaCentaur.Library.MediaInfo
   alias MediaCentaur.Pipeline.{Payload, Stage}
   alias MediaCentaur.Pipeline.Stages.{FetchMetadata, Ingest}
   alias MediaCentaur.Settings.Config
@@ -108,7 +109,7 @@ defmodule MediaCentaur.Pipeline.Import do
   @doc """
   Processes a single payload through the Import pipeline.
 
-  Parses the file path, checks disk space, fetches full TMDB metadata,
+  Parses the file path, probes the file, checks disk space, fetches full TMDB metadata,
   and ingests into the library.
 
   Returns `{:ok, payload}` or `{:error, reason}`.
@@ -122,11 +123,23 @@ defmodule MediaCentaur.Pipeline.Import do
     # setting as the stage that classified the file, or the same path is a
     # title to one and a bonus feature to the other.
     parsed = Parser.parse(payload.file_path, extras_dirs: Config.extras_dirs())
-    payload = %{payload | parsed: parsed}
+
+    # The file is probed once, here, before anything decides where it
+    # belongs: its duration is evidence for episode placement
+    # (`FetchMetadata`), and the stored result is what the More-info pane
+    # shows. A probe that cannot run leaves the duration unknown.
+    payload = %{payload | parsed: parsed, duration_seconds: probed_duration(payload)}
 
     with :ok <- check_disk_space(payload.media_directory),
          {:ok, payload} <- Stage.run(:fetch_metadata, FetchMetadata, payload) do
       Stage.run(:ingest, Ingest, payload)
+    end
+  end
+
+  defp probed_duration(%Payload{file_path: file_path, media_directory: media_directory}) do
+    case MediaInfo.probe_file(file_path, media_directory) do
+      %{duration_seconds: duration_seconds} -> duration_seconds
+      nil -> nil
     end
   end
 

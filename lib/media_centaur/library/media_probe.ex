@@ -5,11 +5,11 @@ defmodule MediaCentaur.Library.MediaProbe do
   **duration**, the **video codec + resolution**, and a one-line
   **audio-track summary**.
 
-  Display-only by design — the values feed `Library.FileMediaInfo` and
-  the More-info pane. Nothing gates or judges on them; the payoff is
-  legibility: a container whose author titled it as a different movie
-  than its filename claims (a renamed fake release) is visible at a
-  glance.
+  The values feed `Library.FileMediaInfo`, whose moduledoc says which of
+  them the system reads as evidence (ADR-085) and which are display
+  only. The container title is display only: a container whose author
+  titled it as a different movie than its filename claims (a renamed
+  fake release) is visible at a glance.
 
   Soft-depends on `ffprobe` (same policy as the subtitles detector): a
   missing binary, an unreadable file, or unparseable output returns

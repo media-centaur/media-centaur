@@ -748,15 +748,19 @@ defmodule MediaCentaur.TestFactory do
   The playing-file order (`Library.Files.by_playing_order/1`) reads both.
   """
   def describe_file(%Library.WatchedFile{} = file, attrs) do
-    {size, media_info} = attrs |> Map.new() |> Map.pop(:size)
-
-    if size do
-      Library.FilePresence.stamp(file.file_path, file.media_dir, DateTime.utc_now(), size: size)
-    end
-
-    if media_info != %{}, do: Library.MediaInfo.store(file.file_presence_id, media_info)
-
+    describe_path(file.file_path, file.media_dir, attrs)
     file
+  end
+
+  @doc """
+  `describe_file/2` for a path the library has not linked: a file in
+  the episode-mapping queue, or one about to be imported.
+  """
+  def describe_path(file_path, media_dir, attrs) do
+    {size, media_info} = attrs |> Map.new() |> Map.pop(:size)
+    presence = Library.FilePresence.stamp(file_path, media_dir, DateTime.utc_now(), size: size)
+    if media_info != %{}, do: Library.MediaInfo.store(presence.id, media_info)
+    :ok
   end
 
   # Translates the factory's legacy-shape attrs into a PlayableItem id.

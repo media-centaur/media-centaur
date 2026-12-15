@@ -3,11 +3,14 @@ defmodule MediaCentaur.Library.FileMediaInfo do
   Technical metadata probed out of one media file (`Library.MediaProbe`),
   keyed by its `FilePresence` row (cascade-deleted with it).
 
-  **Display-only by design.** These values inform the More-info pane —
-  they are never inputs to matching, import gating, or any automated
-  judgement. The one deliberate consequence: a file whose *container
-  title* contradicts its filename (a renamed fake release) becomes
-  visible at a glance instead of only at playback.
+  The values inform the More-info pane, and two of them are evidence
+  (ADR-085): `height` orders an item's files
+  (`Library.Files.by_playing_order/1`) and `duration_seconds` is weighed
+  against an episode's runtime when a file is placed
+  (`EpisodeMapping.Runtime`). Neither reader fails on a missing row. The
+  *container title* stays display-only: a file whose title contradicts
+  its filename (a renamed fake release) is visible at a glance, and
+  nothing judges on it.
 
   Derived data per ADR-057: recomputable from the file at any time.
   Written at link time and backfilled by the boot sweep

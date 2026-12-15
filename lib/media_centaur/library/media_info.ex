@@ -7,8 +7,11 @@ defmodule MediaCentaur.Library.MediaInfo do
   The data is **recomputable**, which shapes every policy here: a probe
   that can't run (no ffprobe, unreadable file, no presence row) returns
   `:skipped` rather than failing, because `probe_missing/0` will pick it
-  up on a later sweep. Nothing in the system gates on these values; they
-  exist for legibility in the More-info pane.
+  up on a later sweep. The values serve the More-info pane, the
+  playing-file order (`Library.Files.by_playing_order/1` reads the
+  height) and episode placement (`EpisodeMapping.Runtime` reads the
+  duration); each of those treats a missing row as "nothing known"
+  (ADR-085).
   """
 
   import Ecto.Query
@@ -33,6 +36,39 @@ defmodule MediaCentaur.Library.MediaInfo do
 
       :error ->
         :skipped
+    end
+  end
+
+  @doc """
+  `refresh/2` for a file with no `FileMediaInfo` row yet; a file that
+  has one is left alone. Linking calls this: a file import probed is not
+  probed again, and a file linked by another path (a confirmed episode
+  mapping, a re-link) still gets its row.
+  """
+  @spec ensure(Ecto.UUID.t() | nil, String.t()) :: :ok | :skipped
+  def ensure(nil, _file_path), do: :skipped
+
+  def ensure(file_presence_id, file_path) do
+    if Repo.exists?(from(m in FileMediaInfo, where: m.file_presence_id == ^file_presence_id)),
+      do: :ok,
+      else: refresh(file_presence_id, file_path)
+  end
+
+  @doc """
+  Probes a file that may not be linked yet and returns its
+  `FileMediaInfo`, or `nil` when the probe is unavailable or fails.
+
+  Import calls this for every file before it decides where the file
+  belongs (`Pipeline.Import`), so the one probe serves the placement
+  (`EpisodeMapping.Runtime` reads the duration) and the More-info pane.
+  The row hangs off the file's presence, stamped here if the watcher has
+  not stamped it yet.
+  """
+  @spec probe_file(String.t(), String.t()) :: FileMediaInfo.t() | nil
+  def probe_file(file_path, media_dir) when is_binary(file_path) and is_binary(media_dir) do
+    case MediaProbe.probe(file_path) do
+      {:ok, attrs} -> store(FilePresence.stamp(file_path, media_dir).id, attrs)
+      :error -> nil
     end
   end
 
