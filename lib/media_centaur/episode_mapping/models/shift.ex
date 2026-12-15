@@ -112,8 +112,12 @@ defmodule MediaCentaur.EpisodeMapping.Models.Shift do
   # it on. False when the season has no such node.
   defp contradicted?(nodes, file, shift) do
     case Map.get(nodes, file.claimed_episode - shift) do
-      nil -> false
-      node -> Runtime.verdict(file.duration_seconds, node.runtime_seconds) == :contradicts
+      nil ->
+        false
+
+      node ->
+        runtime = Runtime.expected(Map.values(nodes), file, {node.season, node.episode})
+        Runtime.verdict(file.duration_seconds, runtime) == :contradicts
     end
   end
 

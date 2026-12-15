@@ -298,6 +298,7 @@ defmodule MediaCentaur.EpisodeMapping do
         id: file.file_path,
         claimed_season: parsed.season,
         claimed_episode: parsed.episode,
+        claimed_last_episode: parsed.last_episode,
         claimed_title: parsed.episode_title,
         claimed_year: parsed.year,
         duration_seconds: file.duration_seconds
@@ -477,7 +478,9 @@ defmodule MediaCentaur.EpisodeMapping do
 
   A file the library already has linked (a flagged link, `rejudge/1`) is
   moved to the chosen episode, and an episode the batch leaves with no
-  file is removed; chosen where it already is, it is kept and not
+  file is removed. A moved file that was its episode's only file takes
+  that episode's watch progress with it, for every profile
+  (`Library.ProgressRecords.follow_moves/1`). Chosen where it already is, it is kept and not
   flagged again.
 
   A confirmed mapping **materializes the real TMDB episode** (creating the
@@ -501,7 +504,10 @@ defmodule MediaCentaur.EpisodeMapping do
     moving =
       for {id, node} <- targets, Map.has_key?(review.linked, id), review.linked[id] != node, do: id
 
-    left_behind = playable_item_ids(for id <- moving, file = awaiting_by_id[id], do: file.file_path)
+    moving_paths = for id <- moving, file = awaiting_by_id[id], do: file.file_path
+    source_by_path = item_by_path(moving_paths)
+    left_behind = Map.values(source_by_path)
+    sole_files = sole_file_items(left_behind)
 
     results =
       Enum.map(targets, fn {awaiting_id, {season, episode} = node} ->
@@ -518,14 +524,33 @@ defmodule MediaCentaur.EpisodeMapping do
         end
       end)
 
+    # Progress belongs to what was watched: a file that was its episode's
+    # only file takes that episode's progress to where it is now.
+    destination_by_path = item_by_path(moving_paths)
+
+    Library.ProgressRecords.follow_moves(
+      for {path, source} <- source_by_path,
+          MapSet.member?(sole_files, source),
+          destination = destination_by_path[path],
+          destination != source,
+          do: {source, destination}
+    )
+
     Library.Deletion.prune_emptied_episodes(left_behind)
 
     linked = Enum.count(results, &(&1 == :ok))
     {:ok, %{linked: linked, failed: length(results) - linked}}
   end
 
-  defp playable_item_ids(file_paths) do
-    file_paths |> Library.Files.list_by_paths() |> Enum.map(& &1.playable_item_id)
+  defp item_by_path(file_paths) do
+    file_paths |> Library.Files.list_by_paths() |> Map.new(&{&1.file_path, &1.playable_item_id})
+  end
+
+  # The items, of those given, that hold exactly one file.
+  defp sole_file_items(playable_item_ids) do
+    for {id, [_only]} <- Library.Files.list_by_playable_items(playable_item_ids),
+        into: MapSet.new(),
+        do: id
   end
 
   # A linked file confirmed where it is: the person's answer is that the

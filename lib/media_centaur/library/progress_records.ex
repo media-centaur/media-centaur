@@ -291,6 +291,50 @@ defmodule MediaCentaur.Library.ProgressRecords do
 
   # ---- WatchProgress -------------------------------------------------------
 
+  @doc """
+  Watch progress follows files moved between items. Each pair is the
+  item a file left and the item it is on now: the destination takes the
+  rows its source held before the call, for every profile, in place of
+  its own, and a source that is no pair's destination is left with none.
+  The series positions follow (`SeriesWatchPositions.follow_moves/1`).
+
+  Nothing is published: no one watched anything. The caller decides
+  which moves carry progress (`EpisodeMapping.confirm/2`: a file that
+  was its item's only file).
+  """
+  @spec follow_moves([{Ecto.UUID.t(), Ecto.UUID.t()}]) :: :ok
+  def follow_moves([]), do: :ok
+
+  def follow_moves(moves) do
+    sources = Enum.map(moves, &elem(&1, 0))
+    destinations = Enum.map(moves, &elem(&1, 1))
+
+    {:ok, :ok} =
+      Repo.transact(fn ->
+        rows_by_source =
+          from(progress in WatchProgress, where: progress.playable_item_id in ^sources)
+          |> Repo.all()
+          |> Enum.group_by(& &1.playable_item_id)
+
+        Repo.delete_all(
+          from(progress in WatchProgress, where: progress.playable_item_id in ^(sources ++ destinations))
+        )
+
+        carried =
+          for {from_id, to_id} <- moves, row <- Map.get(rows_by_source, from_id, []) do
+            row
+            |> Map.take(WatchProgress.__schema__(:fields))
+            |> Map.merge(%{id: Ecto.UUID.generate(), playable_item_id: to_id})
+          end
+
+        Repo.insert_all(WatchProgress, carried)
+        :ok = SeriesWatchPositions.follow_moves(moves)
+        {:ok, :ok}
+      end)
+
+    :ok
+  end
+
   @doc "Every `WatchProgress` row, of every profile."
   @spec list_all() :: [WatchProgress.t()]
   def list_all, do: Repo.all(WatchProgress)

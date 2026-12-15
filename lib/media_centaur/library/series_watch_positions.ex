@@ -2,9 +2,11 @@ defmodule MediaCentaur.Library.SeriesWatchPositions do
   @moduledoc """
   Reads and writes `MediaCentaur.Library.SeriesWatchPosition`.
 
-  `record_finish/3` is the one write, called from
+  `record_finish/3` is the one write of a viewing, called from
   `MediaCentaur.Library.ProgressRecords.finish/3` inside the finish's
-  transaction. Nothing outside `Library` reads a position: a caller that
+  transaction; `follow_moves/1` re-keys a position when the file it was
+  earned on is moved to another episode
+  (`ProgressRecords.follow_moves/1`). Nothing outside `Library` reads a position: a caller that
   wants to know where a profile stands reads the derived
   `MediaCentaur.Library.TitleProgress`
   (`ProgressRecords.title_progress/2`, `title_progresses/2`).
@@ -69,6 +71,38 @@ defmodule MediaCentaur.Library.SeriesWatchPositions do
         })
         |> Repo.insert_or_update()
     end
+  end
+
+  @doc """
+  Files moved between items, each pair the item a file left and the item
+  it is on now: a position that stood on a source stands on its
+  destination. Every pair is read before any position is written, so a
+  chain of moves carries each position one step.
+  """
+  @spec follow_moves([{Ecto.UUID.t(), Ecto.UUID.t()}]) :: :ok
+  def follow_moves(moves) do
+    items =
+      Map.new(
+        Repo.all(from(item in PlayableItem, where: item.id in ^Enum.flat_map(moves, &Tuple.to_list/1))),
+        &{&1.id, &1}
+      )
+
+    moved_keys =
+      for {from_id, to_id} <- moves,
+          {_type, series_id, from_key} <- [series_and_key(items[from_id])],
+          {_type, ^series_id, to_key} <- [series_and_key(items[to_id])],
+          into: %{},
+          do: {{series_id, from_key}, to_key}
+
+    series_ids = moved_keys |> Map.keys() |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
+
+    for position <-
+          Repo.all(from(position in SeriesWatchPosition, where: position.series_id in ^series_ids)),
+        to_key = moved_keys[{position.series_id, position.order_key}] do
+      Repo.update!(SeriesWatchPosition.changeset(position, %{order_key: to_key}))
+    end
+
+    :ok
   end
 
   defp series_and_key(%PlayableItem{container_type: :episode, container_id: episode_id}) do

@@ -20,6 +20,7 @@ defmodule MediaCentaur.EpisodeMapping.ShowReview do
   """
 
   alias MediaCentaur.EpisodeMapping.{Artifact, AwaitingFile, Engine, Resolution, SpineNode}
+  alias MediaCentaur.Parser
 
   @enforce_keys [:tmdb_id, :awaiting_files, :spine, :resolution]
   defstruct [
@@ -82,6 +83,7 @@ defmodule MediaCentaur.EpisodeMapping.ShowReview do
       id: file.id,
       claimed_season: file.claimed_season,
       claimed_episode: file.claimed_episode,
+      claimed_last_episode: Parser.parse(file.file_path).last_episode,
       claimed_title: file.claimed_title,
       claimed_year: file.claimed_year,
       duration_seconds: Map.get(durations, file.file_path)

@@ -247,6 +247,7 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadata do
       id: parsed.file_path,
       claimed_season: parsed.season,
       claimed_episode: parsed.episode,
+      claimed_last_episode: parsed.last_episode,
       claimed_title: parsed.episode_title,
       claimed_year: parsed.year,
       duration_seconds: duration_seconds

@@ -191,6 +191,39 @@ defmodule MediaCentaur.EpisodeMapping.RejudgeTest do
       assert queued_paths() == [path(1)]
     end
 
+    test "watch progress and the series position follow the files a confirm moves" do
+      series = shifted_release()
+      profile = create_profile()
+
+      # Watched as named: episodes 2, 3 and 4, which hold the real 1, 2 and 3.
+      [_two, _three, four] =
+        for number <- 2..4 do
+          episode = Library.Episodes.find_by_season_episode(series.id, 1, number)
+          create_watch_progress(%{profile_id: profile.id, episode_id: episode.id, completed: true})
+        end
+
+      {:ok, _position} =
+        Library.SeriesWatchPositions.record_finish(
+          profile.id,
+          four.playable_item_id,
+          ~U[2026-12-01 10:00:00Z]
+        )
+
+      EpisodeMapping.rejudge(@tmdb_id)
+
+      assert {:ok, %{linked: 7}} =
+               EpisodeMapping.confirm_recommended(EpisodeMapping.resolve_show(@tmdb_id))
+
+      watched =
+        for record <- Library.ProgressRecords.list_for_container(profile.id, :tv_series, series.id),
+            record.completed,
+            do:
+              Repo.get!(Library.Episode, Library.ProgressRecords.progress_container_id(record)).episode_number
+
+      assert Enum.sort(watched) == [1, 2, 3]
+      assert Library.SeriesWatchPositions.get(profile.id, series.id).order_key == ["00001", "00003"]
+    end
+
     test "an episode a move leaves with no file is removed" do
       series = link_by_name([{1, 1270}, {2, 2700}])
       EpisodeMapping.rejudge(@tmdb_id)

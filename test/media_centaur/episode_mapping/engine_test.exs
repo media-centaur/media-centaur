@@ -201,6 +201,20 @@ defmodule MediaCentaur.EpisodeMapping.EngineTest do
       assert Engine.place(spine, short, 1) == {:queue, {:runtime, 1276, 5040}}
     end
 
+    test "a file whose name gives an episode range is judged against those episodes together", %{
+      spine: spine
+    } do
+      double =
+        file(claimed_season: 1, claimed_episode: 1, claimed_last_episode: 2, duration_seconds: 2496)
+
+      assert Engine.place(spine, double, 1) == {:link, {1, 1}}
+
+      single_length =
+        file(claimed_season: 1, claimed_episode: 1, claimed_last_episode: 2, duration_seconds: 1250)
+
+      assert Engine.place(spine, single_length, 1) == {:queue, {:runtime, 1250, 2520}}
+    end
+
     test "queues a file whose title names a different episode", %{spine: spine} do
       artifact = file(claimed_season: 1, claimed_episode: 1, claimed_title: "Second")
 

@@ -144,9 +144,11 @@ defmodule MediaCentaur.EpisodeMapping.Engine do
   end
 
   defp judge(spine, artifact, node) do
+    runtime = Runtime.expected(spine, artifact, {node.season, node.episode})
+
     cond do
-      Runtime.verdict(artifact.duration_seconds, node.runtime_seconds) == :contradicts ->
-        {:queue, {:runtime, artifact.duration_seconds, node.runtime_seconds}}
+      Runtime.verdict(artifact.duration_seconds, runtime) == :contradicts ->
+        {:queue, {:runtime, artifact.duration_seconds, runtime}}
 
       other = titled_elsewhere(spine, artifact, node) ->
         {:queue, {:title, other.season, other.episode}}
@@ -171,15 +173,13 @@ defmodule MediaCentaur.EpisodeMapping.Engine do
   # An interpretation without the placements a file's length contradicts;
   # none at all when nothing is left of it.
   defp without_contradicted(interpretation, spine, artifacts) do
-    runtime_by_node = Map.new(spine, &{{&1.season, &1.episode}, &1.runtime_seconds})
-    duration_by_id = Map.new(artifacts, &{&1.id, &1.duration_seconds})
+    artifact_by_id = Map.new(artifacts, &{&1.id, &1})
 
     kept =
       Enum.reject(interpretation.placements, fn placement ->
-        Runtime.verdict(
-          duration_by_id[placement.artifact_id],
-          runtime_by_node[{placement.season, placement.episode}]
-        ) == :contradicts
+        artifact = artifact_by_id[placement.artifact_id]
+        runtime = Runtime.expected(spine, artifact, {placement.season, placement.episode})
+        Runtime.verdict(artifact.duration_seconds, runtime) == :contradicts
       end)
 
     case kept do

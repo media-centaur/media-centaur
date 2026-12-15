@@ -252,6 +252,13 @@ defmodule MediaCentaur.ParserTest do
       assert result.type == :tv
     end
 
+    test "an episode range gives its last episode; a single episode gives none" do
+      assert Parser.parse("/media/Sample.Show.S07E12-E13.1080p.WEB-DL.mkv").last_episode == 13
+      assert Parser.parse("/media/Sample.Show.S02E06-08.2160p.WEB-DL.mkv").last_episode == 8
+      assert Parser.parse("/media/Sample.Show.S07E12.1080p.WEB-DL.mkv").last_episode == nil
+      assert Parser.parse("/media/Sample.Show.S07E12-720p.WEB-DL.mkv").last_episode == nil
+    end
+
     test "multi-episode range — take first episode" do
       result =
         Parser.parse(

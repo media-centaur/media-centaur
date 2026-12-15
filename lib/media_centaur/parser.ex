@@ -18,7 +18,7 @@ defmodule MediaCentaur.Parser do
 
       Show.Name.S01E05.Episode.Title.1080p.mkv
       Show Name - S01E05 - Episode Title.mkv
-      Show.Name.S01E05-06.mkv                 # multi-episode (treat as first episode)
+      Show.Name.S01E05-06.mkv                 # episode range: episode 5, last_episode 6
       /Show Name/Season 1/S01E05 - Title.mkv  # directory hints used
       /Show Season 1 PACK/Show - Episode 05 - Title.mkv  # season from ancestor directory
       [Group] Show Name - 05 [1A2B3C4D].mkv   # fansub name: absolute episode, no season
@@ -74,6 +74,7 @@ defmodule MediaCentaur.Parser do
       :type,
       :season,
       :episode,
+      :last_episode,
       :episode_title,
       :parent_title,
       :parent_year
@@ -86,6 +87,7 @@ defmodule MediaCentaur.Parser do
             type: :movie | :tv | :extra | :unknown,
             season: integer() | nil,
             episode: integer() | nil,
+            last_episode: integer() | nil,
             episode_title: String.t() | nil,
             parent_title: String.t() | nil,
             parent_year: integer() | nil
@@ -577,7 +579,7 @@ defmodule MediaCentaur.Parser do
   # TV episode parsing
   # ---------------------------------------------------------------------------
 
-  defp parse_tv(file_path, _candidate, [raw_title, raw_season, raw_episode | rest]) do
+  defp parse_tv(file_path, candidate, [raw_title, raw_season, raw_episode | rest]) do
     season = String.to_integer(raw_season)
     episode = String.to_integer(raw_episode)
     raw_episode_title = List.first(rest)
@@ -593,8 +595,22 @@ defmodule MediaCentaur.Parser do
       type: :tv,
       season: season,
       episode: episode,
+      last_episode: last_episode(candidate, episode),
       episode_title: episode_title
     }
+  end
+
+  # The last episode of a range in the name (`S01E05-06`, `S01E05-E06`):
+  # one file holding several episodes. nil for a single episode.
+  @episode_range_pattern ~r/[Ss]\d{1,2}[Ee]\d{1,2}-[Ee]?(\d{1,2})(?![0-9A-Za-z])/
+
+  defp last_episode(candidate, episode) do
+    with [raw_last] <- Regex.run(@episode_range_pattern, candidate, capture: :all_but_first),
+         last when last > episode <- String.to_integer(raw_last) do
+      last
+    else
+      _no_range -> nil
+    end
   end
 
   defp extract_tv_title(raw_title, file_path) do
