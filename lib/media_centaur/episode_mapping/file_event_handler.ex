@@ -1,9 +1,16 @@
 defmodule MediaCentaur.EpisodeMapping.FileEventHandler do
   @moduledoc """
-  Drops awaiting-queue rows for files the library reports removed
-  (`{:files_removed, paths}` on `Topics.library_file_events()`): a file
-  deleted from disk or retracted by an ignore rule has no position left
-  to decide.
+  Keeps the awaiting queue in step with what the library reports on
+  `Topics.library_file_events()`:
+
+    * `{:files_removed, paths}` — a file deleted from disk or retracted
+      by an ignore rule has no position left to decide; its row is
+      dropped.
+    * `{:file_linked, path}` and `{:file_parked, path}` — a file of a
+      show arrived. The show's links are judged again
+      (`EpisodeMapping.rejudge/1`): the new file can be what shows the
+      files beside it to be a shifted release, and a parked file that
+      has now linked no longer belongs in the queue.
 
   The EpisodeMapping half of what `Review.FileEventHandler` does for the
   Review queue — each context clears its own table, and `Library` cannot
@@ -38,6 +45,11 @@ defmodule MediaCentaur.EpisodeMapping.FileEventHandler do
         Log.info(:pipeline, "dropped #{count} awaiting file(s) — no longer library content")
     end
 
+    {:noreply, state}
+  end
+
+  def handle_info({outcome, file_path}, state) when outcome in [:file_linked, :file_parked] do
+    EpisodeMapping.rejudge_for_file(file_path)
     {:noreply, state}
   end
 

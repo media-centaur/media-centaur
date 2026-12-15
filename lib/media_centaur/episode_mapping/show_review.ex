@@ -10,6 +10,10 @@ defmodule MediaCentaur.EpisodeMapping.ShowReview do
   against the whole spine. A file that would link today (the spine gained
   its episode since) has no reason.
 
+  `linked` holds the files the library already has linked (flagged
+  links, `EpisodeMapping.rejudge/1`): file id to the `{season, episode}`
+  it is on now.
+
   `EpisodeMapping.resolve_show/2` gathers the inputs (queue, spine,
   durations) and `assemble/2` derives the rest; purely a read model,
   never persisted.
@@ -18,7 +22,16 @@ defmodule MediaCentaur.EpisodeMapping.ShowReview do
   alias MediaCentaur.EpisodeMapping.{Artifact, AwaitingFile, Engine, Resolution, SpineNode}
 
   @enforce_keys [:tmdb_id, :awaiting_files, :spine, :resolution]
-  defstruct [:tmdb_id, :series_title, :tv_series_id, :awaiting_files, :spine, :resolution, reasons: %{}]
+  defstruct [
+    :tmdb_id,
+    :series_title,
+    :tv_series_id,
+    :awaiting_files,
+    :spine,
+    :resolution,
+    reasons: %{},
+    linked: %{}
+  ]
 
   @type t :: %__MODULE__{
           tmdb_id: integer(),
@@ -27,14 +40,15 @@ defmodule MediaCentaur.EpisodeMapping.ShowReview do
           awaiting_files: [AwaitingFile.t()],
           spine: [SpineNode.t()],
           resolution: Resolution.t(),
-          reasons: %{Ecto.UUID.t() => Engine.reason()}
+          reasons: %{Ecto.UUID.t() => Engine.reason()},
+          linked: %{Ecto.UUID.t() => {integer(), integer()}}
         }
 
   @doc """
   The review of one show from what was read for it. `inputs` carries
   `:tmdb_id`, `:awaiting_files` and `:spine`, and optionally
-  `:series_title`, `:tv_series_id` and `:durations` (each file's playing
-  time in seconds, by path). `opts[:pinned]` goes to `Engine.resolve/3`.
+  `:series_title`, `:tv_series_id`, `:linked` and `:durations` (each
+  file's playing time in seconds, by path). `opts[:pinned]` goes to `Engine.resolve/3`.
   Pure.
   """
   @spec assemble(map(), keyword()) :: t()
@@ -49,7 +63,8 @@ defmodule MediaCentaur.EpisodeMapping.ShowReview do
       awaiting_files: awaiting,
       spine: spine,
       resolution: Engine.resolve(spine, artifacts, opts),
-      reasons: reasons(spine, artifacts)
+      reasons: reasons(spine, artifacts),
+      linked: Map.get(inputs, :linked, %{})
     }
   end
 

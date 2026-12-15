@@ -13,6 +13,7 @@ defmodule MediaCentaur.EpisodeMapping do
       Spine,
       SpineNode,
       Models.GapFill,
+      Models.Shift,
       Models.TitleMatch,
       Models.YearMatch
     ]
@@ -53,6 +54,17 @@ defmodule MediaCentaur.EpisodeMapping do
   another episode), and waits in the queue otherwise
   (`Pipeline.Stages.FetchMetadata`, ADR-085). No caller links a file on
   its name alone.
+
+  ## Links are judged again
+
+  A link import made can turn out wrong once the rest of a release
+  arrives: a season numbered one later than TMDB's list looks placed
+  file by file. `rejudge/1` judges the links the names made, after every
+  link and at boot, and puts a link that does not hold up in the queue
+  as a pending row while the file stays linked. Confirming moves it;
+  dismissing keeps it. So a queue row is one of four things, told apart
+  by its status and whether the library has the file linked: waiting to
+  be placed, dismissed, a flagged link, or a kept link.
 
   ## Pure core vs. persistence
 
@@ -103,7 +115,9 @@ defmodule MediaCentaur.EpisodeMapping do
   require MediaCentaur.Log, as: Log
   alias MediaCentaur.Format
   alias MediaCentaur.Library
-  alias MediaCentaur.EpisodeMapping.{AwaitingFile, ShowReview, Spine}
+  alias MediaCentaur.EpisodeMapping.{Artifact, AwaitingFile, Engine, ShowReview, Spine}
+  alias MediaCentaur.Parser
+  alias MediaCentaur.TMDB
   alias MediaCentaur.Repo
   alias MediaCentaur.Topics
 
@@ -175,6 +189,143 @@ defmodule MediaCentaur.EpisodeMapping do
     {:ok, count}
   end
 
+  @doc """
+  Judges the links of a show's episode files (or of every show, `:all`)
+  against TMDB's episode list, and makes the queue agree with the
+  verdict.
+
+  Only a link the file's name made is judged: a file linked somewhere
+  other than its name claims was placed by a person or by a confirmed
+  mapping. A link that does not hold up (`Engine.flagged/3`) gets a
+  pending row, unless a person has kept it (a dismissed row). The file
+  stays linked and playable. A pending or dismissed row of a linked file
+  that nothing contradicts is removed: the file was parked once and
+  linked since.
+
+  Reads the seasons the TMDB store already holds and never asks TMDB, so
+  it is cheap enough to run after every link (`FileEventHandler`) and
+  for the whole library at boot (`MediaCentaur.BootHeal`).
+  """
+  @spec rejudge(integer() | String.t() | :all) :: %{
+          flagged: non_neg_integer(),
+          cleared: non_neg_integer()
+        }
+  def rejudge(scope) do
+    opts = if scope == :all, do: [], else: [tmdb_id: scope]
+
+    totals =
+      opts
+      |> Library.Files.list_episode_files()
+      |> Enum.group_by(&String.to_integer(&1.tmdb_id))
+      |> Enum.map(fn {tmdb_id, files} -> rejudge_show(tmdb_id, files) end)
+      |> Enum.reduce(%{flagged: 0, cleared: 0}, fn counts, totals ->
+        Map.merge(totals, counts, fn _key, left, right -> left + right end)
+      end)
+
+    if totals.flagged > 0 or totals.cleared > 0, do: broadcast({:ok, totals})
+    totals
+  end
+
+  @doc """
+  `rejudge/1` for the show the file at `file_path` belongs to: the show
+  it is linked under, or the one it waits in the queue for. Nothing for
+  a file that is neither (a movie, an unknown path).
+  """
+  @spec rejudge_for_file(String.t()) :: :ok
+  def rejudge_for_file(file_path) when is_binary(file_path) do
+    linked = Enum.find(Library.Files.list_episode_files(file_path: file_path), & &1)
+    waiting = Repo.get_by(AwaitingFile, file_path: file_path)
+
+    case {linked, waiting} do
+      {%{tmdb_id: tmdb_id}, _row} -> rejudge(tmdb_id)
+      {nil, %AwaitingFile{tmdb_id: tmdb_id}} -> rejudge(tmdb_id)
+      {nil, nil} -> :ok
+    end
+
+    :ok
+  end
+
+  defp rejudge_show(tmdb_id, files) do
+    rows = Repo.all(from f in AwaitingFile, where: f.tmdb_id == ^tmdb_id)
+    row_by_path = Map.new(rows, &{&1.file_path, &1})
+    linked_paths = MapSet.new(files, & &1.file_path)
+
+    seasons = TMDB.Store.seasons(tmdb_id)
+    spine = Enum.flat_map(seasons, &Spine.season_nodes(&1.season_number, &1.payload, MapSet.new()))
+    season_count = Enum.count(seasons, &(&1.season_number != 0))
+
+    judged = for file <- files, artifact = name_linked(file, season_count), do: {file, artifact}
+
+    # Files waiting unlinked are evidence for the files beside them.
+    waiting =
+      for row <- rows, row.status == :pending, not MapSet.member?(linked_paths, row.file_path) do
+        %Artifact{
+          id: row.file_path,
+          claimed_season: row.claimed_season,
+          claimed_episode: row.claimed_episode,
+          claimed_title: row.claimed_title
+        }
+      end
+
+    flagged = Engine.flagged(spine, Enum.map(judged, &elem(&1, 1)) ++ waiting, season_count)
+
+    to_flag =
+      for {file, artifact} <- judged,
+          MapSet.member?(flagged, file.file_path),
+          not Map.has_key?(row_by_path, file.file_path),
+          do: {file, artifact}
+
+    to_clear =
+      for row <- rows,
+          MapSet.member?(linked_paths, row.file_path),
+          not MapSet.member?(flagged, row.file_path),
+          do: row.id
+
+    Enum.each(to_flag, fn {file, artifact} -> flag(tmdb_id, file, artifact) end)
+    Repo.delete_all(from f in AwaitingFile, where: f.id in ^to_clear)
+
+    %{flagged: length(to_flag), cleared: length(to_clear)}
+  end
+
+  # The artifact of a file linked where its name puts it, or nil for a
+  # file linked anywhere else.
+  defp name_linked(file, season_count) do
+    parsed = Parser.parse(file.file_path)
+    claimed_season = parsed.season || Parser.implied_season(season_count)
+
+    if {claimed_season, parsed.episode} == {file.season_number, file.episode_number} do
+      %Artifact{
+        id: file.file_path,
+        claimed_season: parsed.season,
+        claimed_episode: parsed.episode,
+        claimed_title: parsed.episode_title,
+        claimed_year: parsed.year,
+        duration_seconds: file.duration_seconds
+      }
+    end
+  end
+
+  defp flag(tmdb_id, file, artifact) do
+    Repo.insert!(
+      AwaitingFile.changeset(%AwaitingFile{}, %{
+        file_path: file.file_path,
+        media_dir: file.media_dir,
+        tmdb_id: tmdb_id,
+        series_title: file.series_name,
+        claimed_season: artifact.claimed_season,
+        claimed_episode: artifact.claimed_episode,
+        claimed_title: artifact.claimed_title,
+        claimed_year: artifact.claimed_year
+      })
+    )
+
+    Log.info(
+      :pipeline,
+      "episode mapping — flagged the link of #{Path.basename(file.file_path)} " <>
+        "(#{Format.episode_label(file.season_number, file.episode_number)}) for review"
+    )
+  end
+
   @doc "All files still awaiting a mapping decision, oldest first."
   @spec list_awaiting() :: [AwaitingFile.t()]
   def list_awaiting do
@@ -187,16 +338,14 @@ defmodule MediaCentaur.EpisodeMapping do
     Repo.aggregate(awaiting(), :count)
   end
 
-  @doc "Dismissed files the library has not linked, most recently dismissed first."
+  @doc """
+  Dismissed files, most recently dismissed first: files a person chose
+  not to map, and links a person chose to keep (`rejudge/1` does not
+  flag those again).
+  """
   @spec list_dismissed() :: [AwaitingFile.t()]
   def list_dismissed do
-    Repo.all(
-      from f in AwaitingFile,
-        where:
-          f.status == :dismissed and
-            f.file_path not in subquery(Library.Files.linked_paths_subquery()),
-        order_by: [desc: f.updated_at]
-    )
+    Repo.all(from f in members(:dismissed), order_by: [desc: f.updated_at])
   end
 
   @doc """
@@ -222,14 +371,23 @@ defmodule MediaCentaur.EpisodeMapping do
     )
   end
 
-  # The queue's members: pending rows whose file the library has not
-  # linked. A linked file is placed, however it got there; confirm deletes
-  # the row of a file it links.
-  defp awaiting do
+  # The queue's members: pending rows.
+  defp awaiting, do: members(:pending)
+
+  # Rows of one status that still concern this queue. A row of a file the
+  # library has not linked waits to be placed (or was dismissed). A row
+  # of a file linked under the row's own show is about that link: flagged
+  # by `rejudge/1` while pending, kept by a person once dismissed. A row
+  # of a file linked anywhere else (matched again as a movie or another
+  # show) is left out: that file is placed, however it got there.
+  defp members(status) do
     from f in AwaitingFile,
+      left_join: link in subquery(Library.Files.episode_links_query()),
+      on: link.file_path == f.file_path and link.tmdb_id == f.tmdb_id,
       where:
-        f.status == :pending and
-          f.file_path not in subquery(Library.Files.linked_paths_subquery())
+        f.status == ^status and
+          (not is_nil(link.file_path) or
+             f.file_path not in subquery(Library.Files.linked_paths_subquery()))
   end
 
   @doc "Marks an awaiting file dismissed (the user opted not to map it)."
@@ -257,7 +415,14 @@ defmodule MediaCentaur.EpisodeMapping do
   def resolve_show(tmdb_id, opts \\ []) do
     awaiting = awaiting_for_tmdb(tmdb_id)
     series = Library.ExternalIds.find_by_external_id(:tv_series, to_string(tmdb_id))
-    present_keys = if series, do: Library.ExternalIds.present_episode_keys(series.id), else: MapSet.new()
+    episode_files = Library.Files.list_episode_files(tmdb_id: tmdb_id)
+
+    # A node held only by a file in the queue is free: that file is the
+    # one being placed.
+    id_by_path = Map.new(awaiting, &{&1.file_path, &1.id})
+    {queued, settled} = Enum.split_with(episode_files, &Map.has_key?(id_by_path, &1.file_path))
+    present_keys = MapSet.new(settled, &{&1.season_number, &1.episode_number})
+    linked = Map.new(queued, &{id_by_path[&1.file_path], {&1.season_number, &1.episode_number}})
 
     ShowReview.assemble(
       %{
@@ -266,7 +431,8 @@ defmodule MediaCentaur.EpisodeMapping do
         tv_series_id: series && series.id,
         awaiting_files: awaiting,
         spine: Spine.assemble(tmdb_id, present_keys),
-        durations: durations_by_path(awaiting)
+        durations: durations_by_path(awaiting),
+        linked: linked
       },
       Keyword.take(opts, [:pinned])
     )
@@ -309,6 +475,11 @@ defmodule MediaCentaur.EpisodeMapping do
   `{season, episode}` canonical node — supporting per-file override and
   partial-accept (omit a file to leave it pending).
 
+  A file the library already has linked (a flagged link, `rejudge/1`) is
+  moved to the chosen episode, and an episode the batch leaves with no
+  file is removed; chosen where it already is, it is kept and not
+  flagged again.
+
   A confirmed mapping **materializes the real TMDB episode** (creating the
   season/episode row from the spine title when the library hadn't imported
   it yet) and links the file — it never fabricates a phantom season. Each
@@ -324,19 +495,46 @@ defmodule MediaCentaur.EpisodeMapping do
     awaiting_by_id = Map.new(review.awaiting_files, &{&1.id, &1})
     title_by_node = Map.new(review.spine, &{{&1.season, &1.episode}, &1.title})
 
+    # Where each already linked file is now. A file confirmed there is
+    # kept; one confirmed elsewhere moves, and what it leaves empty is
+    # removed once the whole batch has moved.
+    moving =
+      for {id, node} <- targets, Map.has_key?(review.linked, id), review.linked[id] != node, do: id
+
+    left_behind = playable_item_ids(for id <- moving, file = awaiting_by_id[id], do: file.file_path)
+
     results =
-      Enum.map(targets, fn {awaiting_id, {season, episode}} ->
-        link_one(
-          review.tv_series_id,
-          awaiting_by_id[awaiting_id],
-          season,
-          episode,
-          title_by_node[{season, episode}]
-        )
+      Enum.map(targets, fn {awaiting_id, {season, episode} = node} ->
+        if review.linked[awaiting_id] == node do
+          keep(awaiting_by_id[awaiting_id])
+        else
+          link_one(
+            review.tv_series_id,
+            awaiting_by_id[awaiting_id],
+            season,
+            episode,
+            title_by_node[node]
+          )
+        end
       end)
+
+    Library.Deletion.prune_emptied_episodes(left_behind)
 
     linked = Enum.count(results, &(&1 == :ok))
     {:ok, %{linked: linked, failed: length(results) - linked}}
+  end
+
+  defp playable_item_ids(file_paths) do
+    file_paths |> Library.Files.list_by_paths() |> Enum.map(& &1.playable_item_id)
+  end
+
+  # A linked file confirmed where it is: the person's answer is that the
+  # link is right, which is what dismissing it records.
+  defp keep(%AwaitingFile{} = file) do
+    case dismiss_awaiting(file) do
+      {:ok, _kept} -> :ok
+      {:error, _changeset} -> :error
+    end
   end
 
   defp link_one(_tv_series_id, nil, season, episode, _title) do

@@ -208,7 +208,7 @@ defmodule MediaCentaurWeb.EpisodeMappingLive do
 
         <p :if={@shows != []} class="text-sm text-base-content/55">
           Files of a known show that name no episode, or number it differently from the episode list.
-          Confirm where each one belongs.
+          Confirm where each one belongs. A file already in your library stays there until you do.
         </p>
 
         <div :if={@shows == []} class="space-y-4" data-nav-zone="episode-mapping-list">
@@ -274,7 +274,9 @@ defmodule MediaCentaurWeb.EpisodeMappingLive do
     """
   end
 
-  defp dismissed_hint, do: "Dismissed files are skipped on every scan. Restore one to map it again."
+  defp dismissed_hint,
+    do:
+      "Dismissed files are skipped on every scan, and a file kept where it is isn't questioned again. Restore one to map it again."
 
   attr :review, ShowReview, required: true
   attr :dismiss_all_armed, :boolean, default: false, doc: "Dismiss all is one click from firing."
@@ -293,6 +295,7 @@ defmodule MediaCentaurWeb.EpisodeMappingLive do
       assign(assigns,
         rows: EpisodeMappingView.file_rows(assigns.review, assigns.targets),
         reason: EpisodeMappingView.reason(assigns.review),
+        dismiss_labels: EpisodeMappingView.dismiss_labels(assigns.review),
         skip_option: EpisodeMappingView.skip_option(),
         any_chosen?: EpisodeMappingView.any_chosen?(assigns.targets),
         recommended: assigns.review.resolution.recommended,
@@ -325,10 +328,10 @@ defmodule MediaCentaurWeb.EpisodeMappingLive do
           <.armed_button
             armed={@dismiss_all_armed}
             event="dismiss_all"
-            armed_label="Press again to dismiss all"
+            armed_label={elem(@dismiss_labels, 1)}
             variant="dismiss"
           >
-            Dismiss all
+            {elem(@dismiss_labels, 0)}
           </.armed_button>
         </div>
       </div>
@@ -342,6 +345,7 @@ defmodule MediaCentaurWeb.EpisodeMappingLive do
           <div class="min-w-0 flex-1">
             <div class="truncate text-sm font-mono" data-tip={row.file_path}>{row.file_name}</div>
             <div class="text-xs text-base-content/55">{row.claimed}</div>
+            <div :if={row.linked} class="text-xs text-base-content/55">{row.linked}</div>
             <div :if={row.contradiction} class="text-xs text-warning">{row.contradiction}</div>
           </div>
           <.icon name="hero-arrow-right-mini" class="size-4 text-base-content/30 shrink-0" />

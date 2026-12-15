@@ -1,5 +1,5 @@
 defmodule MediaCentaur.BootHeal do
-  use Boundary, deps: [MediaCentaur.Library, MediaCentaur.Pipeline]
+  use Boundary, deps: [MediaCentaur.EpisodeMapping, MediaCentaur.Library, MediaCentaur.Pipeline]
 
   @moduledoc """
   Boot-time self-heals — network-free, idempotent backfills the
@@ -13,7 +13,7 @@ defmodule MediaCentaur.BootHeal do
   The test env has it off — a boot-spawned task runs outside the test's
   sandbox-owned process — so the sweeps are tested directly instead
   (`Pipeline.ExtraRederive`, `Library.Files.backfill_extras/0`,
-  `Library.MediaInfo.probe_missing/0`). The operator-run versions of the
+  `Library.MediaInfo.probe_missing/0`, `EpisodeMapping.rejudge/1`). The operator-run versions of the
   same sweeps live in `MediaCentaur.Maintenance`.
   """
   require MediaCentaur.Log, as: Log
@@ -30,6 +30,7 @@ defmodule MediaCentaur.BootHeal do
     heal_extra_names()
     backfill_extra_files()
     probe_media_info()
+    rejudge_episode_links()
     :ignore
   end
 
@@ -76,6 +77,22 @@ defmodule MediaCentaur.BootHeal do
 
       if probed > 0 or skipped > 0 do
         Log.info(:library, "boot media-info probe filled #{probed} file(s), #{skipped} skipped")
+      end
+    end)
+  end
+
+  @doc """
+  Judges every episode file's link against the episode lists the TMDB
+  store holds (`EpisodeMapping.rejudge/1`): links made before import
+  weighed evidence, and any a dropped file event left unjudged.
+  """
+  @spec rejudge_episode_links() :: :started
+  def rejudge_episode_links do
+    run_async(fn ->
+      %{flagged: flagged, cleared: cleared} = MediaCentaur.EpisodeMapping.rejudge(:all)
+
+      if flagged > 0 or cleared > 0 do
+        Log.info(:library, "boot link check flagged #{flagged} episode file(s), cleared #{cleared}")
       end
     end)
   end

@@ -1,0 +1,220 @@
+defmodule MediaCentaur.EpisodeMapping.RejudgeTest do
+  @moduledoc """
+  Links import made are judged again against the stored episode list: a
+  link that does not hold up waits in the queue while the file stays
+  linked, and confirming moves it.
+  """
+  use MediaCentaur.DataCase, async: false
+
+  import MediaCentaur.TestFactory
+
+  alias MediaCentaur.EpisodeMapping
+  alias MediaCentaur.Library
+  alias MediaCentaur.TMDB
+  alias MediaCentaur.TmdbStubs
+
+  @tmdb_id 4242
+
+  # A 7-episode season: six 21-minute episodes and an 84-minute finale.
+  defp season_payload do
+    TmdbStubs.season_detail(%{
+      "season_number" => 1,
+      "episodes" =>
+        for episode <- 1..7 do
+          %{
+            "episode_number" => episode,
+            "name" => "Episode #{episode}",
+            "runtime" => if(episode == 7, do: 84, else: 21)
+          }
+        end
+    })
+  end
+
+  defp path(episode), do: "/media/tv/Sample Show/Sample.Show.S01E0#{episode}.1080p.WEB-DL.mkv"
+
+  # Links one file per `{episode, duration}` to the episode its name
+  # claims, as import did before it weighed evidence.
+  defp link_by_name(files) do
+    series = create_tv_series(%{name: "Sample Show", tmdb_id: to_string(@tmdb_id)})
+    season = create_season(%{tv_series_id: series.id, season_number: 1, name: "Season 1"})
+    {:ok, _season} = TMDB.Store.record_season_fetched(@tmdb_id, 1, season_payload(), nil)
+
+    for {episode_number, duration_seconds} <- files do
+      episode = create_episode(%{season_id: season.id, episode_number: episode_number, name: "Linked"})
+
+      %{
+        playable_item_id: create_playable_item_for_episode(episode).id,
+        file_path: path(episode_number),
+        media_dir: "/media/tv"
+      }
+      |> create_linked_file()
+      |> describe_file(%{duration_seconds: duration_seconds})
+    end
+
+    series
+  end
+
+  # The release counts a 42-minute special as episode 1: every file is
+  # numbered one later than the list. Its eighth file has no episode to
+  # link to and waits in the queue.
+  defp shifted_release do
+    series = link_by_name([{1, 2496}] ++ for(episode <- 2..7, do: {episode, 1270}))
+
+    {:ok, _parked} =
+      EpisodeMapping.divert(%{
+        file_path: path(8),
+        media_dir: "/media/tv",
+        tmdb_id: @tmdb_id,
+        series_title: "Sample Show",
+        claimed_season: 1,
+        claimed_episode: 8
+      })
+
+    describe_path(path(8), "/media/tv", %{duration_seconds: 5050})
+    series
+  end
+
+  defp queued_paths, do: EpisodeMapping.list_awaiting() |> Enum.map(& &1.file_path) |> Enum.sort()
+
+  defp linked_at(series_id) do
+    for file <- Library.Files.list_episode_files(tmdb_id: @tmdb_id),
+        file.tv_series_id == series_id,
+        into: %{},
+        do: {file.file_path, file.episode_number}
+  end
+
+  describe "rejudge/1" do
+    test "leaves links that hold up alone" do
+      link_by_name(for(episode <- 1..6, do: {episode, 1270}) ++ [{7, 5050}])
+
+      assert EpisodeMapping.rejudge(@tmdb_id) == %{flagged: 0, cleared: 0}
+      assert queued_paths() == []
+    end
+
+    test "flags one file whose length contradicts its episode, and it stays linked" do
+      series = link_by_name([{1, 1270}, {2, 2700}])
+
+      assert EpisodeMapping.rejudge(@tmdb_id) == %{flagged: 1, cleared: 0}
+      assert queued_paths() == [path(2)]
+      assert linked_at(series.id)[path(2)] == 2
+    end
+
+    test "flags every file of a release numbered one later than the list" do
+      shifted_release()
+
+      assert %{flagged: 7} = EpisodeMapping.rejudge(@tmdb_id)
+      assert queued_paths() == Enum.map(1..8, &path/1)
+    end
+
+    test "does not flag a link a person kept, and flags it again once restored" do
+      link_by_name([{1, 1270}, {2, 2700}])
+      EpisodeMapping.rejudge(@tmdb_id)
+
+      [flagged] = EpisodeMapping.list_awaiting()
+      {:ok, _kept} = EpisodeMapping.dismiss_awaiting(flagged)
+
+      assert EpisodeMapping.rejudge(@tmdb_id) == %{flagged: 0, cleared: 0}
+      assert queued_paths() == []
+      assert [%{file_path: kept_path}] = EpisodeMapping.list_dismissed()
+      assert kept_path == path(2)
+
+      {:ok, _restored} = EpisodeMapping.restore_awaiting(flagged.id)
+      assert queued_paths() == [path(2)]
+    end
+
+    test "removes the row of a parked file that has linked since and holds up" do
+      link_by_name([{1, 1270}])
+
+      {:ok, _stale} =
+        EpisodeMapping.divert(%{
+          file_path: path(1),
+          media_dir: "/media/tv",
+          tmdb_id: @tmdb_id,
+          claimed_season: 1,
+          claimed_episode: 1
+        })
+
+      assert EpisodeMapping.rejudge(@tmdb_id) == %{flagged: 0, cleared: 1}
+      assert queued_paths() == []
+    end
+
+    test "does not judge a file a person linked somewhere its name does not say" do
+      series = create_tv_series(%{name: "Sample Show", tmdb_id: to_string(@tmdb_id)})
+      season = create_season(%{tv_series_id: series.id, season_number: 1, name: "Season 1"})
+      {:ok, _season} = TMDB.Store.record_season_fetched(@tmdb_id, 1, season_payload(), nil)
+      episode = create_episode(%{season_id: season.id, episode_number: 7, name: "Finale"})
+
+      # Named episode 2, placed on the finale by hand; 21 minutes there
+      # would contradict a link the name had made.
+      %{
+        playable_item_id: create_playable_item_for_episode(episode).id,
+        file_path: path(2),
+        media_dir: "/media/tv"
+      }
+      |> create_linked_file()
+      |> describe_file(%{duration_seconds: 1270})
+
+      assert EpisodeMapping.rejudge(@tmdb_id) == %{flagged: 0, cleared: 0}
+    end
+  end
+
+  describe "confirming flagged links" do
+    setup do
+      TmdbStubs.setup_tmdb_client(self())
+
+      TmdbStubs.stub_routes([
+        {"/tv/#{@tmdb_id}/season/1", season_payload()},
+        {"/tv/#{@tmdb_id}",
+         TmdbStubs.tv_detail(%{"id" => @tmdb_id, "seasons" => [%{"season_number" => 1}]})}
+      ])
+
+      :ok
+    end
+
+    test "the recommendation moves a shifted release back by one, and the page says so" do
+      series = shifted_release()
+      EpisodeMapping.rejudge(@tmdb_id)
+
+      review = EpisodeMapping.resolve_show(@tmdb_id)
+
+      assert Enum.any?(
+               review.resolution.alternatives,
+               &(&1.rationale == "These 7 files are numbered one episode later than the episode list.")
+             )
+
+      assert {:ok, %{linked: 7, failed: 0}} = EpisodeMapping.confirm_recommended(review)
+
+      assert linked_at(series.id) ==
+               Map.put(Map.new(2..8, &{path(&1), &1 - 1}), path(1), 1)
+
+      # The special keeps waiting for a person; nothing else does.
+      assert queued_paths() == [path(1)]
+    end
+
+    test "an episode a move leaves with no file is removed" do
+      series = link_by_name([{1, 1270}, {2, 2700}])
+      EpisodeMapping.rejudge(@tmdb_id)
+      review = EpisodeMapping.resolve_show(@tmdb_id)
+      [flagged] = review.awaiting_files
+
+      assert {:ok, %{linked: 1}} = EpisodeMapping.confirm(review, %{flagged.id => {1, 7}})
+
+      assert linked_at(series.id) == %{path(1) => 1, path(2) => 7}
+      assert Library.Episodes.find_by_season_episode(series.id, 1, 2) == nil
+    end
+
+    test "confirming a linked file where it already is keeps it" do
+      series = link_by_name([{1, 1270}, {2, 2700}])
+      EpisodeMapping.rejudge(@tmdb_id)
+      review = EpisodeMapping.resolve_show(@tmdb_id)
+      [flagged] = review.awaiting_files
+
+      assert review.linked == %{flagged.id => {1, 2}}
+      assert {:ok, %{linked: 1}} = EpisodeMapping.confirm(review, %{flagged.id => {1, 2}})
+
+      assert linked_at(series.id)[path(2)] == 2
+      assert EpisodeMapping.rejudge(@tmdb_id) == %{flagged: 0, cleared: 0}
+      assert queued_paths() == []
+    end
+  end
+end

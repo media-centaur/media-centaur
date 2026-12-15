@@ -60,4 +60,66 @@ defmodule MediaCentaur.EpisodeMapping.FileEventHandlerTest do
       assert Enum.map(EpisodeMapping.list_awaiting(), & &1.id) == [kept.id]
     end
   end
+
+  describe "reacting to a file that linked or was parked" do
+    import MediaCentaur.TestFactory
+
+    setup do
+      start_supervised!(FileEventHandler)
+
+      series = create_tv_series(%{name: "Sample Show", tmdb_id: "4242"})
+      season = create_season(%{tv_series_id: series.id, season_number: 1, name: "Season 1"})
+
+      {:ok, _season} =
+        MediaCentaur.TMDB.Store.record_season_fetched(
+          4242,
+          1,
+          MediaCentaur.TmdbStubs.season_detail(%{
+            "season_number" => 1,
+            "episodes" => [%{"episode_number" => 1, "name" => "First", "runtime" => 21}]
+          }),
+          nil
+        )
+
+      episode = create_episode(%{season_id: season.id, episode_number: 1, name: "First"})
+      path = "/media/test/Sample.Show.S01E01.1080p.WEB-DL.mkv"
+
+      file =
+        create_linked_file(%{
+          playable_item_id: create_playable_item_for_episode(episode).id,
+          file_path: path,
+          media_dir: "/media/test"
+        })
+
+      %{linked_file: file, path: path}
+    end
+
+    test "judges the show's links: a file twice its episode's length is flagged", %{
+      linked_file: file,
+      path: path
+    } do
+      describe_file(file, %{duration_seconds: 2700})
+
+      Topics.publish(Topics.library_file_events(), {:file_linked, path})
+      :ok = FileEventHandler.__sync_for_test__()
+
+      assert Enum.map(EpisodeMapping.list_awaiting(), & &1.file_path) == [path]
+    end
+
+    test "clears the row of a parked file that has now linked and holds up", %{path: path} do
+      {:ok, _parked} =
+        EpisodeMapping.divert(%{
+          file_path: path,
+          media_dir: "/media/test",
+          tmdb_id: 4242,
+          claimed_season: 1,
+          claimed_episode: 1
+        })
+
+      Topics.publish(Topics.library_file_events(), {:file_linked, path})
+      :ok = FileEventHandler.__sync_for_test__()
+
+      assert EpisodeMapping.list_awaiting() == []
+    end
+  end
 end

@@ -135,6 +135,31 @@ defmodule MediaCentaur.Library.Deletion do
     entity_ids
   end
 
+  @doc """
+  Removes what a moved file left behind. Episode mapping re-points a
+  file from one episode to another (`EpisodeMapping.confirm/2`); each of
+  the given playable items that now has no file goes, with an episode it
+  leaves with no playable item and a season that leaves with no episode.
+  An item that still has a file is untouched.
+
+  The same upward walk `cleanup_removed_files/1` runs when a file is
+  removed. Call it after the whole batch of moves: a shifted release
+  passes each episode from one file to the next, and an episode emptied
+  halfway through is filled again by the next move.
+  """
+  @spec prune_emptied_episodes([Ecto.UUID.t()]) :: :ok
+  def prune_emptied_episodes([]), do: :ok
+
+  def prune_emptied_episodes(playable_item_ids) do
+    episodes = delete_emptied_episodes(Enum.uniq(playable_item_ids))
+    season_ids = episodes |> Enum.map(& &1.season_id) |> Enum.uniq()
+    seasons = Repo.all(from(s in Library.Season, where: s.id in ^season_ids))
+
+    cleanup_empty_seasons(seasons)
+    seasons |> Enum.map(& &1.tv_series_id) |> Enum.uniq() |> Helpers.broadcast_entities_changed()
+    :ok
+  end
+
   # ---------------------------------------------------------------------------
   # Cleanup cascade
   # ---------------------------------------------------------------------------
@@ -221,6 +246,7 @@ defmodule MediaCentaur.Library.Deletion do
 
     Enum.each(episodes, &delete_images(&1.images))
     bulk_destroy(episodes, Library.Episode)
+    episodes
   end
 
   defp delete_extras_for_paths(entity_id, removed_paths) do

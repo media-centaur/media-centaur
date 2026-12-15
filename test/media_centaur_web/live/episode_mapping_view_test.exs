@@ -176,6 +176,62 @@ defmodule MediaCentaurWeb.EpisodeMappingViewTest do
     end
   end
 
+  describe "files the library already has linked" do
+    defp shifted_review do
+      # Two 21-minute episodes and an 84-minute finale; the files are
+      # numbered one later, so the finale is named episode 4.
+      spine =
+        for episode <- 1..3 do
+          %SpineNode{
+            season: 1,
+            episode: episode,
+            runtime_seconds: if(episode == 3, do: 5040, else: 1260)
+          }
+        end
+
+      files =
+        for episode <- 2..4 do
+          %AwaitingFile{
+            id: "f#{episode}",
+            file_path: "/m/S01E0#{episode}.mkv",
+            claimed_season: 1,
+            claimed_episode: episode
+          }
+        end
+
+      ShowReview.assemble(%{
+        tmdb_id: 42,
+        awaiting_files: files,
+        spine: spine,
+        linked: %{"f2" => {1, 2}, "f3" => {1, 3}},
+        durations: %{"/m/S01E02.mkv" => 1270, "/m/S01E03.mkv" => 1270, "/m/S01E04.mkv" => 5050}
+      })
+    end
+
+    test "a row says where the library has the file now" do
+      assert [
+               %{linked: "In your library as S1 E2."},
+               %{linked: "In your library as S1 E3."},
+               %{linked: nil}
+             ] =
+               EpisodeMappingView.file_rows(shifted_review(), %{})
+    end
+
+    test "the show's reason is the shift, in one sentence" do
+      assert EpisodeMappingView.reason(shifted_review()) ==
+               "These 3 files are numbered one episode later than the episode list."
+    end
+
+    test "dismissing says keep only when every waiting file is linked" do
+      assert {"Dismiss all", _armed} = EpisodeMappingView.dismiss_labels(shifted_review())
+
+      all_linked = %{shifted_review() | linked: %{"f2" => {1, 2}, "f3" => {1, 3}, "f4" => {1, 4}}}
+
+      assert {"Keep as they are", "Press again to keep them"} =
+               EpisodeMappingView.dismiss_labels(all_linked)
+    end
+  end
+
   describe "reason/1 — why a show's files wait" do
     defp one_season_spine do
       for(episode <- 1..13, do: %SpineNode{season: 1, episode: episode}) ++

@@ -99,6 +99,7 @@ defmodule MediaCentaurWeb.EpisodeMappingView do
 
   def humanize_model(:gap_fill), do: "Fills the gap, in order"
   def humanize_model(:title_match), do: "Episode titles"
+  def humanize_model(:shift), do: "Numbered ahead of or behind the list"
   def humanize_model(:year_in_title), do: "Year in the episode title"
   def humanize_model(:air_date_year), do: "Year it aired"
   def humanize_model(:recommended), do: "Recommended"
@@ -107,7 +108,8 @@ defmodule MediaCentaurWeb.EpisodeMappingView do
   @doc """
   One row per awaiting file: its file name and path, what its name says,
   what contradicts that (when its episode exists and something says the
-  file is not it), and its current target.
+  file is not it), where the library has it now (a flagged link), and
+  its current target.
   """
   def file_rows(%ShowReview{} = review, targets) do
     Enum.map(review.awaiting_files, fn file ->
@@ -117,6 +119,7 @@ defmodule MediaCentaurWeb.EpisodeMappingView do
         file_path: file.file_path,
         claimed: claimed_label(file),
         contradiction: contradiction_sentence(review.reasons[file.id]),
+        linked: linked_label(review.linked[file.id]),
         target_value: target_value(targets, file.id)
       }
     end)
@@ -141,9 +144,18 @@ defmodule MediaCentaurWeb.EpisodeMappingView do
   against the show's episode list. The reasons are the engine's
   (`EpisodeMapping.Engine.reason/0`); this only words them. Nil when the
   files wait for different reasons, or for one that belongs to a single
-  file (`file_rows/2` words those on the file's row).
+  file (`file_rows/2` words those on the file's row). A release numbered
+  ahead of or behind the list is said in the engine's own sentence
+  (`Models.Shift`).
   """
-  def reason(%ShowReview{awaiting_files: files, reasons: reasons}) do
+  def reason(%ShowReview{awaiting_files: files, reasons: reasons, resolution: resolution}) do
+    case Enum.find(resolution.alternatives, &(&1.model == :shift)) do
+      %{rationale: rationale} -> rationale
+      nil -> shared_reason_sentence(files, reasons)
+    end
+  end
+
+  defp shared_reason_sentence(files, reasons) do
     files
     |> Enum.map(&shared_reason(reasons[&1.id]))
     |> Enum.uniq()
@@ -168,6 +180,22 @@ defmodule MediaCentaurWeb.EpisodeMappingView do
 
   defp reason_sentence({:season_not_listed, season}), do: "The episode list has no season #{season}."
   defp reason_sentence(_per_file_or_none), do: nil
+
+  defp linked_label(nil), do: nil
+
+  defp linked_label({season, episode}),
+    do: "In your library as #{position_label(%{season: season, episode: episode})}."
+
+  @doc """
+  The dismiss button's label and its armed label. When every waiting
+  file is one the library already has linked, dismissing means keeping
+  the links, and the button says so.
+  """
+  def dismiss_labels(%ShowReview{awaiting_files: files, linked: linked}) do
+    if files != [] and Enum.all?(files, &Map.has_key?(linked, &1.id)),
+      do: {"Keep as they are", "Press again to keep them"},
+      else: {"Dismiss all", "Press again to dismiss all"}
+  end
 
   defp contradiction_sentence({:runtime, duration_seconds, runtime_seconds}),
     do:

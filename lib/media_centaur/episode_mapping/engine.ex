@@ -7,8 +7,8 @@ defmodule MediaCentaur.EpisodeMapping.Engine do
   ## How it merges
 
   Every model proposes independently. The engine ranks interpretations by
-  confidence (title-match's identity signal, 0.9, outranks gap-fill's
-  ordinal inference, 0.85) and builds a **recommended** mapping by letting
+  confidence (title-match's identity signal and a whole season's shift,
+  0.9, outrank gap-fill's ordinal inference, 0.85) and builds a **recommended** mapping by letting
   the highest-confidence model that placed each artifact win — so title
   evidence corrects gap-fill's off-by-one, and gap-fill fills the artifacts
   no title covered. The raw per-model interpretations are kept as ranked
@@ -36,9 +36,9 @@ defmodule MediaCentaur.EpisodeMapping.Engine do
 
   alias MediaCentaur.EpisodeMapping.{Artifact, Interpretation, Resolution, Runtime, SpineNode}
   alias MediaCentaur.Parser
-  alias MediaCentaur.EpisodeMapping.Models.{GapFill, TitleMatch, YearMatch}
+  alias MediaCentaur.EpisodeMapping.Models.{GapFill, Shift, TitleMatch, YearMatch}
 
-  @default_models [TitleMatch, YearMatch, GapFill]
+  @default_models [TitleMatch, YearMatch, Shift, GapFill]
 
   @spec resolve([SpineNode.t()], [Artifact.t()], keyword()) :: Resolution.t()
   def resolve(spine, artifacts, opts \\ []) when is_list(spine) and is_list(artifacts) do
@@ -98,6 +98,38 @@ defmodule MediaCentaur.EpisodeMapping.Engine do
       season -> place_at(spine, artifact, season, artifact.claimed_episode)
     end
   end
+
+  @doc """
+  The ids of the linked files a re-judging pass flags: each artifact is
+  a file linked to the episode its name claims, and is flagged when that
+  link does not hold up. Either its own evidence contradicts it (its
+  length, its title, or a season that has no such episode), or the
+  season read whole is a shifted release (`Models.Shift`) that moves it.
+
+  `spine` holds the seasons that could be read; a file of a season that
+  is not there is not judged. Artifacts that are not linked may be
+  passed with the linked ones: a file waiting past the end of a season
+  is evidence of a shift for the files beside it. The caller keeps the
+  ids it asked about.
+  """
+  @spec flagged([SpineNode.t()], [Artifact.t()], integer() | nil) :: MapSet.t(String.t())
+  def flagged(spine, artifacts, season_count) do
+    contradicted =
+      for artifact <- artifacts,
+          {:queue, reason} <- [place(spine, artifact, season_count)],
+          elem_kind(reason) in [:runtime, :title, :episode_not_listed],
+          do: artifact.id
+
+    shifted =
+      for interpretation <- Shift.propose(spine, artifacts),
+          placement <- interpretation.placements,
+          do: placement.artifact_id
+
+    MapSet.new(contradicted ++ shifted)
+  end
+
+  defp elem_kind(reason) when is_tuple(reason), do: elem(reason, 0)
+  defp elem_kind(reason), do: reason
 
   defp place_at(:unknown, _artifact, season, episode), do: {:link, {season, episode}}
 

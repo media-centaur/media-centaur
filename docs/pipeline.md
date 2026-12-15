@@ -120,6 +120,8 @@ The season is fetched fresh from TMDB for an episode the library does not have. 
 
 `EpisodeMapping` decides a parked file's position: its engine proposes placements from the claims (`GapFill` by order, `TitleMatch` by episode title, `YearMatch` by the year a yearly special is named for), never one the file's length contradicts, and a person confirms them at `/episode-mapping`. The page says why each file waits from the same `place/3` verdict.
 
+A link import made is judged again as the rest of a show arrives (`EpisodeMapping.rejudge/1`, after every link or park for that show and for the whole library at boot, from the seasons the TMDB store holds). Only a link the file's name made is judged. One that does not hold up gets a pending queue row while the file stays linked: its own length or title contradicts it, its season has no such episode, or the season read whole is a release numbered ahead of or behind the list (`Models.Shift`). Confirming moves the file and removes an episode the move leaves empty (`Library.Deletion.prune_emptied_episodes/1`); dismissing keeps the link and stops the question.
+
 ---
 
 ## Image Pipeline
@@ -239,7 +241,7 @@ Settings → Media Import lists them, each with Forget. A rematch forgets the re
 
 ### Membership follows the library
 
-Every read of the queue leaves out files the library has linked (`Library.Files.linked_paths_subquery/0`), and so does every read of the episode-mapping queue. A dropped link outcome therefore never leaves a linked file listed. An approved item stays in the queue, shown as importing, until the library reports what became of its file. `Review.FileEventHandler` routes the outcome:
+Every read of the queue leaves out files the library has linked (`Library.Files.linked_paths_subquery/0`). A dropped link outcome therefore never leaves a linked file listed. The episode-mapping queue leaves out a file linked as anything other than an episode of the row's own show; a row of a file linked under that show is a link in question (below). An approved item stays in the queue, shown as importing, until the library reports what became of its file. `Review.FileEventHandler` routes the outcome:
 
 | Outcome | Review item |
 |---|---|

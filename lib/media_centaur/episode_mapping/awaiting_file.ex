@@ -9,6 +9,11 @@ defmodule MediaCentaur.EpisodeMapping.AwaitingFile do
   file here and the show-scoped mapping review reconciles it onto the
   canonical spine.
 
+  A row can also be about a file the library already has linked under
+  the same show: a link `EpisodeMapping.rejudge/1` found does not hold up
+  (pending), or one a person chose to keep (dismissed). No column says
+  which kind a row is; the library's link does.
+
   This is the **second review dimension** — identity (`Review.PendingFile`,
   "which show?") is already settled upstream, so this record trusts
   `tmdb_id` and only carries the artifact's **claims** (`claimed_season/
@@ -39,7 +44,8 @@ defmodule MediaCentaur.EpisodeMapping.AwaitingFile do
     field :claimed_year, :integer
 
     # A confirmed file is linked and its row deleted, so a row is either
-    # awaiting a decision or dismissed by a person.
+    # awaiting a decision or dismissed by a person (for a linked file:
+    # kept where it is).
     field :status, Ecto.Enum, values: [:pending, :dismissed], default: :pending
 
     timestamps()

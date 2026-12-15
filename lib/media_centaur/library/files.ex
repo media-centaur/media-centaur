@@ -27,6 +27,7 @@ defmodule MediaCentaur.Library.Files do
 
   alias MediaCentaur.Library.{
     Episode,
+    ExternalId,
     Extra,
     ExtraFile,
     FileMediaInfo,
@@ -35,6 +36,7 @@ defmodule MediaCentaur.Library.Files do
     Movie,
     PlayableItem,
     Season,
+    TVSeries,
     WatchedFile,
     Writes
   }
@@ -173,6 +175,88 @@ defmodule MediaCentaur.Library.Files do
     from(w in by_playing_order(), where: w.playable_item_id in ^playable_item_ids)
     |> Repo.all()
     |> Enum.group_by(& &1.playable_item_id)
+  end
+
+  @doc """
+  Every file linked to an episode, with where it is linked and what is
+  known about it: the series (its id, name and TMDB id), the season and
+  episode numbers, and the probed duration (nil when there is none).
+
+  `:tmdb_id` narrows it to one series, `:file_path` to one file. Episode
+  mapping reads this to judge links against TMDB's episode list.
+  """
+  @spec list_episode_files(keyword()) :: [
+          %{
+            file_path: String.t(),
+            media_dir: String.t() | nil,
+            playable_item_id: Ecto.UUID.t(),
+            tv_series_id: Ecto.UUID.t(),
+            series_name: String.t() | nil,
+            tmdb_id: String.t(),
+            season_number: integer() | nil,
+            episode_number: integer() | nil,
+            duration_seconds: integer() | nil
+          }
+        ]
+  def list_episode_files(opts \\ []) do
+    query =
+      from(w in WatchedFile,
+        join: p in PlayableItem,
+        on: p.id == w.playable_item_id and p.container_type == :episode,
+        join: e in Episode,
+        on: e.id == p.container_id,
+        join: s in Season,
+        on: s.id == e.season_id,
+        join: t in TVSeries,
+        on: t.id == s.tv_series_id,
+        join: x in ExternalId,
+        on: x.owner_id == t.id and x.owner_type == :tv_series and x.source == "tmdb",
+        left_join: m in FileMediaInfo,
+        on: m.file_presence_id == w.file_presence_id,
+        select: %{
+          file_path: w.file_path,
+          media_dir: w.media_dir,
+          playable_item_id: p.id,
+          tv_series_id: t.id,
+          series_name: t.name,
+          tmdb_id: x.external_id,
+          season_number: s.season_number,
+          episode_number: e.episode_number,
+          duration_seconds: m.duration_seconds
+        }
+      )
+
+    opts
+    |> Enum.reduce(query, fn
+      {:tmdb_id, tmdb_id}, query ->
+        from([..., x, _m] in query, where: x.external_id == ^to_string(tmdb_id))
+
+      {:file_path, file_path}, query ->
+        from([w] in query, where: w.file_path == ^file_path)
+    end)
+    |> Repo.all()
+  end
+
+  @doc """
+  An Ecto query selecting `file_path` and `tmdb_id` (an integer) for
+  every file linked to an episode: the path, and the TMDB id of the
+  series it is linked under. Exposed, like `linked_paths_subquery/0`, so
+  another context can ask "is this file linked under this show" inside
+  its own query.
+  """
+  @spec episode_links_query() :: Ecto.Query.t()
+  def episode_links_query do
+    from(w in WatchedFile,
+      join: p in PlayableItem,
+      on: p.id == w.playable_item_id and p.container_type == :episode,
+      join: e in Episode,
+      on: e.id == p.container_id,
+      join: s in Season,
+      on: s.id == e.season_id,
+      join: x in ExternalId,
+      on: x.owner_id == s.tv_series_id and x.owner_type == :tv_series and x.source == "tmdb",
+      select: %{file_path: w.file_path, tmdb_id: fragment("CAST(? AS INTEGER)", x.external_id)}
+    )
   end
 
   @doc """
