@@ -4,7 +4,7 @@ defmodule MediaCentaur.Library.FileMediaInfo do
   keyed by its `FilePresence` row (cascade-deleted with it).
 
   The values inform the More-info pane, and two of them are evidence
-  (ADR-085): `height` orders an item's files
+  (ADR-086): `height` orders an item's files
   (`Library.Files.by_playing_order/1`) and `duration_seconds` is weighed
   against an episode's runtime when a file is placed
   (`EpisodeMapping.Runtime`). Neither reader fails on a missing row. The

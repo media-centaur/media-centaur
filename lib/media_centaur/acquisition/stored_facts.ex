@@ -14,6 +14,13 @@ defmodule MediaCentaur.Acquisition.StoredFacts do
   and not stored on a plan or a pursuit. `season_count/1` is the same
   read for a caller that has no criteria.
 
+  ## Episode list (TV)
+
+  The stored seasons as the episode-mapping spine, so `Search.Assessment`
+  can refuse a single-episode release whose name carries another
+  episode's title (`:numbering`). Seasons the store does not hold are
+  not on it, and a release of one is not judged.
+
   ## First release date
 
   The date before which no release of the wanted unit can exist, so
@@ -33,14 +40,24 @@ defmodule MediaCentaur.Acquisition.StoredFacts do
   its episode's air date, and the caller sets `available_from` from it.
   """
 
+  alias MediaCentaur.EpisodeMapping.Spine
   alias MediaCentaur.Search.Criteria
   alias MediaCentaur.TMDB.{Mapper, ReleaseWindow, Store}
 
   @spec stamp(Criteria.t()) :: Criteria.t()
   def stamp(%Criteria{type: :tmdb, tmdb_type: :tv, tmdb_id: tmdb_id} = criteria),
-    do: first_release(%{criteria | season_count: season_count(tmdb_id)})
+    do: first_release(%{criteria | season_count: season_count(tmdb_id), spine: spine(tmdb_id)})
 
   def stamp(%Criteria{} = criteria), do: first_release(criteria)
+
+  defp spine(tmdb_id) when is_binary(tmdb_id) do
+    Enum.flat_map(
+      Store.seasons(tmdb_id),
+      &Spine.season_nodes(&1.season_number, &1.payload, MapSet.new())
+    )
+  end
+
+  defp spine(nil), do: []
 
   @doc "The stored show's count of regular seasons, or `nil` when the store does not hold it."
   @spec season_count(String.t() | nil) :: pos_integer() | nil

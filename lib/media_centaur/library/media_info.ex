@@ -11,7 +11,7 @@ defmodule MediaCentaur.Library.MediaInfo do
   playing-file order (`Library.Files.by_playing_order/1` reads the
   height) and episode placement (`EpisodeMapping.Runtime` reads the
   duration); each of those treats a missing row as "nothing known"
-  (ADR-085).
+  (ADR-086).
   """
 
   import Ecto.Query

@@ -134,6 +134,9 @@ defmodule MediaCentaurWeb.Components.Acquisition.DecisionCard do
       <span :if={@alt.suspicious?} class="shrink-0 text-xs text-warning">
         Flagged suspicious
       </span>
+      <span :if={@alt.misnumbered?} class="shrink-0 text-xs text-warning">
+        Carries another episode's title
+      </span>
       <ReleaseFacts.release_facts entry={
         %ReleaseFacts.Entry{
           title: @alt.title,

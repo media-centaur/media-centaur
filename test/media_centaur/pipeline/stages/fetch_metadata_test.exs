@@ -658,7 +658,7 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadataTest do
       assert %{claimed_season: nil, claimed_episode: 14} = result.metadata.divert
     end
 
-    # Until ADR-085 a stated season kept a number past TMDB's list, on the
+    # Until ADR-086 a stated season kept a number past TMDB's list, on the
     # premise that the list lags an airing show. That rule linked a
     # release's wrongly numbered finale as an episode the season does not
     # have. Import now fetches the season fresh for an episode the library

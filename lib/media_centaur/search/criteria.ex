@@ -27,6 +27,7 @@ defmodule MediaCentaur.Search.Criteria do
     :original_title,
     :available_from,
     :season_count,
+    spine: [],
     origin_country: []
   ]
 
@@ -69,6 +70,11 @@ defmodule MediaCentaur.Search.Criteria do
           # read: `Parser.implied_season/1`. Nil — the caller does not
           # know it — reads no such name.
           season_count: pos_integer() | nil,
+          # TMDB's episode list for the show (TV), as far as the caller
+          # holds it. A single-episode release whose name carries the
+          # title of another episode on it is rejected (`Assessment`,
+          # `:numbering`). Empty judges nothing.
+          spine: [MediaCentaur.EpisodeMapping.SpineNode.t()],
           # TMDB `origin_country` ISO codes for the show (TV only, e.g.
           # `["US"]`). Lets `TitleMatcher` accept scene country tags
           # (`Title.US.S01`) that release groups append to disambiguate

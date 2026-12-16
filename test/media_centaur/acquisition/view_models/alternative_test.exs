@@ -41,4 +41,15 @@ defmodule MediaCentaur.Acquisition.ViewModels.AlternativeTest do
                })
     end
   end
+
+  describe "from/2 — the marks on the card" do
+    test "a release carrying another episode's title is marked, a clean one is not" do
+      release = result("Sample.Show.S01E03.The.Second.One.1080p.WEB-DL")
+
+      assert %Alternative{misnumbered?: true, suspicious?: false} =
+               Alternative.from(release, %Assessment{reasons: [:numbering]})
+
+      assert %Alternative{misnumbered?: false} = Alternative.from(release, %Assessment{reasons: []})
+    end
+  end
 end

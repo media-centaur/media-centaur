@@ -52,7 +52,7 @@ defmodule MediaCentaur.EpisodeMapping do
   to the episode its name claims when that episode is on the spine and
   nothing contradicts it (its length against the runtime, a title naming
   another episode), and waits in the queue otherwise
-  (`Pipeline.Stages.FetchMetadata`, ADR-085). No caller links a file on
+  (`Pipeline.Stages.FetchMetadata`, ADR-086). No caller links a file on
   its name alone.
 
   ## Links are judged again
@@ -91,7 +91,10 @@ defmodule MediaCentaur.EpisodeMapping do
     arbitrate), and `Engine.merge/2` keeps only the first placement per
     artifact (1:1), so a range-claim pack can't ride through as one artifact.
     Revisit only if a *second, genuinely disagreeing* acquisition
-    interpretation ever needs the engine's arbitration. (Pursuit **completion**
+    interpretation ever needs the engine's arbitration. Since 2026-12-16
+    a single-episode candidate does ask the engine: `Search.Assessment`'s
+    numbering gate calls `Engine.place/3` (ADR-086, amended). Packs stay
+    with `Search.ReleaseCoverage`. (Pursuit **completion**
     already reads canonical presence via `LibraryReconciler` + ADR-058;
     guarded by `acquisition/pursuits/episode_mapping_completion_test.exs`.)
   - **Relink-on-move convergence — declined (no-op).** A moved file's

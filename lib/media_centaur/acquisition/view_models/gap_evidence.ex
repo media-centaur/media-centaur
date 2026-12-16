@@ -24,13 +24,13 @@ defmodule MediaCentaur.Acquisition.ViewModels.GapEvidence do
     @moduledoc """
     One raw candidate the run rejected, with the first gate it failed —
     the gate order of `Search.Assessment` (`:red_flag`, `:excluded`,
-    `:identity`, `:coverage`, `:published_early`).
+    `:identity`, `:coverage`, `:numbering`, `:published_early`).
     """
 
     @enforce_keys [:guid, :title, :reason]
     defstruct [:guid, :title, :reason, :quality, :seeders, :size_bytes]
 
-    @type reason :: :red_flag | :excluded | :identity | :coverage | :published_early
+    @type reason :: :red_flag | :excluded | :identity | :coverage | :numbering | :published_early
 
     @type t :: %__MODULE__{
             guid: String.t(),

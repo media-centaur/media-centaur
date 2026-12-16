@@ -222,7 +222,7 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadata do
   end
 
   # Where a TV file belongs is decided by `EpisodeMapping.Engine.place/3`,
-  # never here (ADR-085): the file links to the episode its name claims
+  # never here (ADR-086): the file links to the episode its name claims
   # when that episode is on TMDB's list and neither its length nor its
   # title contradicts it, and is parked in the episode-mapping queue
   # otherwise. This stage only gathers what the engine reads: the claims

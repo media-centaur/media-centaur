@@ -72,3 +72,22 @@ to decide would repeat it.
 * Bad, because runtime cannot see a release shifted by one across
   episodes of equal length. That needs the release's other files, which
   the queue and acquisition read in the campaign's later milestones.
+
+## Amendment 2026-12-16: acquisition asks the engine
+
+A single-episode release candidate is an artifact too. `Search.Assessment`
+has a numbering gate (`:numbering`): it calls `Engine.place/3` with the
+release's claim and the stored episode list (`Criteria.spine`, stamped by
+`Acquisition.StoredFacts`), and fails when an episode title in the name
+identifies another episode than the number does. An automatic grab never
+takes such a release; where a person chooses, it is listed and marked. A
+candidate has no length, so title is its only evidence, and a pack is
+read by `Search.ReleaseCoverage` as before.
+
+Not built: a release group's other listings as evidence (an episode
+numbered past the season's end). The owner left it out on 2026-12-16:
+names carry no extracted group, and the same evidence was refused for
+files, where the extra number is as often a special. A shifted release
+of equal-length, untitled episodes is therefore caught only once enough
+of its files are in the library for a length to contradict
+(`Models.Shift`).

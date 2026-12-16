@@ -103,6 +103,15 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.DecisionCard do
                 size_bytes: 3_000_000,
                 seeders: 140,
                 suspicious?: true
+              ),
+              alternative(
+                guid: "alt-misnumbered",
+                title: "Sample.Show.S01E03.The.Second.One.1080p.WEB-DL",
+                indexer: "SampleIndexer",
+                quality: "1080p",
+                size_bytes: 1_400_000_000,
+                seeders: 60,
+                misnumbered?: true
               )
             ],
             loading?: false,
@@ -232,7 +241,8 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.DecisionCard do
       size_bytes: Keyword.get(opts, :size_bytes),
       seeders: Keyword.get(opts, :seeders),
       scope: Keyword.get(opts, :scope),
-      suspicious?: Keyword.get(opts, :suspicious?, false)
+      suspicious?: Keyword.get(opts, :suspicious?, false),
+      misnumbered?: Keyword.get(opts, :misnumbered?, false)
     }
   end
 end

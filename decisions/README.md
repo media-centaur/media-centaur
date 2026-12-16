@@ -74,7 +74,7 @@ System design, data model, integration patterns, and engineering standards. Cite
 | 083 | 2026-11-10 | [Settings shape the supervision tree at start](architecture/2026-11-10-083-settings-shape-the-supervision-tree.md) | accepted |
 | 084 | 2026-11-18 | [One instance per database](architecture/2026-11-18-084-one-instance-per-database.md) | accepted |
 | 085 | 2026-11-09 | [The Local API is admitted by its key](architecture/2026-11-09-085-the-local-api-is-admitted-by-its-key.md) | accepted |
-| 085 | 2026-12-15 | [Episode placement is decided once, by evidence](architecture/2026-12-15-085-episode-placement-is-decided-by-evidence.md) | accepted |
+| 086 | 2026-12-15 | [Episode placement is decided once, by evidence](architecture/2026-12-15-086-episode-placement-is-decided-by-evidence.md) | accepted |
 
 ## User Interface (`user-interface/`)
 

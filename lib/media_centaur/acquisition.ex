@@ -5,6 +5,7 @@ defmodule MediaCentaur.Acquisition do
       MediaCentaur.Features,
       MediaCentaur.Watchlist,
       MediaCentaur.Downloads,
+      MediaCentaur.EpisodeMapping,
       MediaCentaur.ErrorReports,
       MediaCentaur.HttpClient,
       MediaCentaur.IntegrationAvailability,
@@ -540,8 +541,9 @@ defmodule MediaCentaur.Acquisition do
   unit (ADR-055).
 
     * `offered` — up to 8 releases with their assessments. A release of
-      the title that contains the unit is offered; a flagged one too,
-      after the clean ones, so the card can mark it instead of hiding it.
+      the title that contains the unit is offered; one flagged as bait
+      or carrying another episode's title too, after the clean ones, so
+      the card can mark it instead of hiding it.
     * `left_out` — `[{reason, count}]` for the rest, by the first gate
       each failed, in gate order. A release the unit already tried is
       `:excluded`.
@@ -584,13 +586,13 @@ defmodule MediaCentaur.Acquisition do
 
     {offered, left_out} =
       Enum.split_with(assessed, fn {_result, assessment} ->
-        Assessment.accepted?(assessment, ignoring: [:red_flag])
+        Assessment.accepted?(assessment, ignoring: [:red_flag, :numbering])
       end)
 
     %{
       offered:
         offered
-        |> Enum.sort_by(fn {_result, assessment} -> :red_flag in assessment.reasons end)
+        |> Enum.sort_by(fn {_result, assessment} -> assessment.reasons != [] end)
         |> Enum.take(8),
       left_out:
         left_out
@@ -603,7 +605,7 @@ defmodule MediaCentaur.Acquisition do
 
   # The gate that kept a release off the card: the first it failed other
   # than the bait gate, which the card reads past.
-  defp first_bar(%Assessment{reasons: reasons}), do: List.first(reasons -- [:red_flag])
+  defp first_bar(%Assessment{reasons: reasons}), do: List.first(reasons -- [:red_flag, :numbering])
 
   @doc "The releases `assess_alternatives_for/2` offers, without their assessments."
   @spec list_alternatives_for(Pursuit.t(), keyword()) :: [SearchResult.t()]

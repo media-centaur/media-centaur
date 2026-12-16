@@ -18,6 +18,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.Rejection do
   def label(:excluded), do: "you excluded this earlier"
   def label(:identity), do: "didn't match this title"
   def label(:coverage), do: "has other episodes"
+  def label(:numbering), do: "carries another episode's title"
   def label(:published_early), do: "posted before the title was released"
   def label(:quality), do: "outside your quality range"
 
@@ -62,6 +63,8 @@ defmodule MediaCentaur.Acquisition.ViewModels.Rejection do
   defp sole(:identity, _count), do: "they didn't match this title"
   defp sole(:coverage, 1), do: "it has other episodes"
   defp sole(:coverage, _count), do: "they have other episodes"
+  defp sole(:numbering, 1), do: "it carries another episode's title"
+  defp sole(:numbering, _count), do: "they carry another episode's title"
   defp sole(:published_early, 1), do: "it was posted before the title was released"
   defp sole(:published_early, _count), do: "they were posted before the title was released"
   defp sole(:quality, 1), do: "it is outside your quality range"
@@ -71,6 +74,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.Rejection do
   defp counted(:excluded), do: "you already tried"
   defp counted(:identity), do: "didn't match this title"
   defp counted(:coverage), do: "had other episodes"
+  defp counted(:numbering), do: "carried another episode's title"
   defp counted(:published_early), do: "posted before it was released"
   defp counted(:quality), do: "outside your quality range"
 end

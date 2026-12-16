@@ -44,4 +44,17 @@ defmodule MediaCentaur.Acquisition.ViewModels.RejectionTest do
                  "9 didn't match this title, 2 posted before it was released."
     end
   end
+
+  test "a release whose title is another episode's has its own words" do
+    assert Rejection.label(:numbering) == "carries another episode's title"
+
+    assert Rejection.summary(numbering: 1) ==
+             "1 other release was found and left out: it carries another episode's title."
+
+    assert Rejection.summary(numbering: 2) ==
+             "2 other releases were found and left out: they carry another episode's title."
+
+    assert Rejection.breakdown(identity: 3, numbering: 2) ==
+             "3 didn't match this title, 2 carried another episode's title."
+  end
 end

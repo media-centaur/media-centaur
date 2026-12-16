@@ -13,7 +13,7 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
   alias MediaCentaur.Acquisition.StoredFacts
   alias MediaCentaur.Acquisition.Plans
   alias MediaCentaur.Acquisition.Plans.{MatchCriteria, Plan, PlanUnit, SearchOrder}
-  alias MediaCentaur.Acquisition.ViewModels.{GapEvidence, PlanBoard}
+  alias MediaCentaur.Acquisition.ViewModels.{GapEvidence, PlanBoard, Rejection}
   alias MediaCentaur.Repo
   alias MediaCentaur.Search.{Assessment, Quality, ReleaseCoverage}
 
@@ -48,11 +48,12 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
             quality: Quality.display_label(result.title),
             seeders: result.seeders,
             size_bytes: result.size_bytes,
+            reason: if(:numbering in reasons, do: Rejection.label(:numbering)),
             suspicious?: :red_flag in reasons
           }
         end)
         |> Enum.sort_by(
-          &{&1.suspicious?, -quality_rank(&1.quality),
+          &{&1.suspicious?, &1.reason != nil, -quality_rank(&1.quality),
            -Quality.source_rank(Quality.source(&1.title), size_preference), -(&1.seeders || 0)}
         )
         |> Enum.take(12)
@@ -341,7 +342,8 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
     end)
   end
 
-  # A flagged release stays a candidate here: the picker shows it marked
+  # A release flagged as bait, or carrying another episode's title, stays
+  # a candidate here: the picker shows it marked
   # rather than hiding it, and exclusions are the caller's to apply.
   defp verify(%Plan{} = plan, unit, result) do
     # A TV unit carries its episode's air date; a movie's first release
@@ -356,7 +358,7 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
 
     assessment = Assessment.assess(result, criteria, scope: :covering)
 
-    if Assessment.accepted?(assessment, ignoring: [:red_flag]),
+    if Assessment.accepted?(assessment, ignoring: [:red_flag, :numbering]),
       do: {:ok, assessment},
       else: :no_match
   end

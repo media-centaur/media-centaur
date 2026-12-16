@@ -37,6 +37,31 @@ defmodule MediaCentaur.Acquisition.StoredFactsTest do
       assert StoredFacts.stamp(tv_criteria("4103")).season_count == 1
     end
 
+    test "stamps TV criteria with the stored seasons' episode list" do
+      store_show(4105, 1)
+
+      {:ok, _season} =
+        MediaCentaur.TMDB.Store.record_season_fetched(
+          4105,
+          1,
+          MediaCentaur.TmdbStubs.season_detail(%{
+            "season_number" => 1,
+            "episodes" => [
+              %{"episode_number" => 1, "name" => "The Arrival"},
+              %{"episode_number" => 2, "name" => "The Second One"}
+            ]
+          }),
+          nil
+        )
+
+      spine = StoredFacts.stamp(tv_criteria("4105")).spine
+
+      assert Enum.map(spine, &{&1.season, &1.episode, &1.title}) ==
+               [{1, 1, "The Arrival"}, {1, 2, "The Second One"}]
+
+      assert StoredFacts.stamp(tv_criteria("4198")).spine == []
+    end
+
     test "leaves the count empty when the store does not hold the show" do
       assert StoredFacts.stamp(tv_criteria("4198")).season_count == nil
     end

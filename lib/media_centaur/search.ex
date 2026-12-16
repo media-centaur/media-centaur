@@ -2,6 +2,7 @@ defmodule MediaCentaur.Search do
   use Boundary,
     deps: [
       MediaCentaur.Capabilities,
+      MediaCentaur.EpisodeMapping,
       MediaCentaur.ErrorReports,
       MediaCentaur.HttpClient,
       MediaCentaur.IntegrationAvailability,

@@ -6,7 +6,7 @@ defmodule MediaCentaur.Library.MediaProbe do
   **audio-track summary**.
 
   The values feed `Library.FileMediaInfo`, whose moduledoc says which of
-  them the system reads as evidence (ADR-085) and which are display
+  them the system reads as evidence (ADR-086) and which are display
   only. The container title is display only: a container whose author
   titled it as a different movie than its filename claims (a renamed
   fake release) is visible at a glance.

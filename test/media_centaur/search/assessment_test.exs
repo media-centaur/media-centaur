@@ -1,6 +1,7 @@
 defmodule MediaCentaur.Search.AssessmentTest do
   use MediaCentaur.Case, async: true
 
+  alias MediaCentaur.EpisodeMapping.SpineNode
   alias MediaCentaur.Search.{Assessment, Criteria, SearchResult}
 
   @gigabyte 1024 * 1024 * 1024
@@ -119,6 +120,41 @@ defmodule MediaCentaur.Search.AssessmentTest do
     end
   end
 
+  describe "assess/3 — a single episode whose title is another episode's" do
+    defp listed do
+      spine =
+        for {number, title} <- [{1, "The Arrival"}, {2, "The Second One"}, {3, "The Third One"}] do
+          %SpineNode{season: 1, episode: number, title: title}
+        end
+
+      %{episode() | spine: spine, season_count: 1}
+    end
+
+    test "is :numbering when the title in its name is listed under another number" do
+      release = result("Sample.Show.S01E03.The.Second.One.1080p.WEB-DL")
+
+      assert Assessment.assess(release, listed()).reasons == [:numbering]
+    end
+
+    test "a title that is the claimed episode's, or no listed episode's, passes" do
+      for name <- [
+            "Sample.Show.S01E03.The.Third.One.1080p.WEB-DL",
+            "Sample.Show.S01E03.Something.Else.1080p.WEB-DL",
+            "Sample.Show.S01E03.1080p.WEB-DL"
+          ] do
+        assert Assessment.assess(result(name), listed()).reasons == []
+      end
+    end
+
+    test "nothing is judged without the episode list, and a pack is never judged" do
+      release = result("Sample.Show.S01E03.The.Second.One.1080p.WEB-DL")
+      assert Assessment.assess(release, episode()).reasons == []
+
+      pack = result("Sample.Show.S01.The.Second.One.1080p.WEB-DL")
+      assert Assessment.assess(pack, listed(), scope: :covering).reasons == []
+    end
+  end
+
   describe "assess/3 — how much of a TV release's scope must line up" do
     test ":exact (the default) accepts only the unit itself" do
       assert Assessment.assess(result("Sample.Show.S01E03.1080p.WEB-DL"), episode()).reasons == []
@@ -140,7 +176,7 @@ defmodule MediaCentaur.Search.AssessmentTest do
 
     test ":coverage sits between identity and the date in gate order" do
       assert Assessment.reasons() ==
-               [:red_flag, :excluded, :identity, :coverage, :published_early, :quality]
+               [:red_flag, :excluded, :identity, :coverage, :numbering, :published_early, :quality]
     end
 
     test ":covering accepts any release that contains the unit, and carries its scope" do

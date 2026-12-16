@@ -9,6 +9,7 @@ defmodule MediaCentaur.Search.Assessment do
   | exclusion | `:excluded` | a guid the caller has ruled out (tried, or refused by the user) |
   | identity | `:identity` | a release that is not the title |
   | coverage | `:coverage` | a release of the title that does not contain the wanted part of it |
+  | numbering | `:numbering` | a single-episode release whose name carries the title TMDB lists for another episode |
   | date | `:published_early` | a release posted before the criteria's `available_from` |
   | quality | `:quality` | a quality outside the caller's bounds |
 
@@ -39,8 +40,21 @@ defmodule MediaCentaur.Search.Assessment do
   accepted assessment carries the release's `scope`: `:movie`, the
   coverage scope, or `nil` under `:exact` for TV.
 
+  ## Numbering
+
+  A release group may number episodes differently than TMDB (a special
+  counted as episode 1), so a single episode's number is a claim. The
+  numbering gate asks the episode-mapping engine
+  (`EpisodeMapping.Engine.place/3`) with the release as an artifact and
+  the criteria's `spine`, and fails when an episode title in the name
+  identifies another episode than the number does. A release has no
+  length, so title is the only evidence; a pack is never judged.
+
   Pure module — no I/O, no DB.
   """
+
+  alias MediaCentaur.EpisodeMapping.{Artifact, Engine}
+  alias MediaCentaur.Parser
 
   alias MediaCentaur.Search.{
     CourCoverage,
@@ -52,10 +66,11 @@ defmodule MediaCentaur.Search.Assessment do
     TitleMatcher
   }
 
-  @type reason :: :red_flag | :excluded | :identity | :coverage | :published_early | :quality
+  @type reason ::
+          :red_flag | :excluded | :identity | :coverage | :numbering | :published_early | :quality
   @type scope_rule :: :exact | :covering | :any | :run
 
-  @reasons [:red_flag, :excluded, :identity, :coverage, :published_early, :quality]
+  @reasons [:red_flag, :excluded, :identity, :coverage, :numbering, :published_early, :quality]
 
   @doc "Every reason, in gate order."
   @spec reasons() :: [reason()]
@@ -87,6 +102,7 @@ defmodule MediaCentaur.Search.Assessment do
         excluded: MapSet.member?(excluded, result.guid),
         identity: identity == :no_match,
         coverage: identity == :other_part,
+        numbering: misnumbered?(result, criteria),
         published_early: published_early?(result, criteria),
         quality: outside_bounds?(result, Keyword.get(opts, :quality))
       ]
@@ -135,6 +151,28 @@ defmodule MediaCentaur.Search.Assessment do
   defp within_rule(result, criteria, _exact) do
     if TitleMatcher.matches?(result, criteria), do: {:ok, nil}, else: :no_match
   end
+
+  defp misnumbered?(
+         %SearchResult{title: title},
+         %Criteria{tmdb_type: :tv, spine: [_ | _] = spine} = criteria
+       ) do
+    with {:episode, season, episode} <- ReleaseCoverage.classify(title, criteria.season_count),
+         %Parser.Result{episode_title: episode_title} when is_binary(episode_title) <-
+           Parser.parse(title) do
+      artifact = %Artifact{
+        id: title,
+        claimed_season: season,
+        claimed_episode: episode,
+        claimed_title: episode_title
+      }
+
+      match?({:queue, {:title, _season, _episode}}, Engine.place(spine, artifact, criteria.season_count))
+    else
+      _not_a_titled_single_episode -> false
+    end
+  end
+
+  defp misnumbered?(_result, _criteria), do: false
 
   # Unknown on either side never rejects: nothing is refused on a date
   # nobody has.

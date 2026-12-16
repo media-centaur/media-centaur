@@ -106,7 +106,7 @@ After ingest, `Library.Inbound` subscribes and handles: entity creation/linking,
 
 ### Where a position is decided
 
-A match has two parts: the **identity** (TMDB type and id) and, for a TV file, the **position** (season and episode on TMDB's episode list). Discovery and Review decide identity only. Import probes the file (`Library.MediaInfo.probe_file/2`), and FetchMetadata gathers what the file's name claims, the file's duration and the claimed season's episode list, then asks `EpisodeMapping.Engine.place/3` ([ADR-085](../decisions/architecture/2026-12-15-085-episode-placement-is-decided-by-evidence.md)). FetchMetadata decides nothing itself:
+A match has two parts: the **identity** (TMDB type and id) and, for a TV file, the **position** (season and episode on TMDB's episode list). Discovery and Review decide identity only. Import probes the file (`Library.MediaInfo.probe_file/2`), and FetchMetadata gathers what the file's name claims, the file's duration and the claimed season's episode list, then asks `EpisodeMapping.Engine.place/3` ([ADR-086](../decisions/architecture/2026-12-15-086-episode-placement-is-decided-by-evidence.md)). FetchMetadata decides nothing itself:
 
 | The file | Outcome |
 |---|---|

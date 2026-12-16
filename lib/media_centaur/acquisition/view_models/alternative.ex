@@ -24,7 +24,8 @@ defmodule MediaCentaur.Acquisition.ViewModels.Alternative do
     :seeders,
     :indexer_id,
     :scope,
-    suspicious?: false
+    suspicious?: false,
+    misnumbered?: false
   ]
 
   @type t :: %__MODULE__{
@@ -36,13 +37,19 @@ defmodule MediaCentaur.Acquisition.ViewModels.Alternative do
           seeders: integer() | nil,
           indexer_id: integer() | nil,
           scope: ReleaseCoverage.t() | nil,
-          suspicious?: boolean()
+          suspicious?: boolean(),
+          misnumbered?: boolean()
         }
 
   @doc "The card row for one search result with its assessment."
   @spec from(SearchResult.t(), Assessment.t()) :: t()
   def from(%SearchResult{} = result, %Assessment{reasons: reasons} = assessment),
-    do: %{from(result) | suspicious?: :red_flag in reasons, scope: scope(result, assessment)}
+    do: %{
+      from(result)
+      | suspicious?: :red_flag in reasons,
+        misnumbered?: :numbering in reasons,
+        scope: scope(result, assessment)
+    }
 
   @doc "The card row for one search result."
   @spec from(SearchResult.t()) :: t()
