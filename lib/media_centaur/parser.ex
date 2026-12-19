@@ -19,6 +19,7 @@ defmodule MediaCentaur.Parser do
       Show.Name.S01E05.Episode.Title.1080p.mkv
       Show Name - S01E05 - Episode Title.mkv
       Show.Name.S01E05-06.mkv                 # episode range: episode 5, last_episode 6
+      [Group] Show Name Season 2 - 05 [1A2B3C4D].mkv  # season wording, a dash, the episode
       /Show Name/Season 1/S01E05 - Title.mkv  # directory hints used
       /Show Season 1 PACK/Show - Episode 05 - Title.mkv  # season from ancestor directory
       [Group] Show Name - 05 [1A2B3C4D].mkv   # fansub name: absolute episode, no season
@@ -28,6 +29,12 @@ defmodule MediaCentaur.Parser do
   `candidate_name/1` selects the best text source, then pattern matching
   (TV → season pack → movie → fansub episode → unknown) classifies the
   result, followed by title cleaning.
+
+  **Season wording and a dash:** `Title Season N - EE` — the season in
+  words, a dash, then an episode number of two or three digits (a version
+  `v2` may follow it). It is one episode of the named season. Like the
+  fansub reading it reads the file's own name, and a leading group tag is
+  left out of the title.
 
   **Fansub release name:** `[Group] Title - NN [CRC]` — a leading group
   tag, the title, an absolute episode number (a version `v2` or a final
@@ -165,6 +172,13 @@ defmodule MediaCentaur.Parser do
   # Spelled-out "Season N Episode N" pattern — e.g. "Show (2022) Season 5 Episode 1- Title"
   @tv_spelled_pattern ~r/^(.+?)\s*Season\s+(\d+)\s*Episode\s+(\d+)[.\s_-]*(.+)?$/i
 
+  # "Season N - EE" — season wording, a dash, an episode number of two or
+  # three digits (optional version "v2"). One episode. A single digit after
+  # the dash is left alone: "Season 1-3" is a range of seasons. A leading
+  # group tag is not part of the title, and neither is a bracketed or
+  # parenthesised block after the number.
+  @tv_season_dash_pattern ~r/^(?:\[[^\]]+\][.\s_]*)?(.+?)[.\s_-]+Season[.\s_]+(\d{1,2})[.\s_]*-[.\s_]*(\d{2,3})(?:v\d+)?(?![0-9A-Za-z])(?:[.\s_-]+([^\[(|]+?))?(?:[.\s_]*[\[(|].*)?$/i
+
   # Spelled-out "Episode N" with no season in the filename — e.g.
   # "Show Name - Episode 01 - Title". Only classifies as TV when an ancestor
   # directory supplies the season (see parse_episode_word/2).
@@ -216,6 +230,9 @@ defmodule MediaCentaur.Parser do
 
           match = Regex.run(@tv_spelled_pattern, candidate, capture: :all_but_first) ->
             parse_tv(file_path, candidate, match)
+
+          result = parse_season_dash(file_path) ->
+            result
 
           result = parse_episode_word(file_path, candidate) ->
             result
@@ -706,6 +723,18 @@ defmodule MediaCentaur.Parser do
   # Only matches when an ancestor directory supplies the season — a bare
   # "Show - Episode 3" with no season context stays on the fallback path.
   # ---------------------------------------------------------------------------
+
+  # Reads the file's own name, as the fansub reading does: the
+  # directory-joined candidate would put the show's name ahead of the
+  # group tag.
+  defp parse_season_dash(file_path) do
+    base = base_without_media_extension(file_path)
+
+    case Regex.run(@tv_season_dash_pattern, base, capture: :all_but_first) do
+      nil -> nil
+      match -> parse_tv(file_path, base, match)
+    end
+  end
 
   defp parse_episode_word(file_path, candidate) do
     with [raw_title, raw_episode | rest] <-

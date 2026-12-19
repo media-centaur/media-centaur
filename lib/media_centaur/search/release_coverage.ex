@@ -13,9 +13,19 @@ defmodule MediaCentaur.Search.ReleaseCoverage do
   | single episode | `Sample.Show.S01E03.1080p` | `{:episode, 1, 3}` |
   | episode span | `Sample.Show.S01E01-E05.1080p` | `{:episodes, 1, 1, 5}` |
   | season pack | `Sample.Show.S02.COMPLETE.1080p` | `{:season, 2}` |
+  | season wording | `Sample Show Season 2 1080p` | `{:season, 2}` |
+  | season wording and an episode | `[Group] Sample Show Season 2 - 05 [CRC]` | `{:episode, 2, 5}` |
   | season range | `Sample.Show.S01-S05.1080p` | `{:seasons, 1, 5}` |
   | complete series | `Sample.Show.COMPLETE.1080p` | `:series` |
   | anything else | `Sample.Movie.2010.1080p` | `:unknown` |
+
+  ## Season wording
+
+  `Season 2` alone names a pack. Followed by an episode number
+  (`Season 2 - 05`, `Season 2 Episode 5`) it names one episode. This
+  module keeps no pattern for those forms: at season wording it asks
+  `Parser.parse/1`, and reads an episode only when the parser finds one
+  of that same season.
 
   ## A name with no season marker
 
@@ -118,7 +128,7 @@ defmodule MediaCentaur.Search.ReleaseCoverage do
 
       captures = run(@season_wording, title) ->
         [season] = captures
-        {:season, season}
+        worded(title, season)
 
       captures = run(@season_marker, title) ->
         [season] = captures
@@ -129,6 +139,18 @@ defmodule MediaCentaur.Search.ReleaseCoverage do
 
       true ->
         unmarked(title, Parser.implied_season(season_count))
+    end
+  end
+
+  # Season wording names a season pack unless an episode number follows
+  # it. The parser owns the shapes that say so.
+  defp worded(title, season) do
+    case Parser.parse(title) do
+      %Parser.Result{type: :tv, season: ^season, episode: episode} when is_integer(episode) ->
+        {:episode, season, episode}
+
+      _no_episode ->
+        {:season, season}
     end
   end
 

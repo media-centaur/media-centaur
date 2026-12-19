@@ -1151,4 +1151,68 @@ defmodule MediaCentaur.ParserTest do
       assert Parser.with_implied_season(unknown, 1) == unknown
     end
   end
+
+  describe "parse/1 — season wording followed by an episode number" do
+    test "the spaced dash form is one episode of the named season" do
+      result = Parser.parse("[Group] Sample Show Season 2 - 05 [1080p][Multiple Subtitle][1A2B3C4D]")
+
+      assert result.type == :tv
+      assert result.title == "Sample Show"
+      assert result.season == 2
+      assert result.episode == 5
+      assert result.episode_title == nil
+    end
+
+    test "the tight dash form" do
+      result =
+        Parser.parse("[Group] Sample Show Season 2-05 [1080p CR WEB-DL AVC AAC][MultiSub][1A2B3C4D]")
+
+      assert %{type: :tv, title: "Sample Show", season: 2, episode: 5} = result
+    end
+
+    test "the dotted form" do
+      for name <- [
+            "[Group] Sample Show Season.3-12.[1080p][Multiple.Subtitle][1A2B3C4D]",
+            "[Group].Sample.Show.Season.3-12.[1080p.CR.WEB-DL.AVC.AAC][MultiSub][1A2B3C4D]",
+            "[Group].Sample.Show.Season.3-12.1080p.AV1.10Bit.OPUS.[Dual.Audio]"
+          ] do
+        assert %{type: :tv, title: "Sample Show", season: 3, episode: 12} = Parser.parse(name), name
+      end
+    end
+
+    test "a version after the episode number" do
+      result =
+        Parser.parse("[Group] Sample Show Season 2-05v2 [1080p CR WEB-DL AVC AAC][MultiSub][1A2B3C4D]")
+
+      assert %{type: :tv, season: 2, episode: 5} = result
+    end
+
+    test "an episode title after a second dash" do
+      result =
+        Parser.parse(
+          "[Group].Sample.Show.Season.2-05-An.Episode.Title.1080p.AV1.10Bit.OPUS.[Dual.Audio]"
+        )
+
+      assert %{type: :tv, title: "Sample Show", season: 2, episode: 5} = result
+      assert result.episode_title == "An Episode Title"
+    end
+
+    test "a file of that name in a season directory" do
+      result =
+        Parser.parse("/media/tv/Sample Show/Season 2/[Group] Sample Show Season 2 - 05 [1A2B3C4D].mkv")
+
+      assert %{type: :tv, title: "Sample Show", season: 2, episode: 5} = result
+    end
+
+    test "a single digit after the dash is not an episode" do
+      refute match?(
+               %{type: :tv, episode: episode} when is_integer(episode),
+               Parser.parse("Sample Show Season 1-3 1080p WEB-DL")
+             )
+    end
+
+    test "season wording with no number after it names no episode" do
+      assert Parser.parse("Sample Show Season 2 1080p WEB-DL").episode == nil
+    end
+  end
 end

@@ -46,6 +46,34 @@ defmodule MediaCentaur.Search.ReleaseCoverageTest do
     end
   end
 
+  describe "classify/2 — season wording followed by an episode number" do
+    test "the dash form is one episode, not a season pack" do
+      for name <- [
+            "[Group] Sample Show Season 2 - 05 [1080p][Multiple Subtitle][1A2B3C4D]",
+            "[Group] Sample Show Season 2-05 [1080p CR WEB-DL AVC AAC][MultiSub][1A2B3C4D]",
+            "[Group] Sample Show Season.2-05.[1080p][Multiple.Subtitle][1A2B3C4D]",
+            "[Group] Sample Show Season 2-05v2 [1080p CR WEB-DL AVC AAC][MultiSub][1A2B3C4D]",
+            "[Group].Sample.Show.Season.2-05-An.Episode.Title.1080p.AV1.10Bit.OPUS.[Dual.Audio]"
+          ] do
+        assert ReleaseCoverage.classify(name, 3) == {:episode, 2, 5}, name
+        assert ReleaseCoverage.classify(name, nil) == {:episode, 2, 5}, name
+      end
+    end
+
+    test "the spelled form is one episode" do
+      assert ReleaseCoverage.classify("Sample Show Season 1 Episode 5 1080p WEB-DL", nil) ==
+               {:episode, 1, 5}
+    end
+
+    test "season wording in brackets with no episode is a season pack" do
+      assert ReleaseCoverage.classify(
+               "[Group] Sample Show [Season 03] [1080p][HEVC x265 10bit][Dual-Audio]",
+               3
+             ) ==
+               {:season, 3}
+    end
+  end
+
   describe "classify/2 — multi-season range" do
     test "S01-S05" do
       assert ReleaseCoverage.classify("Sample.Show.S01-S05.1080p.WEB-DL.x264", nil) ==
