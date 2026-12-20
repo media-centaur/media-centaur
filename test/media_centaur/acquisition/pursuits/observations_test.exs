@@ -1,10 +1,11 @@
 defmodule MediaCentaur.Acquisition.Pursuits.ObservationsTest do
   use MediaCentaur.DataCase, async: false
+  use Oban.Testing, repo: MediaCentaur.Repo, engine: Oban.Engines.Lite
 
   import Ecto.Query
   import MediaCentaur.TestFactory
 
-  alias MediaCentaur.Acquisition.Pursuits.{Event, Observations}
+  alias MediaCentaur.Acquisition.Pursuits.{Event, Observations, Watcher}
   alias MediaCentaur.Acquisition.Target
   alias MediaCentaur.Downloads.QueueItem
 
@@ -91,6 +92,33 @@ defmodule MediaCentaur.Acquisition.Pursuits.ObservationsTest do
       known = Observations.observe!(pursuit, unknown, [torrent()], later)
 
       assert {known.files_checked_at, known.files_problem} == {later, nil}
+    end
+
+    test "a recorded problem owes the pursuit a policy pass now, not at the next cron tick", %{
+      stub_files: stub_files
+    } do
+      {pursuit, target} = pursuit_with_target()
+
+      stub_files.([
+        %{"name" => "Sample.Release.2024.1080p-GRP.exe", "size" => 1_200_000_000},
+        %{"name" => "readme/readme.mkv", "size" => 1_400_000_000}
+      ])
+
+      observed = Observations.observe!(pursuit, target, [torrent()], @now)
+
+      assert observed.files_problem ==
+               "The download contains an executable file (Sample.Release.2024.1080p-GRP.exe)."
+
+      assert_enqueued(worker: Watcher, args: %{"pursuit_id" => pursuit.id})
+    end
+
+    test "a clean file list owes nothing", %{stub_files: stub_files} do
+      {pursuit, target} = pursuit_with_target()
+      stub_files.([%{"name" => "Sample.Release.2024.1080p-GRP.mkv", "size" => 4_000_000_000}])
+
+      Observations.observe!(pursuit, target, [torrent()], @now)
+
+      refute_enqueued(worker: Watcher)
     end
 
     test "a usenet download is never asked for its files", %{stub_files: stub_files} do

@@ -16,9 +16,16 @@ defmodule MediaCentaur.Search.ReleaseRedFlags do
   Pure module — no I/O.
   """
 
-  # Executable / installer tokens that have no business in a video
-  # release name, matched as whole delimited tokens.
-  @executable_token ~r/(?:^|[\s._\-\[\(])(?:exe|scr|bat|cmd|msi|apk)(?:$|[\s._\-\]\)])/i
+  # File types a desktop runs when opened: programs, installers, scripts
+  # and shortcuts. No video release ships one.
+  @executable_types ~w(exe scr bat cmd msi com lnk apk vbs js ps1 pif hta)
+
+  # Types that also occur in honest release names (a site's `.com`, a
+  # group's initials), so only a file's extension is read as one.
+  @ambiguous_in_a_name ~w(com js)
+  @executable_tokens @executable_types -- @ambiguous_in_a_name
+
+  @token_delimiters ~r/[\s._\-\[\]\(\)]+/
 
   # Password-protected archive bait.
   @password_bait ~r/\bpassword\b/i
@@ -30,7 +37,28 @@ defmodule MediaCentaur.Search.ReleaseRedFlags do
 
   @spec suspicious?(String.t()) :: boolean()
   def suspicious?(title) when is_binary(title) do
-    Regex.match?(@executable_token, title) or Regex.match?(@password_bait, title)
+    executable_token?(title) or Regex.match?(@password_bait, title)
+  end
+
+  @doc """
+  Whether a file's extension is an executable type. The one list of such
+  types: a release name is checked against the part of it that is
+  unambiguous as a name token, a delivered file against all of it.
+  """
+  @spec executable_file?(String.t()) :: boolean()
+  def executable_file?(name) when is_binary(name) do
+    name
+    |> Path.extname()
+    |> String.downcase()
+    |> String.trim_leading(".")
+    |> Kernel.in(@executable_types)
+  end
+
+  defp executable_token?(title) do
+    title
+    |> String.downcase()
+    |> String.split(@token_delimiters, trim: true)
+    |> Enum.any?(&(&1 in @executable_tokens))
   end
 
   @doc """

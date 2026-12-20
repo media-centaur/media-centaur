@@ -83,6 +83,23 @@ defmodule MediaCentaur.TMDB.ReleaseWindow do
   end
 
   @doc """
+  The day a retail copy of the film — a web or disc release, anything
+  that is not a copy made in a theater — can first exist: the home
+  release, or, for a film TMDB lists a theatrical opening for and no
+  home date, the end of a plausible run (`@theatrical_run_days` after
+  the opening, the same bound `:theatrical` is read with). Nil when TMDB
+  has no typed date. It does not move with today's date, so a release
+  posted before it stays early after it has passed.
+  """
+  @spec retail_from(t()) :: Date.t() | nil
+  def retail_from(%__MODULE__{theatrical: theatrical} = window) do
+    case home_release(window) do
+      {_type, date} -> date
+      nil -> theatrical && Date.add(theatrical, @theatrical_run_days)
+    end
+  end
+
+  @doc """
   The earliest date TMDB knows for the film, of any kind — typed or its
   primary one — or nil when it knows none. No genuine copy predates it.
   """

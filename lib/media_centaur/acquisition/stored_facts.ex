@@ -33,6 +33,15 @@ defmodule MediaCentaur.Acquisition.StoredFacts do
   because a genuine copy can follow one. An episode's date is its air
   date in the stored season.
 
+  ## Retail release date (movie)
+
+  Between a film's first release and its home release the only genuine
+  copies are ones made in a theater. `retail_from` is the day a web or
+  disc copy can first exist (`TMDB.ReleaseWindow.retail_from/1`), so
+  `Search.Assessment` rejects a retail-quality candidate posted during
+  the theatrical run under the same reason — the fake uploaded under a
+  film's name the day after it opens.
+
   A title or season the store does not hold, or one TMDB has no date
   for, is left unstamped: nothing is rejected on a date nobody knows, and
   a show with no known season count is read as it was before the count
@@ -77,7 +86,12 @@ defmodule MediaCentaur.Acquisition.StoredFacts do
     case Store.get({tmdb_id, :movie}) do
       %{payload: payload} when is_map(payload) ->
         window = ReleaseWindow.from_payload(payload, Date.utc_today())
-        %{criteria | available_from: ReleaseWindow.first_release(window)}
+
+        %{
+          criteria
+          | available_from: ReleaseWindow.first_release(window),
+            retail_from: ReleaseWindow.retail_from(window)
+        }
 
       _not_stored ->
         criteria

@@ -28,6 +28,7 @@ defmodule MediaCentaur.Search.Criteria do
     :tvdb_id,
     :original_title,
     :available_from,
+    :retail_from,
     :season_count,
     spine: [],
     origin_country: []
@@ -67,6 +68,12 @@ defmodule MediaCentaur.Search.Criteria do
           # posted earlier is rejected (`Assessment`, `:published_early`).
           # Nil — the caller has no date — rejects nothing.
           available_from: Date.t() | nil,
+          # The date before which no retail copy of a movie can exist
+          # (`TMDB.ReleaseWindow.retail_from/1`). Between `available_from`
+          # and this date only a copy made in a theater is genuine, so a
+          # candidate of any other quality posted earlier is rejected
+          # under the same reason. Nil rejects nothing more.
+          retail_from: Date.t() | nil,
           # The show's count of regular seasons (TV), specials not
           # counted. Decides how a release name with no season marker is
           # read: `Parser.implied_season/1`. Nil — the caller does not

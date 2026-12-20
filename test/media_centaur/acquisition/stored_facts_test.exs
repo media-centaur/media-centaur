@@ -74,6 +74,34 @@ defmodule MediaCentaur.Acquisition.StoredFactsTest do
       assert StoredFacts.stamp(criteria).season_count == nil
     end
 
+    test "stamps a movie's criteria with its first release and the day a retail copy can exist" do
+      {:ok, _record} =
+        MediaCentaur.TMDB.Store.record_fetched(
+          {4106, :movie},
+          %{
+            "id" => 4106,
+            "title" => "Sample Movie",
+            "release_date" => "2026-06-01",
+            "release_dates" => %{
+              "results" => [
+                %{
+                  "iso_3166_1" => "US",
+                  "release_dates" => [
+                    %{"type" => 3, "release_date" => "2026-06-05T00:00:00.000Z"},
+                    %{"type" => 4, "release_date" => "2026-08-01T00:00:00.000Z"}
+                  ]
+                }
+              ]
+            }
+          },
+          nil
+        )
+
+      criteria = %Criteria{type: :tmdb, tmdb_type: :movie, title: "Sample Movie", tmdb_id: "4106"}
+
+      assert %{available_from: ~D[2026-06-01], retail_from: ~D[2026-08-01]} = StoredFacts.stamp(criteria)
+    end
+
     test "typed-query criteria are returned as they are" do
       criteria = %Criteria{type: :prowlarr_query, title: "sample query", manual_query: "sample query"}
 

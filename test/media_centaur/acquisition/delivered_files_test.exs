@@ -28,6 +28,25 @@ defmodule MediaCentaur.Acquisition.DeliveredFilesTest do
                "The download contains an executable file (codec-setup.EXE)."
     end
 
+    test "a script or shortcut the desktop would run is an executable too" do
+      for name <-
+            ~w(run.vbs setup.js install.ps1 movie.pif open.hta Sample.Movie.2010.1080p.lnk play.com) do
+        assert DeliveredFiles.problem([file("Sample.Movie.2010.1080p.mkv"), file(name, 40_000)]) ==
+                 "The download contains an executable file (#{name})."
+      end
+    end
+
+    test "the reported fake: an executable named for the release, the video in a subfolder" do
+      assert DeliveredFiles.problem([
+               file(
+                 "Sample.Movie.2026.1080p.WEB.h264-GRP/Sample.Movie.2026.1080p.WEB.h264-GRP.exe",
+                 1_201_588_661
+               ),
+               file("Sample.Movie.2026.1080p.WEB.h264-GRP/readme/readme.mkv", 1_454_085_325)
+             ]) ==
+               "The download contains an executable file (Sample.Movie.2026.1080p.WEB.h264-GRP.exe)."
+    end
+
     test "a file list the client has not learned yet is not judged" do
       assert DeliveredFiles.problem([]) == nil
     end

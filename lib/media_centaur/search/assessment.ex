@@ -10,7 +10,7 @@ defmodule MediaCentaur.Search.Assessment do
   | identity | `:identity` | a release that is not the title |
   | coverage | `:coverage` | a release of the title that does not contain the wanted part of it |
   | numbering | `:numbering` | a single-episode release whose name carries the title TMDB lists for another episode |
-  | date | `:published_early` | a release posted before the criteria's `available_from` |
+  | date | `:published_early` | a release posted before the criteria's `available_from`, or a retail copy posted before their `retail_from` |
   | quality | `:quality` | a quality outside the caller's bounds |
 
   Every gate is evaluated, so `reasons` lists all that failed and
@@ -176,14 +176,20 @@ defmodule MediaCentaur.Search.Assessment do
 
   # Unknown on either side never rejects: nothing is refused on a date
   # nobody has.
-  defp published_early?(%SearchResult{publish_date: publish_date}, %Criteria{
-         available_from: available_from
-       }) do
-    case {SearchResult.published_on(publish_date), available_from} do
+  defp published_early?(%SearchResult{publish_date: publish_date} = result, %Criteria{} = criteria) do
+    case {SearchResult.published_on(publish_date), exists_from(result, criteria)} do
       {%Date{} = published, %Date{} = available} -> Date.before?(published, available)
       _unknown -> false
     end
   end
+
+  # A copy made in a theater can exist from the first release; any other
+  # copy of a movie only from its retail date, when the criteria carry one.
+  defp exists_from(%SearchResult{quality: :pre_release}, %Criteria{available_from: available_from}),
+    do: available_from
+
+  defp exists_from(%SearchResult{}, %Criteria{available_from: available_from, retail_from: retail_from}),
+    do: retail_from || available_from
 
   defp outside_bounds?(_result, nil), do: false
   defp outside_bounds?(result, {min, max}), do: not Quality.acceptable?(result.quality, min, max)

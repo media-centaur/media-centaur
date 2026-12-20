@@ -55,4 +55,27 @@ defmodule MediaCentaur.Search.ReleaseRedFlagsTest do
       refute ReleaseRedFlags.suspicious?("Scrabble.Masters.S01E01.720p")
     end
   end
+
+  describe "the one list of executable types" do
+    test "a script or shortcut token in a release name is bait" do
+      for name <- ~w(Sample.Movie.2026.1080p.vbs Sample.Movie.2026.ps1 Sample.Movie.2026.1080p.lnk
+                     Sample.Movie.2026.hta Sample.Movie.2026.1080p.pif) do
+        assert ReleaseRedFlags.suspicious?(name), name
+      end
+    end
+
+    test "a type that honest names also carry is read from a file's extension only" do
+      refute ReleaseRedFlags.suspicious?("www.sample-site.com - Sample.Movie.2026.1080p.BluRay.x264-JS")
+
+      assert ReleaseRedFlags.executable_file?("Sample.Movie.2026/play.COM")
+      assert ReleaseRedFlags.executable_file?("Sample.Movie.2026/setup.js")
+    end
+
+    test "executable_file?/1 reads the extension, not the name" do
+      assert ReleaseRedFlags.executable_file?("Sample.Movie.2026.1080p.WEB.h264-GRP.exe")
+      refute ReleaseRedFlags.executable_file?("readme/readme.mkv")
+      refute ReleaseRedFlags.executable_file?("Sample.Movie.2026.exe.mkv")
+      refute ReleaseRedFlags.executable_file?("Subs/english.srt")
+    end
+  end
 end

@@ -5,8 +5,9 @@ defmodule MediaCentaur.Acquisition.DeliveredFiles do
 
   Two things make a download unusable whatever its name says: it holds
   no video file (an archive-only upload never becomes a library file —
-  nothing here unpacks), or it holds an executable, which no video
-  release ships. `problem/1` names the first that applies, in the words
+  nothing here unpacks), or it holds an executable
+  (`Search.ReleaseRedFlags.executable_file?/1`), which no video release
+  ships. `problem/1` names the first that applies, in the words
   the download's timeline shows; `nil` is a download with neither.
 
   An empty list is a torrent whose metadata the client has not fetched
@@ -16,9 +17,8 @@ defmodule MediaCentaur.Acquisition.DeliveredFiles do
   target and records the answer.
   """
 
+  alias MediaCentaur.Search.ReleaseRedFlags
   alias MediaCentaur.Watcher.VideoFile
-
-  @executable_extensions ~w(.exe .scr .bat .cmd .msi .com .lnk .apk)
 
   @type file :: %{name: String.t(), size: integer() | nil}
 
@@ -29,7 +29,7 @@ defmodule MediaCentaur.Acquisition.DeliveredFiles do
     names = Enum.map(files, & &1.name)
 
     cond do
-      executable = Enum.find(names, &executable?/1) ->
+      executable = Enum.find(names, &ReleaseRedFlags.executable_file?/1) ->
         "The download contains an executable file (#{Path.basename(executable)})."
 
       not Enum.any?(names, &VideoFile.video?/1) ->
@@ -39,8 +39,6 @@ defmodule MediaCentaur.Acquisition.DeliveredFiles do
         nil
     end
   end
-
-  defp executable?(name), do: extension(name) in @executable_extensions
 
   defp extension(name), do: name |> Path.extname() |> String.downcase()
 

@@ -10,6 +10,12 @@ defmodule MediaCentaur.Acquisition.Pursuits.Watcher do
        dispatches the resulting `Action` to the corresponding command.
     3. Reconciles pursuits whose file already landed, and prunes the corpus.
 
+  A job carrying a `pursuit_id` is the pass that one pursuit is owed
+  outside the schedule: step 2 for its units alone. `Observations`
+  enqueues it with a fact that has no window to wait out (a problem in
+  the download's file list), because the download it condemns can finish
+  before the next scheduled tick.
+
   It *decides*; it does not *observe*. Observation runs on the download
   client's clock in `Pursuits.QueueListener` — every 10–30 s rather than every
   15 minutes, because a download can start and finish between two ticks of
@@ -47,20 +53,20 @@ defmodule MediaCentaur.Acquisition.Pursuits.Watcher do
     if Features.enabled?(:acquisition), do: watch(job), else: :ok
   end
 
-  defp watch(_job) do
-    queue = read_queue_state()
+  # The pass one pursuit is owed: Policy for its units and nothing else.
+  defp watch(%Oban.Job{args: %{"pursuit_id" => pursuit_id}}) do
+    Pursuits.list_active_units_with_context()
+    |> Enum.filter(fn {pursuit, _unit, _target} -> pursuit.id == pursuit_id end)
+    |> decide(read_queue_state())
+  end
 
+  defp watch(_job) do
     # Batch-fetch the three things every active unit needs:
     # (1) the pursuit + unit + its current_target, (2) the latest
     # release_title per pursuit. Reduces the per-tick DB cost to a
     # constant handful of queries regardless of how many units are in
     # flight.
-    triples = Pursuits.list_active_units_with_context()
-
-    Enum.each(triples, fn {pursuit, unit, current_target} ->
-      snapshot = Snapshots.build(pursuit, unit, queue, current_target)
-      dispatch(Policy.evaluate(snapshot), pursuit, unit, snapshot)
-    end)
+    decide(Pursuits.list_active_units_with_context(), read_queue_state())
 
     # Safety-net for the PubSub-driven completion path — closes
     # pursuits whose file is already in the library but never got
@@ -72,6 +78,13 @@ defmodule MediaCentaur.Acquisition.Pursuits.Watcher do
     Corpus.prune_stale!()
 
     :ok
+  end
+
+  defp decide(triples, queue) do
+    Enum.each(triples, fn {pursuit, unit, current_target} ->
+      snapshot = Snapshots.build(pursuit, unit, queue, current_target)
+      dispatch(Policy.evaluate(snapshot), pursuit, unit, snapshot)
+    end)
   end
 
   defp dispatch(:no_action, _pursuit, _unit, _snapshot), do: :ok

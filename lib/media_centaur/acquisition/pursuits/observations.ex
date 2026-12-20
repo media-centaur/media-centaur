@@ -20,8 +20,10 @@ defmodule MediaCentaur.Acquisition.Pursuits.Observations do
      (`DownloadClient.list_files/2`), as soon as it knows, and
      `DeliveredFiles` judges the answer. A problem is a terminal fact
      about the release, which `Snapshots` hands to `Policy` like a
-     client-declared failure. A client that cannot answer, or does not
-     know yet, is asked again on a later snapshot.
+     client-declared failure, and the write that records one enqueues
+     the pursuit's policy pass (`Pursuits.Watcher`) so the cancel follows
+     this snapshot. A client that cannot answer, or does not know yet, is
+     asked again on a later snapshot.
   5. **The timeline** — `DownloadStarted` on the first sighting,
      `HealthChanged` on every later transition. Story beats, not heartbeats:
      an unchanged tick writes nothing at all.
@@ -56,7 +58,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Observations do
 
   alias MediaCentaur.Acquisition.Pursuits.Events
   alias MediaCentaur.Acquisition.Pursuits.Events.{DownloadStarted, HealthChanged}
-  alias MediaCentaur.Acquisition.Pursuits.Pursuit
+  alias MediaCentaur.Acquisition.Pursuits.{Pursuit, Watcher}
   alias MediaCentaur.Acquisition.{DeliveredFiles, QueueMatcher, Target}
   alias MediaCentaur.Downloads.DownloadClient.Dispatcher
   alias MediaCentaur.Downloads.QueueItem
@@ -100,7 +102,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Observations do
       now: now
     )
     |> check_files(target, item, now)
-    |> save()
+    |> save(pursuit)
   end
 
   defp check_files(changeset, %Target{files_checked_at: nil}, %QueueItem{protocol: :torrent} = item, now) do
@@ -116,10 +118,25 @@ defmodule MediaCentaur.Acquisition.Pursuits.Observations do
 
   # The pass runs on every queue snapshot; a steady download whose telemetry
   # has not moved must not write a row per tick.
-  defp save(%Ecto.Changeset{changes: changes} = changeset) when map_size(changes) == 0,
+  defp save(%Ecto.Changeset{changes: changes} = changeset, _pursuit) when map_size(changes) == 0,
     do: changeset.data
 
-  defp save(changeset), do: Repo.update!(changeset)
+  # A problem with the files has no window to wait out, so the write that
+  # records it owes the pursuit its policy pass (ADR-077): the scheduled
+  # tick is up to 15 minutes away and the download can finish before it.
+  defp save(%Ecto.Changeset{changes: %{files_problem: problem}} = changeset, %Pursuit{id: pursuit_id})
+       when is_binary(problem) do
+    {:ok, target} =
+      Repo.transaction(fn ->
+        target = Repo.update!(changeset)
+        {:ok, _job} = Oban.insert(Watcher.new(%{"pursuit_id" => pursuit_id}))
+        target
+      end)
+
+    target
+  end
+
+  defp save(changeset, _pursuit), do: Repo.update!(changeset)
 
   # A dockerized client reports paths in its own mount namespace (SABnzbd's
   # history `storage`: /downloads/completed/…). Pinning a path this host can't

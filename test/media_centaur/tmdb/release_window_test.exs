@@ -188,4 +188,35 @@ defmodule MediaCentaur.TMDB.ReleaseWindowTest do
       assert ReleaseWindow.from_payload(%{"release_date" => "soon"}, @today).stage == :unknown
     end
   end
+
+  describe "retail_from/1 — the day a retail copy can first exist" do
+    test "is the home release date when TMDB has one, passed or ahead" do
+      for today <- [~D[2026-07-01], ~D[2026-09-14]] do
+        window = ReleaseWindow.from_payload(payload([{3, "2026-06-05"}, {4, "2026-08-01"}]), today)
+        assert ReleaseWindow.retail_from(window) == ~D[2026-08-01]
+      end
+    end
+
+    test "is the earlier of a digital and a disc date" do
+      window =
+        ReleaseWindow.from_payload(
+          payload([{3, "2026-06-05"}, {5, "2026-07-20"}, {4, "2026-08-01"}]),
+          @today
+        )
+
+      assert ReleaseWindow.retail_from(window) == ~D[2026-07-20]
+    end
+
+    test "with a theatrical opening and no home date, is the end of a plausible run" do
+      window = ReleaseWindow.from_payload(payload([{3, "2026-06-05"}]), @today)
+
+      assert ReleaseWindow.retail_from(window) == Date.add(~D[2026-06-05], 180)
+    end
+
+    test "is nil when TMDB has no typed date — nothing is refused on a date nobody knows" do
+      window = ReleaseWindow.from_payload(payload([], %{"release_date" => "2026-06-05"}), @today)
+
+      assert ReleaseWindow.retail_from(window) == nil
+    end
+  end
 end

@@ -460,6 +460,98 @@ defmodule MediaCentaur.Acquisition.Jobs.PursueTargetTest do
     end
   end
 
+  describe "a film that has opened in theaters and has no home release yet" do
+    # The reported fake: a retail-quality name posted the day after the
+    # cinema opening, a real video file inside, an executable beside it.
+    # Nothing in the name or the size gives it away; the calendar does.
+    setup do
+      {_pursuit, target} =
+        create_pursuit_with_target(%{
+          tmdb_id: "700",
+          tmdb_type: "movie",
+          title: "Sample Movie",
+          year: 2026,
+          state: "seeking",
+          status: "seeking"
+        })
+
+      %{target: target}
+    end
+
+    defp store_movie(us_dates) do
+      {:ok, _record} =
+        MediaCentaur.TMDB.Store.record_fetched(
+          {700, :movie},
+          %{
+            "id" => 700,
+            "title" => "Sample Movie",
+            "release_date" => "2026-12-18",
+            "release_dates" => %{
+              "results" => [
+                %{
+                  "iso_3166_1" => "US",
+                  "release_dates" =>
+                    Enum.map(us_dates, fn {type, date} ->
+                      %{"type" => type, "release_date" => "#{date}T00:00:00.000Z"}
+                    end)
+                }
+              ]
+            }
+          },
+          nil
+        )
+
+      :ok
+    end
+
+    defp stub_every_query(releases) do
+      Req.Test.stub(:prowlarr, fn conn ->
+        case {conn.method, conn.request_path} do
+          {"GET", "/api/v1/search"} -> Req.Test.json(conn, releases)
+          {"GET", _status_path} -> Req.Test.json(conn, [])
+          {"POST", "/api/v1/search"} -> Req.Test.json(conn, %{"approved" => true})
+        end
+      end)
+    end
+
+    defp retail_release(published) do
+      movie_release("Sample Movie 2026 1080p WEB h264-GRP", "retail-copy", %{
+        size: 2_655_673_986,
+        seeders: 900,
+        publishDate: published
+      })
+    end
+
+    test "a retail-quality release posted the day after the opening is not grabbed", %{target: target} do
+      store_movie([{3, "2026-12-18"}])
+      stub_every_query([retail_release("2026-12-19T08:00:00Z")])
+
+      PursueTarget.perform(%Oban.Job{args: %{"target_id" => target.id}})
+
+      assert %{status: "seeking", prowlarr_guid: nil} = MediaCentaur.Repo.reload!(target)
+    end
+
+    test "it stays refused once the home release has come — it was posted before one existed", %{
+      target: target
+    } do
+      store_movie([{3, "2026-12-18"}, {4, "2027-02-02"}])
+      stub_every_query([retail_release("2026-12-19T08:00:00Z")])
+
+      PursueTarget.perform(%Oban.Job{args: %{"target_id" => target.id}})
+
+      assert %{status: "seeking", prowlarr_guid: nil} = MediaCentaur.Repo.reload!(target)
+    end
+
+    test "a release posted on the home release date is grabbed", %{target: target} do
+      store_movie([{3, "2026-12-18"}, {4, "2027-02-02"}])
+      stub_every_query([retail_release("2027-02-02T06:00:00Z")])
+
+      PursueTarget.perform(%Oban.Job{args: %{"target_id" => target.id}})
+
+      assert MediaCentaur.Repo.reload!(target).prowlarr_guid == "retail-copy"
+    end
+  end
+
   describe "held work — a known-down integration is not asked" do
     # Rollout step 1 of the availability design: a pursuit never spends a
     # Prowlarr search or a grab while the integration it needs is known

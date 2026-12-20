@@ -120,6 +120,45 @@ defmodule MediaCentaur.Search.AssessmentTest do
     end
   end
 
+  describe "assess/3 — a retail release posted before the film's home release" do
+    defp in_theaters, do: %{movie() | available_from: ~D[2010-07-16], retail_from: ~D[2010-11-02]}
+
+    test "is :published_early, whatever source its name claims" do
+      for name <- [
+            "Sample.Movie.2010.1080p.WEB.h264-GRP",
+            "Sample.Movie.2010.1080p.WEB-DL",
+            "Sample.Movie.2010.2160p.BluRay.REMUX",
+            "Sample.Movie.2010.x264-GRP"
+          ] do
+        release = result(name, %{publish_date: "2010-07-17T08:00:00Z"})
+        assert Assessment.assess(release, in_theaters()).reasons == [:published_early], name
+      end
+    end
+
+    test "a copy made in the theater can exist from the opening, so the date gate passes it" do
+      release =
+        result("Sample.Movie.2010.HDCAM.x264-GRP", %{
+          quality: :pre_release,
+          publish_date: "2010-07-17T08:00:00Z"
+        })
+
+      assert Assessment.assess(release, in_theaters()).reasons == []
+    end
+
+    test "a retail release posted on or after the home release passes" do
+      release = result("Sample.Movie.2010.1080p.WEB.h264-GRP", %{publish_date: "2010-11-02T03:00:00Z"})
+
+      assert Assessment.assess(release, in_theaters()).reasons == []
+    end
+
+    test "criteria with no home date are judged on the first release alone" do
+      criteria = %{movie() | available_from: ~D[2010-07-16]}
+      release = result("Sample.Movie.2010.1080p.WEB.h264-GRP", %{publish_date: "2010-07-17T08:00:00Z"})
+
+      assert Assessment.assess(release, criteria).reasons == []
+    end
+  end
+
   describe "assess/3 — a single episode whose title is another episode's" do
     defp listed do
       spine =

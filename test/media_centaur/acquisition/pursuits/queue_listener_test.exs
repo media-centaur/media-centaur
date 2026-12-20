@@ -1,10 +1,11 @@
 defmodule MediaCentaur.Acquisition.Pursuits.QueueListenerTest do
   use MediaCentaur.DataCase, async: false
+  use Oban.Testing, repo: MediaCentaur.Repo, engine: Oban.Engines.Lite
 
   import Ecto.Query
   import MediaCentaur.TestFactory
 
-  alias MediaCentaur.Acquisition.Pursuits.{Event, QueueListener}
+  alias MediaCentaur.Acquisition.Pursuits.{Event, QueueListener, Units, Watcher}
   alias MediaCentaur.Acquisition.Target
   alias MediaCentaur.Downloads.{QueueItem, QueueState}
 
@@ -101,6 +102,64 @@ defmodule MediaCentaur.Acquisition.Pursuits.QueueListenerTest do
 
       assert QueueListener.observe(queue_state([queue_item()])) == 0
       refute reload(target).first_seen_in_queue_at
+    end
+  end
+
+  describe "a torrent whose file list shows an executable" do
+    # The reported fake finished in four minutes. Its file list was known
+    # within one snapshot; the cancel has to follow from that snapshot.
+    setup do
+      MediaCentaur.DownloadClientStubs.setup_qbittorrent_client()
+      test_pid = self()
+
+      Req.Test.stub(:qbittorrent, fn conn ->
+        case conn.request_path do
+          "/api/v2/torrents/files" ->
+            Req.Test.json(conn, [
+              %{"name" => "#{@release}/#{@release}.exe", "size" => 1_201_588_661},
+              %{"name" => "#{@release}/readme/readme.mkv", "size" => 1_454_085_325}
+            ])
+
+          "/api/v2/torrents/delete" ->
+            send(test_pid, :removed_from_client)
+            Req.Test.json(conn, %{})
+
+          _other ->
+            Req.Test.json(conn, %{})
+        end
+      end)
+
+      :ok
+    end
+
+    test "is cancelled, and deleted at the client, by the pass that snapshot owes" do
+      {pursuit, target} = acquired_pursuit()
+
+      snapshot = %QueueState{
+        items: [queue_item(%{protocol: :torrent})],
+        connectivity: :live,
+        last_successful_poll_at: DateTime.utc_now()
+      }
+
+      :persistent_term.put({MediaCentaur.Downloads.QueueMonitor, :state}, snapshot)
+
+      QueueListener.observe(snapshot)
+
+      assert_enqueued(worker: Watcher, args: %{"pursuit_id" => pursuit.id})
+      assert :ok = perform_job(Watcher, %{"pursuit_id" => pursuit.id})
+
+      assert %{
+               status: "cancelled",
+               cancelled_detail: "The download contains an executable file" <> _name
+             } =
+               reload(target)
+
+      assert_received :removed_from_client
+
+      # The want is unchanged: the unit is looking for another release.
+      unit = Units.single!(pursuit.id)
+      assert unit.current_target_id != target.id
+      assert unit.tried_release_guids == Enum.reject([target.prowlarr_guid], &is_nil/1)
     end
   end
 end
