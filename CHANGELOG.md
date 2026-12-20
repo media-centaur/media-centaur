@@ -4,6 +4,30 @@ User-facing release notes for Media Centaur. Internal refactors, test
 changes, and dependency bumps with no user impact are omitted here —
 see the git history for the full engineering trail.
 
+## v2.22.0 — 2026-12-20
+
+### New
+
+- **Episode files are checked against the episode they are named for.** A new episode file that runs far shorter or longer than its episode does on TMDB, or that carries another episode's title, now waits on the Episode mapping page, where you choose its episode. Files already in your library are checked the same way.
+- **A season filed one episode off is corrected in one step.** When a download numbers its episodes differently than TMDB (it counted a special as episode 1), every file lands on the wrong episode. The Episode mapping page now says so in one sentence, and its Confirm matches button moves them all, with your watch progress.
+- **Tracking switches on an empty download plan.** When a search finds nothing to download, the plan shows the title's Track release dates and Auto-grab switches, so you can leave the title to be fetched later.
+
+### Improved
+
+- **A film that is still in theaters is not downloaded automatically.** Until a film is out for the home, a download that claims streaming or disc quality is a fake, often with malware beside a short video, so automatic downloads now turn these down. With no home release date on TMDB, the film counts as in theaters for 180 days from its opening.
+- **A download that contains a program or script is cancelled within seconds.** It used to take up to 15 minutes, long enough for a fast download to finish. The download is deleted and another one is tried.
+- **When a title has two files, the higher-resolution one plays.** Which of the two played, and which one the title's page described, used to vary from place to place.
+- **Deleting one of an episode's two files removes that file only.** The episode, its other file and your watch progress stay.
+- **Movie searches find downloads named differently than the title on TMDB.** A movie is now searched by its IMDb id as well as its name.
+- **An episode download that carries another episode's title is not chosen automatically.** You can still pick it by hand.
+
+### Fixed
+
+- **A film whose original title has no Latin letters (Japanese or Russian, for example) showed "planning crashed".**
+- **A download named like "Season 2 - 05" was counted as the whole season, so the rest of the season was never downloaded.**
+- **A video's subtitle tracks could list in a different order from one visit to the next.**
+- **Security update.**
+
 ## v2.21.0 — 2026-12-11
 
 ### Improved
