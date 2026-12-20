@@ -14,8 +14,9 @@ defmodule MediaCentaur.Pipeline.Payload do
 
   **Parse stage:**
   - `parsed` — `%Parser.Result{}` with title, year, type, season, episode
-  - `duration_seconds` — the file's playing time from the probe
-    (`Pipeline.Import`), nil when it could not be probed
+  - `duration_seconds` — the file's playing time. Discovery probes the
+    file after parsing it; Import reads what that probe stored. nil when
+    the file could not be probed
 
   **Search stage:**
   - `tmdb_id` — integer TMDB ID of the best match
@@ -27,6 +28,9 @@ defmodule MediaCentaur.Pipeline.Payload do
   - `candidates` — list of all scored candidates (for review)
   - `wanted_title` — the title a grab of ours asked for, set when the
     match contradicts it (the review row's reason)
+  - `length_mismatch` — `%{duration_seconds, runtime_seconds}`, set when
+    the file is far from the matched film's length (the review row's
+    reason)
 
   **Discovery outcome (set by `Discovery.process/1`):**
   - `discovery_status` — `:matched` or `:needs_review`. The Discovery
@@ -64,6 +68,7 @@ defmodule MediaCentaur.Pipeline.Payload do
     :match_poster_path,
     :candidates,
     :wanted_title,
+    :length_mismatch,
 
     # Discovery outcome
     :discovery_status,

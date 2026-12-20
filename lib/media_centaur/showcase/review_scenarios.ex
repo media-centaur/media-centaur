@@ -21,7 +21,9 @@ defmodule MediaCentaur.Showcase.ReviewScenarios do
   from a match until the import finishes (press a match to see it); a
   *remembered match* would import placeholder titles into the library the
   marketing screenshots show (press a match to make one; Settings → Media
-  Import lists it); a *rescan refresh* needs a parser change, not a file.
+  Import lists it); a *rescan refresh* needs a parser change, not a file;
+  a *length mismatch* needs a video with a length to probe, and these
+  files are empty (the queue item's story draws it).
 
   `scenarios/0` is the catalog; `test/media_centaur/showcase/review_scenarios_test.exs`
   runs every file through discovery and checks it lands as listed.

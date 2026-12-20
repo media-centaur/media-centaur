@@ -647,4 +647,157 @@ defmodule MediaCentaur.Pipeline.Stages.SearchTest do
       assert result.match_title == "Sample Movie"
     end
   end
+
+  # ---------------------------------------------------------------------------
+  # Length against the matched film's runtime
+  # ---------------------------------------------------------------------------
+
+  # The reported fake: a download named for a film, holding a real video
+  # of 24 minutes against a film of two and a half hours. A name cannot
+  # show that; the file's length can. A match that would be imported
+  # with no person is weighed against the film's runtime first.
+  describe "a matched film and the file's length" do
+    defp film_found(runtime: minutes) do
+      stub_routes([
+        {"/search/movie",
+         %{
+           "results" => [
+             movie_search_result(%{
+               "id" => 550,
+               "title" => "Sample Movie",
+               "release_date" => "1999-10-15"
+             })
+           ]
+         }},
+        {"/movie/550", movie_detail(%{"runtime" => minutes})}
+      ])
+    end
+
+    defp film_file(duration_seconds, overrides \\ %{}),
+      do: %{payload_with_parsed(overrides) | duration_seconds: duration_seconds}
+
+    test "a file a fraction of the film's length goes to review with both lengths" do
+      film_found(runtime: 150)
+
+      assert {:needs_review, result} = Search.run(film_file(1440))
+      assert result.tmdb_id == 550
+      assert result.length_mismatch == %{duration_seconds: 1440, runtime_seconds: 9000}
+    end
+
+    test "a file near the film's length files normally" do
+      film_found(runtime: 150)
+
+      assert {:ok, result} = Search.run(film_file(9100))
+      assert result.length_mismatch == nil
+    end
+
+    test "a file that could not be probed files on its name" do
+      film_found(runtime: 150)
+
+      assert {:ok, _result} = Search.run(film_file(nil))
+    end
+
+    test "a film whose detail TMDB cannot give files on its name" do
+      stub_routes([
+        {"/search/movie",
+         %{
+           "results" => [
+             movie_search_result(%{
+               "id" => 550,
+               "title" => "Sample Movie",
+               "release_date" => "1999-10-15"
+             })
+           ]
+         }},
+        {"/movie/550", {:error, 500}}
+      ])
+
+      assert {:ok, _result} = Search.run(film_file(1440))
+    end
+
+    test "a film TMDB lists no runtime for files on its name" do
+      film_found(runtime: 0)
+
+      assert {:ok, _result} = Search.run(film_file(1440))
+    end
+
+    test "a bonus feature is short by nature and is not weighed" do
+      film_found(runtime: 150)
+
+      extra =
+        film_file(300, %{
+          file_path: "/media/Sample Movie (1999)/Extras/Making Of.mkv",
+          type: :extra,
+          title: "Making Of",
+          parent_title: "Sample Movie",
+          parent_year: 1999
+        })
+
+      assert {:ok, _result} = Search.run(extra)
+    end
+
+    test "a series match is not weighed" do
+      stub_search_tv([
+        tv_search_result(%{"id" => 1396, "name" => "Sample Show", "first_air_date" => "2008-01-20"})
+      ])
+
+      episode = film_file(60, %{title: "Sample Show", year: 2008, type: :tv, season: 1, episode: 1})
+
+      assert {:ok, _result} = Search.run(episode)
+    end
+
+    # The fake arrived through a grab: the grab's identity is an answer
+    # like any other, and its file is weighed the same way.
+    test "the grab's identity is weighed too" do
+      create_pursuit_with_target(%{
+        recipe_type: "tmdb",
+        tmdb_type: "movie",
+        status: "succeeded",
+        release_title: "Sample.Movie.1999.1080p.WEB-DL-GROUP",
+        tmdb_id: "550",
+        title: "Sample Movie",
+        year: 1999
+      })
+
+      stub_routes([
+        {"/search/movie", %{"results" => []}},
+        {"/movie/550", movie_detail(%{"runtime" => 150})}
+      ])
+
+      grabbed =
+        film_file(1440, %{
+          file_path: "/media/Sample.Movie.1999.1080p.WEB-DL-GROUP/readme/readme.mkv",
+          title: "Sample Movie Signed",
+          year: nil
+        })
+
+      assert {:needs_review, result} = Search.run(grabbed)
+      assert result.tmdb_id == 550
+      assert result.length_mismatch == %{duration_seconds: 1440, runtime_seconds: 9000}
+    end
+
+    test "a remembered title is weighed too" do
+      file =
+        create_pending_file(%{
+          parsed_title: "Sample Movie",
+          parsed_year: 1999,
+          parsed_type: "movie",
+          tmdb_id: nil,
+          tmdb_type: nil
+        })
+
+      {:ok, 1} =
+        MediaCentaur.Review.match([file.id], %{
+          tmdb_id: 550,
+          tmdb_type: "movie",
+          title: "Sample Movie",
+          year: "1999"
+        })
+
+      stub_get_movie(550, movie_detail(%{"runtime" => 150}))
+
+      assert {:needs_review, result} = Search.run(film_file(1440))
+      assert result.length_mismatch == %{duration_seconds: 1440, runtime_seconds: 9000}
+    end
+  end
 end

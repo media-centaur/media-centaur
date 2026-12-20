@@ -373,6 +373,24 @@ defmodule MediaCentaurWeb.ReviewLiveTest do
       assert html =~ "Adding it to the library failed. Approve it again to retry."
     end
 
+    test "a file far from its matched film's length gives both lengths, not a score", %{conn: conn} do
+      create_pending_file(%{
+        parsed_title: "Movie I",
+        parsed_type: "movie",
+        tmdb_id: 990_009,
+        tmdb_type: "movie",
+        match_title: "Movie I",
+        confidence: 1.0,
+        file_duration_seconds: 1440,
+        match_runtime_seconds: 9000
+      })
+
+      html = render(open(conn))
+
+      assert html =~ "Plays 24m, the film runs 2h 30m"
+      refute html =~ "100%"
+    end
+
     test "a match contradicting a grab names the title the grab wanted, not a score", %{conn: conn} do
       create_pending_file(%{
         parsed_title: "Movie I",

@@ -245,6 +245,108 @@ defmodule MediaCentaur.PipelineTest do
   # Error propagation
   # ---------------------------------------------------------------------------
 
+  # Campaign `episode-placement`, M8. The reported fake: a download named
+  # for a film, holding a 24-minute video. Discovery probes the file
+  # before it decides what the file is, and a matched film far from the
+  # file's length waits for a person.
+  describe "a file far from its matched film's length" do
+    defmodule ShortVideoRunner do
+      def run(_executable, _args) do
+        {Jason.encode!(%{
+           "streams" => [
+             %{"codec_type" => "video", "codec_name" => "h264", "width" => 1920, "height" => 1080}
+           ],
+           "format" => %{"duration" => "1440.0"}
+         }), 0}
+      end
+    end
+
+    setup do
+      Application.put_env(:media_centaur, :media_probe_runner, ShortVideoRunner)
+
+      stub_routes([
+        {"/search/movie",
+         %{
+           "results" => [
+             movie_search_result(%{
+               "id" => 550,
+               "title" => "Sample Movie",
+               "release_date" => "1999-10-15"
+             })
+           ]
+         }},
+        {"/search/tv", %{"results" => []}},
+        {"/movie/550", movie_detail(%{"runtime" => 150})}
+      ])
+
+      %{
+        payload: %Payload{
+          file_path: "/media/pipeline/Sample.Movie.1999.BluRay.mkv",
+          media_directory: "/media/pipeline"
+        }
+      }
+    end
+
+    test "waits in review with both lengths instead of being imported", %{payload: payload} do
+      Phoenix.PubSub.subscribe(MediaCentaur.PubSub, MediaCentaur.Topics.review_updates())
+
+      assert {:needs_review, _discovered} = Discovery.process(payload)
+      assert_receive {:file_added, %MediaCentaur.Review.Events.FileAdded{}}, 1000
+
+      assert [pending] = Review.list_pending_files()
+      assert Review.reason(pending) == :length_mismatch
+      assert {pending.file_duration_seconds, pending.match_runtime_seconds} == {1440, 9000}
+      assert Library.Files.list_all() == []
+    end
+
+    # A person's approval is the answer to what the file is: Import
+    # carries it out and does not weigh the length again.
+    test "is added when a person approves it", %{payload: payload} do
+      Phoenix.PubSub.subscribe(MediaCentaur.PubSub, MediaCentaur.Topics.review_updates())
+
+      assert {:needs_review, _discovered} = Discovery.process(payload)
+      assert_receive {:file_added, %MediaCentaur.Review.Events.FileAdded{}}, 1000
+
+      import_payload =
+        ImportProducer.build_payload(%{
+          file_path: payload.file_path,
+          media_dir: payload.media_directory,
+          tmdb_id: 550,
+          tmdb_type: :movie
+        })
+
+      assert {:ok, _result} = Import.process_payload(import_payload)
+      assert_receive {:entity_published, event}
+      assert {:ok, %Library.Movie{}, :new, _images} = Inbound.ingest(event)
+      assert Library.Files.linked?(payload.file_path)
+    end
+  end
+
+  # Import reads the length the probe stored; it does not probe.
+  describe "an episode's stored length" do
+    test "parks a file twice its episode's runtime" do
+      stub_routes([
+        {"/tv/1396/season/1", season_detail()},
+        {"/tv/1396", tv_detail()}
+      ])
+
+      path = "/media/pipeline/TV/Sample Show/Season 1/Sample.Show.S01E01.1080p.WEBRip.mkv"
+
+      MediaCentaur.TestFactory.describe_path(path, "/media/pipeline/TV", %{duration_seconds: 58 * 60 * 2})
+
+      import_payload =
+        ImportProducer.build_payload(%{
+          file_path: path,
+          media_dir: "/media/pipeline/TV",
+          tmdb_id: 1396,
+          tmdb_type: :tv
+        })
+
+      assert {:ok, result} = Import.process_payload(import_payload)
+      assert %{claimed_season: 1, claimed_episode: 1} = result.metadata.divert
+    end
+  end
+
   describe "error handling" do
     test "discovery search error: returns error, no WatchedFile, no PendingFile" do
       stub_tmdb_error("/search/movie", 500)

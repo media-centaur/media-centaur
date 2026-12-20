@@ -58,9 +58,10 @@ defmodule MediaCentaur.Library.MediaInfo do
   Probes a file that may not be linked yet and returns its
   `FileMediaInfo`, or `nil` when the probe is unavailable or fails.
 
-  Import calls this for every file before it decides where the file
-  belongs (`Pipeline.Import`), so the one probe serves the placement
-  (`EpisodeMapping.Runtime` reads the duration) and the More-info pane.
+  Discovery calls this for every file before anything decides what the
+  file is or where it belongs (`Pipeline.Discovery`), so the one probe
+  serves the match and the placement (`EpisodeMapping.Runtime` reads the
+  duration) and the More-info pane. Import reads the stored row.
   The row hangs off the file's presence, stamped here if the watcher has
   not stamped it yet.
   """

@@ -77,7 +77,8 @@ Identifies what a file is — parses the filename, searches TMDB, and decides if
 **Processing flow:**
 1. **Dedup check** — query `library_watched_files` directly (not through Library context) to skip already-linked files
 2. **Parse** — extract title, year, type, season, episode from the file path
-3. **Search** — a name a person answered in Review before takes that answer (`Review.remembered_match/3`, see *Remembered matches*); otherwise search TMDB and score confidence. Either way the match is checked against the grab that fetched the file (`Acquisition.GrabProvenance`). When the search cannot decide — nothing found, a tie, a guess below the threshold — and the file came from a grab of ours, the grab's identity answers, unless the search found a different title instead
+3. **Probe** — read the file's duration and stream facts once (`Library.MediaInfo.probe_file/2`); the stored row is what Import and the More-info pane read
+4. **Search** — a name a person answered in Review before takes that answer (`Review.remembered_match/3`, see *Remembered matches*); otherwise search TMDB and score confidence. Either way the match is weighed against what can contradict it (see *What can contradict a match*). When the search cannot decide — nothing found, a tie, a guess below the threshold — and the file came from a grab of ours, the grab's identity answers, unless the search found a different title instead
    - High confidence, or a remembered match → batcher emits `{:file_matched, ...}` to `"pipeline:matched"`
    - Low confidence → broadcast `{:needs_review, attrs}` to `"review:intake"`, stop
 
@@ -104,9 +105,20 @@ After ingest, `Library.Inbound` subscribes and handles: entity creation/linking,
 
 `Library.Inbound` then reports the file's **link outcome** on `"library:file_events"`: `{:file_linked, path}`, `{:file_parked, path}` (parked in the episode-mapping queue, no link by design), or `{:file_not_linked, %{file_path, media_dir, reason, match}}` (`{:ingest_failed, _}` — `{:ingest_failed, :no_link}` for an ingest that linked nothing — or `:crashed`). An import that fails before publishing never reaches the library, so `Import.handle_failed/2` reports `{:file_not_linked, %{reason: {:import_failed, reason}}}` itself. `match` is the `%{tmdb_id, tmdb_type}` the file was imported under. Every match ends in exactly one outcome.
 
+### What can contradict a match
+
+Whichever way `Stages.Search` answered (a remembered match, the search, the grab's identity), the match is weighed before it is approved:
+
+| Evidence | Contradiction | The review item's reason |
+|---|---|---|
+| The identity a grab of ours asked for (`Acquisition.GrabProvenance`) | the match is a different title of the same type | `:grab_conflict`, naming the title the grab wanted (`wanted_title`) |
+| The file's probed duration against the matched film's runtime (`EpisodeMapping.Runtime`, `TMDB.Store`) | under 60% or over 150% of the runtime | `:length_mismatch`, with both lengths (`file_duration_seconds`, `match_runtime_seconds`) |
+
+A contradicted match is `{:needs_review, …}`. Length is weighed only for a match that would otherwise be imported with no person, and only for a film: a bonus feature is short by nature and an episode's length is weighed at import. A file that could not be probed, a film with no runtime, or a detail TMDB cannot give says nothing. A person's approval in Review is the answer, and Import does not weigh a film's length again.
+
 ### Where a position is decided
 
-A match has two parts: the **identity** (TMDB type and id) and, for a TV file, the **position** (season and episode on TMDB's episode list). Discovery and Review decide identity only. Import probes the file (`Library.MediaInfo.probe_file/2`), and FetchMetadata gathers what the file's name claims, the file's duration and the claimed season's episode list, then asks `EpisodeMapping.Engine.place/3` ([ADR-086](../decisions/architecture/2026-12-15-086-episode-placement-is-decided-by-evidence.md)). FetchMetadata decides nothing itself:
+A match has two parts: the **identity** (TMDB type and id) and, for a TV file, the **position** (season and episode on TMDB's episode list). Discovery and Review decide identity only. Discovery probes the file once, after parsing it (`Library.MediaInfo.probe_file/2`); Import reads the stored duration and does not probe. FetchMetadata gathers what the file's name claims, the file's duration and the claimed season's episode list, then asks `EpisodeMapping.Engine.place/3` ([ADR-086](../decisions/architecture/2026-12-15-086-episode-placement-is-decided-by-evidence.md)). FetchMetadata decides nothing itself:
 
 | The file | Outcome |
 |---|---|
@@ -154,7 +166,7 @@ All stages are pure-function modules in `lib/media_centaur/pipeline/stages/`. Ea
 | Stage | Module | Used by | Purpose |
 |-------|--------|---------|---------|
 | Parse | `Stages.Parse` | Discovery, Import | Extracts title, year, type from file path via `Parser` |
-| Search | `Stages.Search` | Discovery | Takes a remembered match, or searches TMDB and scores confidence; decides approve/review |
+| Search | `Stages.Search` | Discovery | Takes a remembered match, or searches TMDB and scores confidence; weighs the match against what can contradict it (the grab's identity, a film's runtime against the file's length); decides approve/review |
 | FetchMetadata | `Stages.FetchMetadata` | Import | Reads TMDB details from the store (first contact for a new title), maps to domain metadata |
 | Ingest | `Stages.Ingest` | Import | Broadcasts entity event to `"pipeline:publish"` |
 

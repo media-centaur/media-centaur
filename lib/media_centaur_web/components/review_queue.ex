@@ -23,6 +23,7 @@ defmodule MediaCentaurWeb.Components.ReviewQueue do
   use MediaCentaurWeb, :html
 
   import MediaCentaurWeb.Components.Settings, only: [settings_input: 1, settings_select: 1]
+  import MediaCentaurWeb.LibraryFormatters, only: [format_human_duration: 1]
   import MediaCentaurWeb.ReviewHelpers
 
   alias MediaCentaurWeb.Components.Checkbox
@@ -101,7 +102,7 @@ defmodule MediaCentaurWeb.Components.ReviewQueue do
   attr :file, :map,
     required: true,
     doc:
-      "a `Review.PendingFile`: parsed title/season/episode, `file_path`, `media_directory`, the best guess (`tmdb_id`, `match_title`, `match_year`, `match_poster_path`, `confidence`, `candidates`), the title a contradicted grab wanted (`wanted_title`), `status`, `error_message`."
+      "a `Review.PendingFile`: parsed title/season/episode, `file_path`, `media_directory`, the best guess (`tmdb_id`, `match_title`, `match_year`, `match_poster_path`, `confidence`, `candidates`), the title a contradicted grab wanted (`wanted_title`), the two lengths of a file far from its matched film's (`file_duration_seconds`, `match_runtime_seconds`), `status`, `error_message`."
 
   attr :ticked, :boolean, default: false
   attr :selectable, :boolean, default: true, doc: "false for an importing item: no tick, not a control."
@@ -376,6 +377,12 @@ defmodule MediaCentaurWeb.Components.ReviewQueue do
 
   defp reason_text(:low_confidence, file), do: "Unsure · #{round((file.confidence || 0) * 100)}%"
   defp reason_text(:grab_conflict, file), do: "Grab wanted #{file.wanted_title}"
+
+  defp reason_text(:length_mismatch, file),
+    do:
+      "Plays #{format_human_duration(file.file_duration_seconds)}, " <>
+        "the film runs #{format_human_duration(file.match_runtime_seconds)}"
+
   defp reason_text(:dismissed, _file), do: "Dismissed"
   defp reason_text(reason, _file), do: reason_label(reason)
 

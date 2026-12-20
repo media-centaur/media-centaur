@@ -9,6 +9,7 @@ defmodule MediaCentaur.EpisodeMapping do
       Model,
       Placement,
       Resolution,
+      Runtime,
       ShowReview,
       Spine,
       SpineNode,

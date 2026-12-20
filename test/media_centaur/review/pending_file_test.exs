@@ -54,6 +54,36 @@ defmodule MediaCentaur.Review.PendingFileTest do
     end
   end
 
+  # Campaign `episode-placement`, M8: a row can hold what contradicts its
+  # match (the two lengths). A fresh answer replaces the old evidence.
+  describe "the lengths that contradict a match" do
+    @lengths %{file_duration_seconds: 1440, match_runtime_seconds: 9000}
+
+    test "are stored with the item" do
+      {:ok, file} = Review.add_pending_file(Map.merge(@valid_attrs, @lengths))
+
+      assert {file.file_duration_seconds, file.match_runtime_seconds} == {1440, 9000}
+      assert Review.reason(file) == :length_mismatch
+    end
+
+    test "go when discovery runs again and finds nothing against the match" do
+      {:ok, _file} = Review.add_pending_file(Map.merge(@valid_attrs, @lengths))
+      {:ok, again} = Review.add_pending_file(@valid_attrs)
+
+      assert {again.file_duration_seconds, again.match_runtime_seconds} == {nil, nil}
+    end
+
+    test "go when a person matches the item to a title" do
+      {:ok, file} = Review.add_pending_file(Map.merge(@valid_attrs, @lengths))
+
+      {:ok, 1} =
+        Review.match([file.id], %{tmdb_id: 990_001, tmdb_type: "movie", title: "Movie A", year: "2010"})
+
+      matched = Repo.get!(Review.PendingFile, file.id)
+      assert {matched.file_duration_seconds, matched.match_runtime_seconds} == {nil, nil}
+    end
+  end
+
   describe "approve/1" do
     test "transitions status from :pending to :approved" do
       pending_file = Review.create_pending_file!(@valid_attrs)

@@ -7,18 +7,26 @@ defmodule MediaCentaur.Pipeline.Stages.Search do
   decide and the file came from a grab of ours, the grab's identity
   answers (`answer_from_grab/2`).
 
-  Returns `{:ok, payload}` when confidence >= threshold (auto-approved),
-  `{:needs_review, payload}` when confidence is low or no results found,
+  Whichever of the three answered, the match is then weighed against the
+  evidence that can contradict it (`weigh/2`): the identity a grab of
+  ours asked for, and the file's length against the matched film's
+  runtime (`EpisodeMapping.Runtime`). A contradicted match waits for a
+  person, and the payload carries what contradicted it.
+
+  Returns `{:ok, payload}` when confidence >= threshold and nothing
+  contradicts the match (auto-approved), `{:needs_review, payload}` when
+  confidence is low, no results were found or the match is contradicted,
   or `{:error, reason}` on TMDB API failure.
   """
   require MediaCentaur.Log, as: Log
 
   alias MediaCentaur.DateUtil
+  alias MediaCentaur.EpisodeMapping.Runtime
   alias MediaCentaur.Parser
   alias MediaCentaur.Pipeline.Payload
   alias MediaCentaur.Acquisition
   alias MediaCentaur.Review
-  alias MediaCentaur.TMDB.{Client, Confidence, TitleIdentity}
+  alias MediaCentaur.TMDB.{Client, Confidence, Mapper, Store, TitleIdentity}
 
   @behaviour MediaCentaur.Pipeline.Stage
 
@@ -32,15 +40,67 @@ defmodule MediaCentaur.Pipeline.Stages.Search do
     else
       search_type = Parser.effective_media_type(parsed)
 
-      case Review.remembered_match(search_title, search_type, search_year) do
-        nil ->
-          payload |> search_tmdb(search_title, search_year, search_type) |> answer_from_grab(payload)
+      answer =
+        case Review.remembered_match(search_title, search_type, search_year) do
+          nil ->
+            payload |> search_tmdb(search_title, search_year, search_type) |> answer_from_grab(payload)
 
-        remembered ->
-          apply_remembered(payload, remembered)
-      end
+          remembered ->
+            apply_remembered(payload, remembered)
+        end
+
+      weigh(answer, payload)
     end
   end
+
+  # Every answer passes here, so no way of answering skips the evidence.
+  # The grab's identity is weighed against any match, an undecided one
+  # included: the review row then names the title the grab wanted. The
+  # length is weighed only for a match that would be imported with no
+  # person, which is the one a wrong file would slip through.
+  defp weigh({outcome, %Payload{tmdb_id: tmdb_id} = matched}, payload)
+       when outcome in [:ok, :needs_review] and not is_nil(tmdb_id) do
+    wanted_title = grab_conflict(payload, matched)
+    length_mismatch = if outcome == :ok and is_nil(wanted_title), do: length_mismatch(matched)
+
+    cond do
+      wanted_title -> {:needs_review, %{matched | wanted_title: wanted_title}}
+      length_mismatch -> {:needs_review, %{matched | length_mismatch: length_mismatch}}
+      true -> {outcome, matched}
+    end
+  end
+
+  defp weigh(answer, _payload), do: answer
+
+  # A file far from the matched film's length is not that film: the
+  # reported case was a 24-minute video in a download named for a film of
+  # two and a half hours. Both lengths when they contradict, else nil. A
+  # bonus feature is short by nature; a series has no length of its own
+  # (an episode's is weighed at import, `EpisodeMapping.Engine`); a file
+  # that could not be probed, a film with no runtime and a detail TMDB
+  # cannot give say nothing, and the file is filed on its name.
+  defp length_mismatch(%Payload{
+         tmdb_type: :movie,
+         tmdb_id: tmdb_id,
+         duration_seconds: duration_seconds,
+         parsed: %{type: type}
+       })
+       when is_integer(duration_seconds) and type != :extra do
+    with {:ok, %{payload: detail}} <- Store.ensure({tmdb_id, :movie}),
+         runtime_seconds = Mapper.minutes_to_seconds(detail["runtime"]),
+         :contradicts <- Runtime.verdict(duration_seconds, runtime_seconds) do
+      Log.warning(
+        :pipeline,
+        "file plays #{duration_seconds}s but tmdb:#{tmdb_id} runs #{runtime_seconds}s — sending to review"
+      )
+
+      %{duration_seconds: duration_seconds, runtime_seconds: runtime_seconds}
+    else
+      _silent_or_unknown -> nil
+    end
+  end
+
+  defp length_mismatch(_matched), do: nil
 
   defp search_tmdb(payload, search_title, search_year, search_type) do
     Log.info(:pipeline, "searching TMDB — #{search_title} (#{search_type})")
@@ -102,29 +162,25 @@ defmodule MediaCentaur.Pipeline.Stages.Search do
   defp grab_among_found?(_wanted, _searched), do: false
 
   # A person answered this name in Review before (`Review.RememberedMatch`):
-  # their answer stands in for the search. It is still checked against the
-  # grab that fetched the file, like any match.
+  # their answer stands in for the search. It is still weighed against the
+  # evidence, like any match (`weigh/2`).
   defp apply_remembered(payload, remembered) do
     Log.info(
       :pipeline,
       "remembered match for #{inspect(remembered.parsed_title)} — tmdb:#{remembered.tmdb_id}"
     )
 
-    updated = %{
-      payload
-      | tmdb_id: remembered.tmdb_id,
-        tmdb_type: String.to_existing_atom(remembered.tmdb_type),
-        confidence: 1.0,
-        match_title: remembered.match_title,
-        match_year: remembered.match_year,
-        match_poster_path: remembered.match_poster_path,
-        candidates: []
-    }
-
-    case grab_conflict(payload, updated) do
-      nil -> {:ok, updated}
-      wanted_title -> {:needs_review, %{updated | wanted_title: wanted_title}}
-    end
+    {:ok,
+     %{
+       payload
+       | tmdb_id: remembered.tmdb_id,
+         tmdb_type: String.to_existing_atom(remembered.tmdb_type),
+         confidence: 1.0,
+         match_title: remembered.match_title,
+         match_year: remembered.match_year,
+         match_poster_path: remembered.match_poster_path,
+         candidates: []
+     }}
   end
 
   defp apply_match(payload, {result, score, title_key}, top_matches) do
@@ -164,10 +220,7 @@ defmodule MediaCentaur.Pipeline.Stages.Search do
           candidates: top_matches
       }
 
-    wanted_title = grab_conflict(payload, updated)
-
     cond do
-      wanted_title -> {:needs_review, %{updated | wanted_title: wanted_title}}
       score < Confidence.threshold() -> {:needs_review, updated}
       tied? and not resolvable_tie? -> {:needs_review, updated}
       true -> {:ok, updated}

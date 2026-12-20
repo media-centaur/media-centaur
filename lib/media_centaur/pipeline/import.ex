@@ -8,6 +8,10 @@ defmodule MediaCentaur.Pipeline.Import do
 
   Processing flow: parse → check disk space → fetch_metadata → publish.
 
+  Import does not probe the file: Discovery did, before the match was
+  decided, and Import reads the duration that probe stored
+  (`Library.MediaInfo`). A file with none is placed on its name.
+
   The Ingest stage broadcasts `{:entity_published, event}` to
   `"pipeline:publish"`. `Library.Inbound` subscribes and creates all
   library records, links files, queues images, and reports the file's
@@ -109,7 +113,7 @@ defmodule MediaCentaur.Pipeline.Import do
   @doc """
   Processes a single payload through the Import pipeline.
 
-  Parses the file path, probes the file, checks disk space, fetches full TMDB metadata,
+  Parses the file path, reads its stored duration, checks disk space, fetches full TMDB metadata,
   and ingests into the library.
 
   Returns `{:ok, payload}` or `{:error, reason}`.
@@ -124,11 +128,10 @@ defmodule MediaCentaur.Pipeline.Import do
     # title to one and a bonus feature to the other.
     parsed = Parser.parse(payload.file_path, extras_dirs: Config.extras_dirs())
 
-    # The file is probed once, here, before anything decides where it
-    # belongs: its duration is evidence for episode placement
-    # (`FetchMetadata`), and the stored result is what the More-info pane
-    # shows. A probe that cannot run leaves the duration unknown.
-    payload = %{payload | parsed: parsed, duration_seconds: probed_duration(payload)}
+    # The file's duration is evidence for episode placement
+    # (`FetchMetadata`). Discovery probed the file; this reads what it
+    # stored. An unknown duration says nothing.
+    payload = %{payload | parsed: parsed, duration_seconds: stored_duration(payload.file_path)}
 
     with :ok <- check_disk_space(payload.media_directory),
          {:ok, payload} <- Stage.run(:fetch_metadata, FetchMetadata, payload) do
@@ -136,10 +139,10 @@ defmodule MediaCentaur.Pipeline.Import do
     end
   end
 
-  defp probed_duration(%Payload{file_path: file_path, media_directory: media_directory}) do
-    case MediaInfo.probe_file(file_path, media_directory) do
-      %{duration_seconds: duration_seconds} -> duration_seconds
-      nil -> nil
+  defp stored_duration(file_path) do
+    case MediaInfo.by_paths([file_path]) do
+      %{^file_path => %{duration_seconds: duration_seconds}} -> duration_seconds
+      %{} -> nil
     end
   end
 

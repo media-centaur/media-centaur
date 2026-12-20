@@ -1,7 +1,12 @@
 defmodule MediaCentaur.EpisodeMapping.Runtime do
   @moduledoc """
   Judges a file's **duration** (its playing time, from the probe) against
-  an episode's **runtime** (TMDB's length of it).
+  a **runtime** (TMDB's length of an episode or a film).
+
+  Two callers ask `verdict/2`, with one band. Episode placement
+  (`EpisodeMapping.Engine`) asks whether a file can be the episode it is
+  placed on. `Pipeline.Stages.Search` asks whether a file can be the film
+  it matched: a video a fraction of a film's length is not that film.
 
   Runtime is a veto, never a proposal: many episodes share a runtime, so
   a duration cannot name an episode, but a duration far from an episode's

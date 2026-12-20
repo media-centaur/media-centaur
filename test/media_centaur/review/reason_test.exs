@@ -30,6 +30,20 @@ defmodule MediaCentaur.Review.ReasonTest do
       assert Review.reason(file) == :grab_conflict
     end
 
+    # A matched film whose file is far from its runtime waits for a person
+    # whatever its score; the row gives both lengths.
+    test "a file far from its matched film's length is :length_mismatch" do
+      file = %{
+        tmdb_id: 123,
+        confidence: 1.0,
+        candidates: [],
+        file_duration_seconds: 1440,
+        match_runtime_seconds: 9000
+      }
+
+      assert Review.reason(file) == :length_mismatch
+    end
+
     # An approved item stays in the queue until the library reports its
     # file linked; until then it is importing, whatever its match looked like.
     test "an approved file is :importing" do

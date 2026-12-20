@@ -39,6 +39,12 @@ defmodule MediaCentaur.Review.PendingFile do
     # (`Pipeline.Stages.Search`); the row's reason names it.
     field :wanted_title, :string
 
+    # The file's playing time and the matched film's runtime, in seconds,
+    # when the file is far from the film's length
+    # (`Pipeline.Stages.Search`); the row's reason gives both.
+    field :file_duration_seconds, :integer
+    field :match_runtime_seconds, :integer
+
     # All scored candidates (JSON array of maps)
     field :candidates, {:array, :map}
 
@@ -50,6 +56,11 @@ defmodule MediaCentaur.Review.PendingFile do
 
     timestamps()
   end
+
+  # What contradicts the row's match. A fresh answer — discovery running
+  # again, a person's match — replaces it, so every changeset that takes
+  # one clears these together.
+  @evidence_fields [:wanted_title, :file_duration_seconds, :match_runtime_seconds]
 
   @parsed_fields [:parsed_title, :parsed_year, :parsed_type, :parsed_season, :parsed_episode]
 
@@ -68,8 +79,8 @@ defmodule MediaCentaur.Review.PendingFile do
     :match_year,
     :match_poster_path,
     :candidates,
-    :wanted_title,
     :error_message
+    | @evidence_fields
   ]
 
   @doc """
@@ -162,7 +173,7 @@ defmodule MediaCentaur.Review.PendingFile do
     pending_file
     |> cast(attrs, [:tmdb_id, :tmdb_type, :confidence, :match_title, :match_year, :match_poster_path])
     |> put_change(:candidates, [])
-    |> put_change(:wanted_title, nil)
+    |> clear_evidence()
     |> approve_changeset()
   end
 
@@ -173,8 +184,10 @@ defmodule MediaCentaur.Review.PendingFile do
   """
   def rediscovered_changeset(%__MODULE__{error_message: nil} = pending_file, attrs) do
     pending_file
+    |> change()
+    |> clear_evidence()
     |> cast(
-      attrs |> Map.put_new(:candidates, []) |> Map.put_new(:wanted_title, nil),
+      Map.put_new(attrs, :candidates, []),
       @create_fields -- [:file_path, :media_directory, :error_message]
     )
     |> validate_status(:pending)
@@ -185,6 +198,8 @@ defmodule MediaCentaur.Review.PendingFile do
     |> cast(attrs, @parsed_fields)
     |> validate_status(:pending)
   end
+
+  defp clear_evidence(changeset), do: Enum.reduce(@evidence_fields, changeset, &put_change(&2, &1, nil))
 
   defp validate_status(changeset, expected) do
     current = get_field(changeset, :status)

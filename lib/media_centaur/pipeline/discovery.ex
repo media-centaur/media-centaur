@@ -3,7 +3,13 @@ defmodule MediaCentaur.Pipeline.Discovery do
   Broadway pipeline that identifies what a file is — parses the filename,
   searches TMDB, and determines if it's a match or needs review.
 
-  Processing flow: dedup check → parse → search.
+  Processing flow: dedup check → parse → probe → search.
+
+  The file is probed once, here, before anything decides what it is or
+  where it belongs: its duration is evidence for the match (`Search`
+  weighs a film's runtime against it) and for episode placement at
+  import, and the stored result is what the More-info pane shows. A
+  probe that cannot run leaves the duration unknown.
   High-confidence matches emit `{:file_matched, ...}` to `"pipeline:matched"`.
   Low-confidence matches stop at needs_review for human approval.
 
@@ -18,6 +24,7 @@ defmodule MediaCentaur.Pipeline.Discovery do
 
   alias MediaCentaur.DateUtil
   alias MediaCentaur.Library
+  alias MediaCentaur.Library.MediaInfo
   alias MediaCentaur.Pipeline.{Payload, Stage}
   alias MediaCentaur.Pipeline.Stages.{Parse, Search}
   alias MediaCentaur.EpisodeMapping
@@ -152,10 +159,19 @@ defmodule MediaCentaur.Pipeline.Discovery do
 
   defp run_discovery(payload) do
     with {:ok, payload} <- Stage.run(:parse, Parse, payload) do
-      result = Stage.run(:search, Search, payload)
-      result
+      Stage.run(:search, Search, %{payload | duration_seconds: probed_duration(payload)})
     end
   end
+
+  defp probed_duration(%Payload{file_path: file_path, media_directory: media_directory})
+       when is_binary(media_directory) do
+    case MediaInfo.probe_file(file_path, media_directory) do
+      %{duration_seconds: duration_seconds} -> duration_seconds
+      nil -> nil
+    end
+  end
+
+  defp probed_duration(%Payload{}), do: nil
 
   defp handle_needs_review(payload) do
     :telemetry.execute([:media_centaur, :pipeline, :needs_review], %{}, %{
@@ -183,7 +199,9 @@ defmodule MediaCentaur.Pipeline.Discovery do
       match_year: payload.match_year,
       match_poster_path: payload.match_poster_path,
       candidates: normalize_candidates(payload.candidates),
-      wanted_title: payload.wanted_title
+      wanted_title: payload.wanted_title,
+      file_duration_seconds: payload.length_mismatch && payload.length_mismatch.duration_seconds,
+      match_runtime_seconds: payload.length_mismatch && payload.length_mismatch.runtime_seconds
     })
   end
 

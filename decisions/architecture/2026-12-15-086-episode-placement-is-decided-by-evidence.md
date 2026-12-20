@@ -91,3 +91,25 @@ files, where the extra number is as often a special. A shifted release
 of equal-length, untitled episodes is therefore caught only once enough
 of its files are in the library for a length to contradict
 (`Models.Shift`).
+
+## Amendment 2026-12-20: the probe runs in Discovery, and a film is weighed too
+
+"Import probes each file before it places it" no longer holds. A user
+reported an automatically grabbed fake: a download named for a film,
+holding a real video of 24 minutes against a film of about 150. A
+film has no position, so a file far from a film's length is evidence
+about which title the file is, and that is decided in Discovery
+(`Pipeline.Stages.Search`), before import.
+
+* Discovery probes each file once, after parsing it. Import reads the
+  stored duration and does not probe; a file with none is placed on its
+  name.
+* `Search` weighs a match that would be imported with no person against
+  the matched film's runtime, with the same band
+  (`EpisodeMapping.Runtime.verdict/2`). A contradiction sends the file
+  to Review with both lengths (`Review.reason/1`: `:length_mismatch`).
+  A bonus feature and a series match are not weighed there.
+* A person's approval in Review adds the file. Import does not weigh a
+  film's length.
+* Movies already in the library are not judged again (owner,
+  2026-12-20).

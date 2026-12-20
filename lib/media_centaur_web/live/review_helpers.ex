@@ -26,6 +26,7 @@ defmodule MediaCentaurWeb.ReviewHelpers do
   def reason_text_class(:low_confidence), do: "text-warning"
   def reason_text_class(:tied), do: "text-info"
   def reason_text_class(:grab_conflict), do: "text-warning"
+  def reason_text_class(:length_mismatch), do: "text-warning"
   def reason_text_class(:importing), do: "text-base-content/60"
   def reason_text_class(:not_added), do: "text-error"
 

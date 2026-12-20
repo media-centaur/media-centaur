@@ -28,7 +28,9 @@ defmodule MediaCentaurWeb.Storybook.Review.QueueItem do
         candidates: [],
         status: :pending,
         error_message: nil,
-        wanted_title: nil
+        wanted_title: nil,
+        file_duration_seconds: nil,
+        match_runtime_seconds: nil
       },
       overrides
     )
@@ -88,6 +90,29 @@ defmodule MediaCentaurWeb.Storybook.Review.QueueItem do
               match_year: "2003",
               confidence: 1.05,
               wanted_title: "Movie J"
+            })
+        }
+      },
+      %Variation{
+        id: :length_mismatch,
+        description:
+          "Matched a film, but the file is far from the film's length; both lengths are the reason",
+        attributes: %{
+          id: "item-length-mismatch",
+          file:
+            file(%{
+              parsed_title: "Movie I",
+              parsed_year: 2003,
+              parsed_type: "movie",
+              parsed_season: nil,
+              parsed_episode: nil,
+              tmdb_id: 990_009,
+              tmdb_type: "movie",
+              match_title: "Movie I",
+              match_year: "2003",
+              confidence: 1.0,
+              file_duration_seconds: 1440,
+              match_runtime_seconds: 9000
             })
         }
       },
