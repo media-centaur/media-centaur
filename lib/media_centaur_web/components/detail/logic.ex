@@ -10,6 +10,8 @@ defmodule MediaCentaurWeb.Components.Detail.Logic do
 
   import MediaCentaurWeb.LibraryFormatters, only: [format_human_duration: 1]
 
+  alias MediaCentaur.Format
+  alias MediaCentaur.Library.EpisodeOrder
   alias MediaCentaur.Library.ProgressRecords
   alias MediaCentaur.Library.TitleProgress
   alias MediaCentaurWeb.Components.Detail.Facet
@@ -148,17 +150,19 @@ defmodule MediaCentaurWeb.Components.Detail.Logic do
   def playback_props(entity, _unstarted), do: {"Play", entity.id}
 
   defp next_label(verb, %{type: :tv_series} = entity, item_id) do
-    found =
-      Enum.find_value(entity.seasons || [], fn season ->
-        Enum.find_value(season.episodes || [], fn episode ->
-          if episode.id == item_id, do: {season.season_number, episode.episode_number}
-        end)
-      end)
+    case EpisodeOrder.item_for(entity, item_id) do
+      %{season_number: 1, episode_number: first, episode_count: 1} when is_integer(first) ->
+        "#{verb} Episode #{first}"
 
-    case found do
-      {1, episode_number} -> "#{verb} Episode #{episode_number}"
-      {season_number, episode_number} -> "#{verb} S#{season_number}E#{episode_number}"
-      nil -> verb
+      %{season_number: 1, episode_number: first, episode_count: count} when is_integer(first) ->
+        "#{verb} Episodes #{Format.episode_numbers(first, count)}"
+
+      %{season_number: season, episode_number: first, episode_count: count}
+      when is_integer(season) and is_integer(first) ->
+        "#{verb} #{Format.episode_range_label(season, first, count)}"
+
+      _unplaced ->
+        verb
     end
   end
 

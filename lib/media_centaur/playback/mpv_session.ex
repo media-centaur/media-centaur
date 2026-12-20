@@ -58,6 +58,8 @@ defmodule MediaCentaur.Playback.MpvSession do
   use GenServer
   require MediaCentaur.Log, as: Log
 
+  alias MediaCentaur.Format
+
   alias MediaCentaur.Playback.{
     Chain,
     Command,
@@ -517,7 +519,7 @@ defmodule MediaCentaur.Playback.MpvSession do
 
         Log.info(
           :playback,
-          "queued next episode — S#{entry.season_number}E#{entry.episode_number} #{Path.basename(entry.content_url)}"
+          "queued next episode — #{entry_label(entry)} #{Path.basename(entry.content_url)}"
         )
 
         %{state | pending_next: entry}
@@ -545,7 +547,7 @@ defmodule MediaCentaur.Playback.MpvSession do
       {:ok, entry} ->
         Log.info(
           :playback,
-          "advanced to S#{entry.season_number}E#{entry.episode_number} — #{Path.basename(content_url)}"
+          "advanced to #{entry_label(entry)} — #{Path.basename(content_url)}"
         )
 
         state = reset_for_file(state, entry)
@@ -721,11 +723,20 @@ defmodule MediaCentaur.Playback.MpvSession do
         entity_name: entry.entity_name,
         season_number: entry.season_number,
         episode_number: entry.episode_number,
+        episode_count: entry.episode_count,
         episode_name: entry.episode_name,
         content_url: entry.content_url
       }
     })
   end
+
+  # An entry in a log line: its episode range, or nothing for an entry
+  # the library has no numbers for.
+  defp entry_label(%Entry{season_number: season, episode_number: episode, episode_count: count})
+       when is_integer(season) and is_integer(episode),
+       do: Format.episode_range_label(season, episode, count)
+
+  defp entry_label(%Entry{}), do: ""
 
   # --- Observation ---
 

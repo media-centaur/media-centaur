@@ -71,7 +71,7 @@ defmodule MediaCentaur.Repo.DataMigrations.SeriesWatchPositionsTest do
   # The item Play offers after the upgrade, read the way the app reads it.
   defp title_progress(profile, series, episodes) do
     TitleProgress.compute(
-      Enum.map(episodes, &%{id: &1.id, key: episode_key(&1)}),
+      Enum.map(episodes, &%{id: &1.id, key: episode_key(&1), size: 1}),
       SeriesWatchPositions.get(profile.id, series.id),
       ProgressRecords.list_for_container(profile.id, :tv_series, series.id)
     )
@@ -290,7 +290,7 @@ defmodule MediaCentaur.Repo.DataMigrations.SeriesWatchPositionsTest do
       assert position.order_key == MovieOrder.order_key(earlier)
 
       # Story order is undated, earlier, later: the next movie is the later one.
-      ordered_set = Enum.map([undated, earlier, later], &%{id: &1.id, key: MovieOrder.order_key(&1)})
+      ordered_set = Enum.map([undated, earlier, later], &MovieOrder.ordered_item/1)
       rows = ProgressRecords.list_for_container(profile.id, :movie_series, collection.id)
       assert %{next: %{item_id: next_id}} = TitleProgress.compute(ordered_set, position, rows)
       assert next_id == later.id

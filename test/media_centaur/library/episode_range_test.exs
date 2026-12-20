@@ -11,12 +11,16 @@ defmodule MediaCentaur.Library.EpisodeRangeTest do
 
   alias MediaCentaur.Library.{
     Deletion,
+    EntityShape,
     Episode,
+    EpisodeOrder,
     Episodes,
     ExternalIds,
     PlayableItem,
     PlayableItems,
-    ProgressRecords
+    ProgressRecords,
+    SeriesWatchPositions,
+    TitleProgress
   }
 
   alias MediaCentaur.Pipeline.EntityImageContext
@@ -42,6 +46,9 @@ defmodule MediaCentaur.Library.EpisodeRangeTest do
     sixth = create_episode(%{season_id: season.id, episode_number: 6, name: "The Story (1)"})
     %{series: series, season: season, sixth: sixth}
   end
+
+  # `%{series => progress}` keyed by the record, so a test can pin it.
+  defp pin_key(progresses, series), do: %{series => Map.fetch!(progresses, series.id)}
 
   defp seventh(season), do: Repo.get_by!(Episode, season_id: season.id, episode_number: 7)
 
@@ -191,6 +198,68 @@ defmodule MediaCentaur.Library.EpisodeRangeTest do
     end
   end
 
+  describe "the ordered set" do
+    setup %{sixth: sixth, season: season, series: series} do
+      fifth =
+        create_episode(%{
+          season_id: season.id,
+          episode_number: 5,
+          content_url: "/media/sample/Sample.Show.S06E05.mkv"
+        })
+
+      eighth =
+        create_episode(%{
+          season_id: season.id,
+          episode_number: 8,
+          content_url: "/media/sample/Sample.Show.S06E08.mkv"
+        })
+
+      item = link_range(sixth)
+
+      expected = [
+        %{id: fifth.id, key: EpisodeOrder.order_key(6, 5), size: 1},
+        %{id: sixth.id, key: EpisodeOrder.order_key(6, 6), size: 2},
+        %{id: eighth.id, key: EpisodeOrder.order_key(6, 8), size: 1}
+      ]
+
+      %{
+        item: item,
+        eighth: eighth,
+        expected: expected,
+        series: series,
+        actor: Actor.new(create_profile().id)
+      }
+    end
+
+    test "holds the item once, at its first episode, read from the series' records",
+         %{series: series, expected: expected} do
+      {:ok, record} = Library.Containers.fetch_with_associations(:tv_series, series.id)
+      entity = EntityShape.to_entity_view(record, :tv_series)
+
+      assert TitleProgress.ordered_set(entity) == expected
+    end
+
+    test "is the same set in the bulk read", %{series: series, expected: expected} do
+      assert Episodes.ordered_items_by_tv_series([series.id]) == %{series.id => expected}
+    end
+
+    test "finishing the item moves the series watch position to its last episode, and next follows it",
+         %{series: series, sixth: sixth, eighth: eighth, actor: actor} do
+      {:ok, progress} =
+        ProgressRecords.find_or_create_for_container(actor.profile_id, :episode, sixth.id)
+
+      {:ok, _finished} = ProgressRecords.finish(progress, 2540.0, actor)
+
+      assert %{order_key: key} = SeriesWatchPositions.get(actor.profile_id, series.id)
+      assert key == EpisodeOrder.order_key(6, 7)
+
+      assert %{^series => %TitleProgress{next: %{item_id: next_id}, before_next: 3, total: 4}} =
+               pin_key(ProgressRecords.title_progresses(actor.profile_id, [series.id]), series)
+
+      assert next_id == eighth.id
+    end
+  end
+
   describe "deletion" do
     test "removing the item's file removes every episode it covered", %{sixth: sixth, series: series} do
       link_range(sixth)
@@ -202,7 +271,7 @@ defmodule MediaCentaur.Library.EpisodeRangeTest do
       assert Library.Containers.fetch(:tv_series, series.id) == {:error, :not_found}
     end
 
-    test "a covered episode another item still covers stays", %{sixth: sixth, season: season} do
+    test "a covered episode that another item covers stays", %{sixth: sixth, season: season} do
       link_range(sixth)
       {:ok, own} = PlayableItems.find_or_create_for_range(seventh(season), 1)
 

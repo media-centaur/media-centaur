@@ -753,7 +753,7 @@ defmodule MediaCentaur.Library.ProgressRecords do
     |> Repo.all()
     |> Map.new(fn {container_id, row} ->
       row = row |> attach_leaf(kind, container_id) |> Progress.overlay_in_memory()
-      {container_id, TitleProgress.compute([%{id: container_id, key: []}], nil, [row])}
+      {container_id, TitleProgress.compute([TitleProgress.single_item(container_id)], nil, [row])}
     end)
   end
 
@@ -815,8 +815,7 @@ defmodule MediaCentaur.Library.ProgressRecords do
     |> Repo.all()
     |> Enum.group_by(& &1.movie_series_id)
     |> Map.new(fn {series_id, movies} ->
-      {series_id,
-       movies |> MovieOrder.sort_movies() |> Enum.map(&%{id: &1.id, key: MovieOrder.order_key(&1)})}
+      {series_id, movies |> MovieOrder.sort_movies() |> Enum.map(&MovieOrder.ordered_item/1)}
     end)
   end
 end

@@ -41,9 +41,10 @@ defmodule MediaCentaur.Library.TitleProgress do
     * An item skipped over is not returned to; the title is complete when
       the position reaches the final item, whatever is unmarked.
     * The position stores an order key, so deleting finished items does
-      not move next. `before_next` and `total` count the items in the
-      ordered set — those with a file — so with finished items deleted the
-      measure reads near the start of what remains.
+      not move next. `before_next` and `total` measure the items in the
+      ordered set — those with a file — each by its `size`, so an item
+      covering two episodes counts two, and with finished items deleted
+      the measure reads near the start of what remains.
     * A viewing older than the position is not resumed by step 1, but it
       still gives next its offset when next reaches that item.
     * A single-item title has no position: it is in progress while its
@@ -63,7 +64,12 @@ defmodule MediaCentaur.Library.TitleProgress do
   @enforce_keys [:state, :before_next, :total]
   defstruct [:state, :next, :before_next, :total, :last_watched_at]
 
-  @type item :: %{id: Ecto.UUID.t(), key: [String.t()]}
+  @typedoc """
+  An item of the ordered set: the leaf it sits at, its order key, and its
+  `size` — the number of episodes it covers, 1 for anything but an
+  episode range.
+  """
+  @type item :: %{id: Ecto.UUID.t(), key: [String.t()], size: pos_integer()}
   @type next :: %{item_id: Ecto.UUID.t(), offset_seconds: float(), duration_seconds: float()}
   @type t :: %__MODULE__{
           state: :unstarted | :in_progress | :complete,
@@ -80,8 +86,12 @@ defmodule MediaCentaur.Library.TitleProgress do
   @spec ordered_set(map()) :: [item()]
   def ordered_set(%{type: :tv_series} = entity), do: EpisodeOrder.ordered_items(entity)
   def ordered_set(%{type: :movie_series} = entity), do: MovieOrder.ordered_items(entity)
-  def ordered_set(%{id: id, content_url: url}) when is_binary(url), do: [%{id: id, key: []}]
+  def ordered_set(%{id: id, content_url: url}) when is_binary(url), do: [single_item(id)]
   def ordered_set(_entity), do: []
+
+  @doc "The ordered set of a title that is one item: a movie, a video."
+  @spec single_item(Ecto.UUID.t()) :: item()
+  def single_item(id), do: %{id: id, key: [], size: 1}
 
   @doc "The title progress of an entity view; see `compute/3`."
   @spec for_entity(map(), map() | nil, [map()]) :: t()
@@ -101,7 +111,7 @@ defmodule MediaCentaur.Library.TitleProgress do
       state: state(next_item, position, rows_by_id),
       next: next_item && next(next_item, rows_by_id),
       before_next: before_next(items, next_item),
-      total: length(items),
+      total: size(items),
       last_watched_at: last_watched_at(position, viewings)
     }
   end
@@ -185,8 +195,10 @@ defmodule MediaCentaur.Library.TitleProgress do
     }
   end
 
-  defp before_next(items, nil), do: length(items)
-  defp before_next(items, item), do: Enum.find_index(items, &(&1.id == item.id))
+  defp before_next(items, nil), do: size(items)
+  defp before_next(items, item), do: items |> Enum.take_while(&(&1.id != item.id)) |> size()
+
+  defp size(items), do: Enum.sum_by(items, & &1.size)
 
   defp last_watched_at(position, viewings) do
     [position && position.finished_at | Enum.map(viewings, fn {_item, row} -> row.last_watched_at end)]

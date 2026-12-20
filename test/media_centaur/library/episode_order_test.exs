@@ -5,115 +5,104 @@ defmodule MediaCentaur.Library.EpisodeOrderTest do
 
   import MediaCentaur.TestFactory
 
-  describe "list_available/1" do
-    test "returns sorted {season, episode, url} tuples for episodes with content_url" do
-      entity =
-        build_entity(%{
-          seasons: [
-            build_season(%{
-              season_number: 1,
-              episodes: [
-                build_episode(%{episode_number: 2, content_url: "/ep2.mkv"}),
-                build_episode(%{episode_number: 1, content_url: "/ep1.mkv"})
-              ]
-            })
-          ]
-        })
+  # Season 6: episode 5, a two-episode item on 6 and 7, and episode 8.
+  # Episode 7 plays the item that sits at 6, as coverage has it.
+  defp two_part_entity(overrides \\ %{}) do
+    range = %{
+      range_first_episode_id: "e6",
+      range_episode_count: 2,
+      content_url: "/tv/sample/S06E06-E07.mkv"
+    }
 
-      result = EpisodeOrder.list_available(entity)
+    episodes = [
+      %{id: "e5", episode_number: 5, name: "Five", content_url: "/tv/sample/S06E05.mkv"},
+      Map.merge(%{id: "e6", episode_number: 6, name: "The Story (1)"}, range),
+      Map.merge(%{id: "e7", episode_number: 7, name: "The Story (2)"}, range),
+      Map.merge(
+        %{id: "e8", episode_number: 8, name: "Eight", content_url: "/tv/sample/S06E08.mkv"},
+        overrides
+      )
+    ]
 
-      assert [{1, 1, "/ep1.mkv", _id1}, {1, 2, "/ep2.mkv", _id2}] = result
-    end
+    %{seasons: [%{season_number: 6, episodes: episodes}]}
+  end
 
-    test "skips episodes without content_url" do
-      entity =
-        build_entity(%{
-          seasons: [
-            build_season(%{
-              season_number: 1,
-              episodes: [
-                build_episode(%{episode_number: 1, content_url: "/ep1.mkv"}),
-                build_episode(%{episode_number: 2, content_url: nil})
-              ]
-            })
-          ]
-        })
-
-      assert [{1, 1, "/ep1.mkv", _id}] = EpisodeOrder.list_available(entity)
-    end
-
-    test "handles empty seasons list" do
-      entity = build_entity(%{seasons: []})
-      assert EpisodeOrder.list_available(entity) == []
-    end
-
-    test "sorts across multiple seasons" do
+  describe "items/1" do
+    test "lists the episodes with a file in story order, across seasons" do
       entity =
         build_entity(%{
           seasons: [
             build_season(%{
               season_number: 2,
-              episodes: [
-                build_episode(%{episode_number: 1, content_url: "/s2e1.mkv"})
-              ]
+              episodes: [build_episode(%{episode_number: 1, content_url: "/s2e1.mkv"})]
             }),
             build_season(%{
               season_number: 1,
               episodes: [
                 build_episode(%{episode_number: 3, content_url: "/s1e3.mkv"}),
+                build_episode(%{episode_number: 2, content_url: nil}),
                 build_episode(%{episode_number: 1, content_url: "/s1e1.mkv"})
               ]
             })
           ]
         })
 
-      result = EpisodeOrder.list_available(entity)
-
       assert [
-               {1, 1, "/s1e1.mkv", _id1},
-               {1, 3, "/s1e3.mkv", _id2},
-               {2, 1, "/s2e1.mkv", _id3}
-             ] = result
+               %{season_number: 1, episode_number: 1, episode_count: 1, content_url: "/s1e1.mkv"},
+               %{season_number: 1, episode_number: 3, content_url: "/s1e3.mkv"},
+               %{season_number: 2, episode_number: 1, content_url: "/s2e1.mkv"}
+             ] = EpisodeOrder.items(entity)
+    end
+
+    test "handles a series with no seasons" do
+      assert EpisodeOrder.items(build_entity(%{seasons: []})) == []
+    end
+
+    test "an item covering two episodes is one item, named for its first episode" do
+      assert [_five, item, _eight] = EpisodeOrder.items(two_part_entity())
+
+      assert %EpisodeOrder.Item{
+               id: "e6",
+               season_number: 6,
+               episode_number: 6,
+               episode_count: 2,
+               episode_ids: ["e6", "e7"],
+               name: "The Story (1)",
+               content_url: "/tv/sample/S06E06-E07.mkv"
+             } = item
     end
   end
 
-  describe "find_episode_name/3" do
-    setup do
-      entity =
-        build_entity(%{
-          seasons: [
-            build_season(%{
-              season_number: 1,
-              episodes: [
-                build_episode(%{episode_number: 1, name: "Pilot"}),
-                build_episode(%{episode_number: 2, name: "The Cat's in the Bag..."})
-              ]
-            })
-          ]
-        })
-
-      %{entity: entity}
+  describe "item_for/2" do
+    test "an episode of its own is its own item" do
+      assert %{id: "e5", episode_count: 1} = EpisodeOrder.item_for(two_part_entity(), "e5")
     end
 
-    test "returns name for valid season/episode", %{entity: entity} do
-      assert EpisodeOrder.find_episode_name(entity, 1, 1) == "Pilot"
-      assert EpisodeOrder.find_episode_name(entity, 1, 2) == "The Cat's in the Bag..."
+    test "a covered episode answers the item that reaches it" do
+      assert %{id: "e6", episode_number: 6, episode_count: 2} =
+               EpisodeOrder.item_for(two_part_entity(), "e7")
     end
 
-    test "returns nil for missing season", %{entity: entity} do
-      assert EpisodeOrder.find_episode_name(entity, 99, 1) == nil
+    test "an episode with no file, or one the series does not hold, has none" do
+      entity = two_part_entity(%{content_url: nil})
+
+      assert EpisodeOrder.item_for(entity, "e8") == nil
+      assert EpisodeOrder.item_for(entity, "unknown") == nil
     end
 
-    test "returns nil when season_number is nil", %{entity: entity} do
-      assert EpisodeOrder.find_episode_name(entity, nil, 1) == nil
-    end
+    test "an episode with no number is an item when named" do
+      entity = %{
+        seasons: [
+          %{season_number: 1, episodes: [%{id: "x", episode_number: nil, content_url: "/x.mkv"}]}
+        ]
+      }
 
-    test "returns nil when episode_number is nil", %{entity: entity} do
-      assert EpisodeOrder.find_episode_name(entity, 1, nil) == nil
+      assert %{id: "x", episode_count: 1} = EpisodeOrder.item_for(entity, "x")
+      assert EpisodeOrder.items(entity) == []
     end
   end
 
-  describe "next_episode_after/2" do
+  describe "next_item_after/2" do
     setup do
       episode_s1e1 = build_episode(%{episode_number: 1, content_url: "/s1e1.mkv"})
       episode_s1e2 = build_episode(%{episode_number: 2, content_url: "/s1e2.mkv"})
@@ -135,22 +124,22 @@ defmodule MediaCentaur.Library.EpisodeOrderTest do
       }
     end
 
-    test "returns the next episode within a season", context do
-      assert {1, 2, "/s1e2.mkv", id} =
-               EpisodeOrder.next_episode_after(context.entity, context.episode_s1e1.id)
+    test "returns the next item within a season", context do
+      assert %{season_number: 1, episode_number: 2, content_url: "/s1e2.mkv", id: id} =
+               EpisodeOrder.next_item_after(context.entity, context.episode_s1e1.id)
 
       assert id == context.episode_s1e2.id
     end
 
     test "crosses a season boundary", context do
-      assert {2, 1, "/s2e1.mkv", id} =
-               EpisodeOrder.next_episode_after(context.entity, context.episode_s1e2.id)
+      assert %{season_number: 2, episode_number: 1, name: "Opener", id: id} =
+               EpisodeOrder.next_item_after(context.entity, context.episode_s1e2.id)
 
       assert id == context.episode_s2e1.id
     end
 
     test "returns nil after the final episode", context do
-      assert EpisodeOrder.next_episode_after(context.entity, context.episode_s2e1.id) == nil
+      assert EpisodeOrder.next_item_after(context.entity, context.episode_s2e1.id) == nil
     end
 
     test "returns nil when the next episode has no content_url — never skips a gap" do
@@ -165,38 +154,24 @@ defmodule MediaCentaur.Library.EpisodeOrderTest do
           ]
         })
 
-      assert EpisodeOrder.next_episode_after(entity, episode_a.id) == nil
+      assert EpisodeOrder.next_item_after(entity, episode_a.id) == nil
     end
 
     test "returns nil for an unknown episode id", context do
-      assert EpisodeOrder.next_episode_after(context.entity, Ecto.UUID.generate()) == nil
-    end
-  end
-
-  describe "position_of/2" do
-    setup do
-      first = build_episode(%{episode_number: 1, content_url: "/s1e1.mkv"})
-      second = build_episode(%{episode_number: 2, content_url: "/s1e2.mkv"})
-      later = build_episode(%{episode_number: 1, content_url: "/s2e1.mkv"})
-
-      entity =
-        build_entity(%{
-          seasons: [
-            build_season(%{season_number: 1, episodes: [first, second]}),
-            build_season(%{season_number: 2, episodes: [later]})
-          ]
-        })
-
-      %{entity: entity, second: second, later: later}
+      assert EpisodeOrder.next_item_after(context.entity, Ecto.UUID.generate()) == nil
     end
 
-    test "returns {season_number, episode_number} for an episode of the series", context do
-      assert EpisodeOrder.position_of(context.entity, context.second.id) == {1, 2}
-      assert EpisodeOrder.position_of(context.entity, context.later.id) == {2, 1}
+    test "the item before a two-episode item is followed by it" do
+      assert %{id: "e6", episode_count: 2} = EpisodeOrder.next_item_after(two_part_entity(), "e5")
     end
 
-    test "returns nil for an episode the series does not hold", %{entity: entity} do
-      assert EpisodeOrder.position_of(entity, Ecto.UUID.generate()) == nil
+    test "a two-episode item is followed by the item after its last episode" do
+      assert %{id: "e8"} = EpisodeOrder.next_item_after(two_part_entity(), "e6")
+      assert %{id: "e8"} = EpisodeOrder.next_item_after(two_part_entity(), "e7")
+    end
+
+    test "a two-episode item before a missing episode has no successor" do
+      assert EpisodeOrder.next_item_after(two_part_entity(%{content_url: nil}), "e6") == nil
     end
   end
 
@@ -214,8 +189,8 @@ defmodule MediaCentaur.Library.EpisodeOrderTest do
       }
 
       assert EpisodeOrder.ordered_items(entity) == [
-               %{id: "a", key: ["00001", "00001"]},
-               %{id: "c", key: ["00002", "00010"]}
+               %{id: "a", key: ["00001", "00001"], size: 1},
+               %{id: "c", key: ["00002", "00010"], size: 1}
              ]
     end
 
@@ -231,7 +206,17 @@ defmodule MediaCentaur.Library.EpisodeOrderTest do
         ]
       }
 
-      assert EpisodeOrder.ordered_items(entity) == [%{id: "a", key: ["00001", "00001"]}]
+      assert EpisodeOrder.ordered_items(entity) == [%{id: "a", key: ["00001", "00001"], size: 1}]
+    end
+
+    test "an item covering two episodes sits once, at its first, with a size of two" do
+      entity = two_part_entity()
+
+      assert EpisodeOrder.ordered_items(entity) == [
+               %{id: "e5", key: ["00006", "00005"], size: 1},
+               %{id: "e6", key: ["00006", "00006"], size: 2},
+               %{id: "e8", key: ["00006", "00008"], size: 1}
+             ]
     end
 
     test "order_key/2 sorts episode 10 after episode 9" do

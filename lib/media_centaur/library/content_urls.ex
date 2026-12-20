@@ -17,7 +17,9 @@ defmodule MediaCentaur.Library.ContentUrls do
   when no WatchedFile is linked — the same shape the dropped column
   carried. A leaf's `playable_items` are the items that cover it (for an
   episode, through `Library.EpisodeCoverage`), and the one it plays is
-  the first in `PlayableItems.in_choice_order/2` with a file. The playing file is the head of the preloaded list, because
+  the first in `PlayableItems.in_choice_order/2` with a file; an episode
+  is also stamped with that item's episode range
+  (`range_first_episode_id`, `range_episode_count`). The playing file is the head of the preloaded list, because
   `required_preload/0` loads the files in `Library.Files.by_playing_order/1`. Containers recurse: `:seasons → :episodes` for
   `TVSeries`, `:movies` for `MovieSeries`.
 
@@ -81,21 +83,20 @@ defmodule MediaCentaur.Library.ContentUrls do
   defp populate_season(season), do: season
 
   defp populate_leaf(%{playable_items: playable_items} = leaf) when is_list(playable_items) do
-    url =
+    # A leaf with several items (cuts of a movie, or an episode that
+    # an earlier episode's range also reaches) plays the first in
+    # choice order that has a file.
+    playing =
       playable_items
-      # A leaf with several items (cuts of a movie, or an episode that
-      # an earlier episode's range also reaches) plays the first in
-      # choice order that has a file.
       |> PlayableItems.in_choice_order(leaf.id)
-      |> Enum.find_value(fn
-        %PlayableItem{watched_files: [%WatchedFile{file_path: path} | _]} when is_binary(path) ->
-          path
+      |> Enum.find(
+        &match?(
+          %PlayableItem{watched_files: [%WatchedFile{file_path: path} | _]} when is_binary(path),
+          &1
+        )
+      )
 
-        _ ->
-          nil
-      end)
-
-    %{leaf | content_url: url}
+    stamp(leaf, playing)
   end
 
   defp populate_leaf(%{playable_items: %Ecto.Association.NotLoaded{}} = leaf) do
@@ -110,4 +111,22 @@ defmodule MediaCentaur.Library.ContentUrls do
   end
 
   defp populate_leaf(leaf), do: leaf
+
+  defp stamp(leaf, nil), do: %{leaf | content_url: nil}
+
+  # An episode also states the range of the item it plays.
+  defp stamp(
+         %Episode{} = episode,
+         %PlayableItem{watched_files: [%WatchedFile{file_path: path} | _]} = item
+       ) do
+    %{
+      episode
+      | content_url: path,
+        range_first_episode_id: item.container_id,
+        range_episode_count: item.episode_count
+    }
+  end
+
+  defp stamp(leaf, %PlayableItem{watched_files: [%WatchedFile{file_path: path} | _]}),
+    do: %{leaf | content_url: path}
 end

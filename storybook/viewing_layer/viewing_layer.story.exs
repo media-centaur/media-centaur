@@ -50,6 +50,7 @@ defmodule MediaCentaurWeb.Storybook.ViewingLayer.ViewingLayer do
         entity_name: "Sample Show",
         season_number: 2,
         episode_number: 4,
+        episode_count: 1,
         episode_name: "The Long Night",
         content_url: "/shows/a.mkv",
         position_seconds: 1872.0,
@@ -73,6 +74,14 @@ defmodule MediaCentaurWeb.Storybook.ViewingLayer.ViewingLayer do
         description:
           "Playing — the bar shows for a few seconds after a key: scrim, title, seek bar with chapter ticks",
         attributes: %{viewing: viewing([]), bar_shown?: true}
+      },
+      %Variation{
+        id: :episode_range,
+        description: "An item covering two episodes: the title line reads the range, `S2 E4–E5`",
+        attributes: %{
+          viewing: viewing(episode_count: 2, episode_name: "The Story (1)"),
+          bar_shown?: true
+        }
       },
       %Variation{
         id: :paused,

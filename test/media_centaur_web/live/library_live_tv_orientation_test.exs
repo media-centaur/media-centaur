@@ -95,7 +95,7 @@ defmodule MediaCentaurWeb.LibraryLiveTvOrientationTest do
       # label names the next episode, and the description takes the right
       # column.
       assert html =~ "orientation-hairline"
-      assert html =~ "Play S2E1"
+      assert html =~ "Play S2 E1"
       assert html =~ "A sample synopsis about a fictional workplace."
     end
 

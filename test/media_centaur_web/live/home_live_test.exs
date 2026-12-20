@@ -1024,7 +1024,7 @@ defmodule MediaCentaurWeb.HomeLiveTest do
       assert record.settled_at
 
       {:ok, view, _html} = live_async!(conn, "/")
-      finish_series(series, [{:episode, "episode-10", 2, 10}])
+      finish_series(series, [{:episode, "episode-10", 2, 10..10}])
 
       assert_patch(view, "/?title=tv_series-4401")
       render_async(view)
@@ -1040,7 +1040,7 @@ defmodule MediaCentaurWeb.HomeLiveTest do
       record_series("Returning Series", {3, 6})
 
       {:ok, view, _html} = live_async!(conn, "/")
-      finish_series(series, [{:episode, "episode-6", 3, 6}])
+      finish_series(series, [{:episode, "episode-6", 3, 6..6}])
 
       assert_patch(view, "/?title=tv_series-4401")
       render_async(view)
@@ -1053,7 +1053,7 @@ defmodule MediaCentaurWeb.HomeLiveTest do
       record_series("Ended", {2, 10})
 
       {:ok, view, _html} = live_async!(conn, "/")
-      finish_series(series, [{:episode, "episode-9", 2, 9}])
+      finish_series(series, [{:episode, "episode-9", 2, 9..9}])
 
       refute render(view) =~ ~s|data-state="open"|
       refute has_element?(view, "#finish-prompt")
@@ -1061,7 +1061,7 @@ defmodule MediaCentaurWeb.HomeLiveTest do
 
     test "a show with no TMDB record opens nothing", %{conn: conn, series: series} do
       {:ok, view, _html} = live_async!(conn, "/")
-      finish_series(series, [{:episode, "episode-10", 2, 10}])
+      finish_series(series, [{:episode, "episode-10", 2, 10..10}])
 
       refute render(view) =~ ~s|data-state="open"|
     end

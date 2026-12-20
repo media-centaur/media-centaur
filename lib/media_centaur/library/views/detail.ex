@@ -1277,10 +1277,14 @@ defmodule MediaCentaur.Library.Views.Detail do
       duration_seconds: episode.duration_seconds,
       present?: files != [],
       content_url: files |> List.first() |> file_path(),
+      range_episode_count: range_episode_count(playable_item),
       images: Map.get(graph.images_by_episode_id, episode.id, []),
       cast_person_ids: episode.cast_person_ids || []
     }
   end
+
+  defp range_episode_count(%{episode_count: count}), do: count
+  defp range_episode_count(nil), do: 1
 
   # An episode with no PlayableItem has never been linked to a file — an
   # ordinary state for a series scraped ahead of the download.

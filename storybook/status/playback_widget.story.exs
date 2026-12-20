@@ -46,6 +46,7 @@ defmodule MediaCentaurWeb.Storybook.Status.PlaybackWidget do
       episode_name: "Pilot",
       season_number: 1,
       episode_number: 1,
+      episode_count: 1,
       position_seconds: 600,
       duration_seconds: 1800
     }
@@ -117,6 +118,22 @@ defmodule MediaCentaurWeb.Storybook.Status.PlaybackWidget do
             %{host | viewings: [viewing.(:paused, movie, false)]},
             %{tv | viewings: [viewing.(:playing, episode, false)]},
             phone
+          ],
+          playback_activity: base_activity
+        }
+      },
+      %Variation{
+        id: :episode_range,
+        description: "The TV plays an item covering two episodes: the line reads the range, `S1 E1–E2`.",
+        attributes: %{
+          player_rows: [
+            host,
+            %{
+              tv
+              | viewings: [
+                  viewing.(:playing, %{episode | episode_count: 2, episode_name: "The Story (1)"}, false)
+                ]
+            }
           ],
           playback_activity: base_activity
         }

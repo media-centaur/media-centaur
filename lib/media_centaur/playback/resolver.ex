@@ -12,7 +12,9 @@ defmodule MediaCentaur.Playback.Resolver do
   1. Entity — the title's `MediaCentaur.Library.TitleProgress`
      (`ProgressRecords.title_progress/2`): its next item at next's offset;
      a complete title plays its first item from the start
-  2. Episode — that episode, at its own viewing in flight
+  2. Episode — the playable item that plays that episode (for an episode
+     inside another item's range, the item covering it), at its own
+     viewing in flight
   3. Movie (child) — that movie, at its own viewing in flight
   4. Extra — that extra, at its own viewing in flight
 
@@ -98,7 +100,6 @@ defmodule MediaCentaur.Playback.Resolver do
 
   defp entry_for(entity, item_id, position) do
     content_url = item_content_url(entity, item_id)
-    {season, episode, episode_name} = PlayableFks.context(entity, item_id)
     action = if position > 0, do: :resume, else: :play
 
     Log.info(:playback, fn ->
@@ -111,21 +112,16 @@ defmodule MediaCentaur.Playback.Resolver do
        %Entry{
          entity_id: entity.id,
          entity_name: entity.name,
-         season_number: season,
-         episode_number: episode,
-         episode_name: episode_name,
          content_url: content_url,
          start_position: position
        },
-       PlayableFks.resolve(entity, item_id)
+       PlayableFks.identity(entity, item_id)
      )}
   end
 
   # The file of an item of the title's ordered set.
   defp item_content_url(%{type: :tv_series} = entity, item_id) do
-    Enum.find_value(EpisodeOrder.list_available(entity), fn {_season, _episode, url, id} ->
-      if id == item_id, do: url
-    end)
+    with %EpisodeOrder.Item{content_url: url} <- EpisodeOrder.item_for(entity, item_id), do: url
   end
 
   defp item_content_url(%{type: :movie_series} = entity, item_id) do
@@ -158,27 +154,14 @@ defmodule MediaCentaur.Playback.Resolver do
          {:ok, tv_series} <-
            Library.Containers.fetch_with_associations(:tv_series, season.tv_series_id) do
       entity = EntityShape.to_entity_view(tv_series, :tv_series)
-
       position = viewing_offset(ProgressRecords.fetch_for_container(profile_id, :episode, episode.id))
 
-      action = if position > 0.0, do: :resume, else: :play_episode
-
-      Log.info(:playback, fn ->
-        "resolved episode S#{season.season_number}E#{episode.episode_number} of #{entity.name} — #{action}" <>
-          if(position > 0, do: ", resume at #{position}s", else: "")
-      end)
-
-      {:ok,
-       %Entry{
-         entity_id: entity.id,
-         entity_name: entity.name,
-         season_number: season.season_number,
-         episode_number: episode.episode_number,
-         episode_name: episode.name,
-         content_url: episode.content_url,
-         start_position: position,
-         episode_id: episode.id
-       }}
+      # The item that plays the episode: for one inside another item's
+      # range, the item sitting at an earlier episode.
+      case EpisodeOrder.item_for(entity, episode.id) do
+        %EpisodeOrder.Item{id: item_id} -> entry_for(entity, item_id, position)
+        nil -> {:error, :no_playable_content}
+      end
     else
       {:error, _} ->
         Log.info(

@@ -29,6 +29,7 @@ defmodule MediaCentaur.Library.Episodes do
     EpisodeCoverage,
     EpisodeOrder,
     PlayableItem,
+    PlayableItems,
     Season,
     WatchedFile,
     Writes
@@ -80,18 +81,20 @@ defmodule MediaCentaur.Library.Episodes do
   def list_all, do: Repo.all(Episode)
 
   @doc """
-  The ordered set of each of the given series — its episodes with at
-  least one `WatchedFile`, in story order, each as `%{id, key}` with its
-  order key (`EpisodeOrder.order_key/2`) — as `%{tv_series_id => items}`,
-  in one query. A series with no episode on file is absent, and so is an
-  episode with no number or in a season with none.
+  The ordered set of each of the given series, as
+  `%{tv_series_id => items}`, in one query. A series with no episode on
+  file is absent, and so is an episode with no number or in a season
+  with none.
 
   The same set `EpisodeOrder.ordered_items/1` reads off an entity view,
-  for callers holding ids and no view: the bulk read of title progress
+  and by the same walk: the query reads each episode's covering items
+  that have a file, the one it plays is chosen by
+  `PlayableItems.in_choice_order/2`, and `EpisodeOrder` does the rest.
+  For callers holding ids and no view: the bulk read of title progress
   (`ProgressRecords.title_progresses/2`).
   """
   @spec ordered_items_by_tv_series([Ecto.UUID.t()]) :: %{
-          Ecto.UUID.t() => [%{id: Ecto.UUID.t(), key: [String.t()]}]
+          Ecto.UUID.t() => [%{id: Ecto.UUID.t(), key: [String.t()], size: pos_integer()}]
         }
   def ordered_items_by_tv_series([]), do: %{}
 
@@ -101,21 +104,60 @@ defmodule MediaCentaur.Library.Episodes do
       on: season.id == episode.season_id,
       join: coverage in EpisodeCoverage,
       on: coverage.episode_id == episode.id,
+      join: item in PlayableItem,
+      on: item.id == coverage.playable_item_id,
       join: watched_file in WatchedFile,
-      on: watched_file.playable_item_id == coverage.playable_item_id,
+      on: watched_file.playable_item_id == item.id,
       where: season.tv_series_id in ^tv_series_ids,
-      where: not is_nil(season.season_number) and not is_nil(episode.episode_number),
-      distinct: true,
-      order_by: [asc: season.season_number, asc: episode.episode_number],
-      select: {season.tv_series_id, episode.id, season.season_number, episode.episode_number}
+      select:
+        {season.tv_series_id, season.season_number, episode.id, episode.episode_number, item,
+         watched_file.file_path}
     )
     |> Repo.all()
-    |> Enum.group_by(
-      fn {tv_series_id, _id, _season_number, _episode_number} -> tv_series_id end,
-      fn {_tv_series_id, id, season_number, episode_number} ->
-        %{id: id, key: EpisodeOrder.order_key(season_number, episode_number)}
-      end
-    )
+    |> Enum.group_by(&elem(&1, 0))
+    |> Enum.map(fn {tv_series_id, rows} ->
+      {tv_series_id, EpisodeOrder.ordered_items(%{seasons: seasons_of(rows)})}
+    end)
+    |> Enum.reject(fn {_tv_series_id, items} -> items == [] end)
+    |> Map.new()
+  end
+
+  # The rows of one series as the seasons `EpisodeOrder` walks: each
+  # episode with a file, the range of the item it plays, and a file of it.
+  defp seasons_of(rows) do
+    rows
+    |> Enum.group_by(fn {_series_id, season_number, _episode_id, _number, _item, _path} ->
+      season_number
+    end)
+    |> Enum.map(fn {season_number, season_rows} ->
+      episodes =
+        season_rows
+        |> Enum.group_by(fn {_series_id, _season_number, episode_id, number, _item, _path} ->
+          {episode_id, number}
+        end)
+        |> Enum.map(fn {{episode_id, number}, episode_rows} ->
+          paths =
+            Map.new(episode_rows, fn {_series_id, _season_number, _episode_id, _number, item, path} ->
+              {item.id, path}
+            end)
+
+          [playing | _] =
+            episode_rows
+            |> Enum.map(&elem(&1, 4))
+            |> Enum.uniq_by(& &1.id)
+            |> PlayableItems.in_choice_order(episode_id)
+
+          %{
+            id: episode_id,
+            episode_number: number,
+            content_url: paths[playing.id],
+            range_first_episode_id: playing.container_id,
+            range_episode_count: playing.episode_count
+          }
+        end)
+
+      %{season_number: season_number, episodes: episodes}
+    end)
   end
 
   @doc """

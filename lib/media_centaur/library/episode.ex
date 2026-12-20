@@ -46,6 +46,12 @@ defmodule MediaCentaur.Library.Episode do
     # Phase 2 Task I). The persisted column was dropped; `WatchedFile` is
     # the sole source of truth.
     field :content_url, :string, virtual: true
+    # Virtual, set with `content_url`: the episode range of the playable
+    # item that file belongs to, as the first episode it covers and how
+    # many (`MediaCentaur.Library.EpisodeOrder.items/1` reads them). An
+    # episode inside another item's range names that item's first episode.
+    field :range_first_episode_id, Ecto.UUID, virtual: true
+    field :range_episode_count, :integer, virtual: true
 
     belongs_to :season, MediaCentaur.Library.Season
 

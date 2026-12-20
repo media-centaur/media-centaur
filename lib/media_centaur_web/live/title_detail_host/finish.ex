@@ -12,8 +12,8 @@ defmodule MediaCentaurWeb.Live.TitleDetailHost.Finish do
     * a movie in a collection — the movie's own id, never the collection's.
       The collection is opened on that member, and the prompt's delete
       covers that movie's files only;
-    * a series — the series id, when the session completed TMDB's latest
-      aired episode (`ReleaseTracking.Calendar.latest_aired/1`, the pair
+    * a series — the series id, when the session completed an item that
+      covers TMDB's latest aired episode (`ReleaseTracking.Calendar.latest_aired/1`, the pair
       Follow sets the caught-up point to). Not the last episode the
       library holds: the library holds only seasons with files. Whether
       the show is finished or caught up is the open detail's `settled?`
@@ -55,13 +55,21 @@ defmodule MediaCentaurWeb.Live.TitleDetailHost.Finish do
   @doc "Whether the session completed any episode — the case the host reads the TMDB record for."
   @spec episodes?(%{required(:completed) => MapSet.t(), optional(atom()) => term()}) :: boolean()
   def episodes?(%{completed: completed}),
-    do: Enum.any?(completed, &match?({:episode, _id, _season, _episode}, &1))
+    do: Enum.any?(completed, &match?({:episode, _id, _season, _episodes}, &1))
 
   defp finished_id(%{entity_id: entity_id, completed: completed}, latest_aired) do
     Enum.find_value(completed, fn
-      {:movie, id} -> id
-      {:episode, _id, season, episode} when {season, episode} == latest_aired -> entity_id
-      _item -> nil
+      {:movie, id} ->
+        id
+
+      {:episode, _id, season, %Range{} = episodes} ->
+        if aired_latest?(season, episodes, latest_aired), do: entity_id
+
+      _item ->
+        nil
     end)
   end
+
+  defp aired_latest?(season, episodes, {season, latest_episode}), do: latest_episode in episodes
+  defp aired_latest?(_season, _episodes, _latest_aired), do: false
 end

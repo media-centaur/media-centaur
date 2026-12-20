@@ -16,6 +16,7 @@ defmodule MediaCentaur.Library do
       Episode,
       EpisodeCoverage,
       EpisodeOrder,
+      EpisodeOrder.Item,
       Episodes,
       Events,
       Events.EntitiesChanged,

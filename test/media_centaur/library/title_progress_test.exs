@@ -3,7 +3,8 @@ defmodule MediaCentaur.Library.TitleProgressTest do
 
   alias MediaCentaur.Library.TitleProgress
 
-  defp items(count), do: for(number <- 1..count, do: %{id: "e#{number}", key: ["00001", pad(number)]})
+  defp items(count),
+    do: for(number <- 1..count, do: %{id: "e#{number}", key: ["00001", pad(number)], size: 1})
 
   defp position(number, finished_at \\ ~U[2026-11-12 22:00:00Z]),
     do: %{order_key: ["00001", pad(number)], finished_at: finished_at}
@@ -23,6 +24,16 @@ defmodule MediaCentaur.Library.TitleProgressTest do
   defp marked(range), do: for(number <- range, do: row(number, completed: true))
 
   describe "compute/3" do
+    test "an item covering two episodes counts two in the measure" do
+      [first, second, third] = items(3)
+      items = [first, %{second | size: 2}, third]
+
+      assert %{before_next: 0, total: 4} = TitleProgress.compute(items, nil, [])
+
+      assert %{next: %{item_id: "e3"}, before_next: 3, total: 4} =
+               TitleProgress.compute(items, position(2), [])
+    end
+
     test "nothing watched: unstarted, the first item is next" do
       progress = TitleProgress.compute(items(3), nil, [])
 
@@ -145,7 +156,7 @@ defmodule MediaCentaur.Library.TitleProgressTest do
     end
 
     test "a single-item title: unstarted, in flight, complete" do
-      single = [%{id: "e1", key: []}]
+      single = [%{id: "e1", key: [], size: 1}]
       assert %{state: :unstarted} = TitleProgress.compute(single, nil, [])
 
       assert %{state: :in_progress, next: %{offset_seconds: 300.0}} =
@@ -244,8 +255,8 @@ defmodule MediaCentaur.Library.TitleProgressTest do
       }
 
       assert TitleProgress.ordered_set(entity) == [
-               %{id: "a", key: ["00001", "00001"]},
-               %{id: "b", key: ["00001", "00002"]}
+               %{id: "a", key: ["00001", "00001"], size: 1},
+               %{id: "b", key: ["00001", "00002"], size: 1}
              ]
     end
 
@@ -259,14 +270,14 @@ defmodule MediaCentaur.Library.TitleProgressTest do
       }
 
       assert TitleProgress.ordered_set(entity) == [
-               %{id: "a", key: ["2001-01-01", "00000"]},
-               %{id: "b", key: ["2003-01-01", "00001"]}
+               %{id: "a", key: ["2001-01-01", "00000"], size: 1},
+               %{id: "b", key: ["2003-01-01", "00001"], size: 1}
              ]
     end
 
     test "a single-item title is its one item when it has a file, else empty" do
       assert TitleProgress.ordered_set(%{type: :movie, id: "m", content_url: "/movies/m.mkv"}) ==
-               [%{id: "m", key: []}]
+               [%{id: "m", key: [], size: 1}]
 
       assert TitleProgress.ordered_set(%{type: :movie, id: "m", content_url: nil}) == []
     end
