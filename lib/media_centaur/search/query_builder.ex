@@ -32,7 +32,7 @@ defmodule MediaCentaur.Search.QueryBuilder do
   `to_criteria/1`.
   """
 
-  alias MediaCentaur.Search.{CourQueries, Criteria, QueryExpander, SearchTerms, TitleForm}
+  alias MediaCentaur.Search.{CourQueries, Criteria, QueryExpander, SearchTerms}
 
   @type opt :: {:categories, :movie | :tv}
   @type query :: {String.t(), [opt()]}
@@ -72,7 +72,7 @@ defmodule MediaCentaur.Search.QueryBuilder do
   # run-shaped queries instead. A residual episode keeps its precise
   # `SxxExx` query as a fallback alongside the cour queries.
   defp build_tv(%Criteria{run: %{index: index} = run} = criteria) when is_integer(index) and index > 0 do
-    cour = criteria.title |> TitleForm.query() |> CourQueries.build(run) |> Enum.map(&elem(&1, 0))
+    cour = criteria |> cour_queries(run) |> Enum.map(&elem(&1, 0))
 
     case criteria.episode_number do
       episode when is_integer(episode) ->
@@ -96,6 +96,14 @@ defmodule MediaCentaur.Search.QueryBuilder do
   # series itself.
   defp build_tv(%Criteria{season_number: nil, episode_number: nil} = criteria),
     do: SearchTerms.series_terms(criteria)
+
+  # A title with no release name has no cour query to spell.
+  defp cour_queries(%Criteria{} = criteria, run) do
+    case Criteria.release_names(criteria) do
+      [name | _other_names] -> CourQueries.build(name, run)
+      [] -> []
+    end
+  end
 
   # Every TMDB-derived query is scoped to the category its type implies,
   # so an unfiltered title never spends the indexer's result page on the

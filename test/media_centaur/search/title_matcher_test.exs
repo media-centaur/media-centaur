@@ -258,6 +258,17 @@ defmodule MediaCentaur.Search.TitleMatcherTest do
     end
   end
 
+  describe "a title with no Latin spelling" do
+    # Both sides fold to nothing, and nothing is not a name: two
+    # different films written in other scripts are not the same film.
+    test "a non-Latin original title does not match a release named in another script" do
+      criteria = movie_criteria(%{title: "Sample Movie", year: 2001, original_title: "サンプル映画"})
+
+      refute TitleMatcher.matches?(result("別の映画.2001.1080p.BluRay"), criteria)
+      assert TitleMatcher.matches?(result("Sample.Movie.2001.1080p.BluRay"), criteria)
+    end
+  end
+
   describe "external ids — identity by id rather than by parsing" do
     test "a matching IMDb id carries a release whose name parsing cannot" do
       # Tracker-prefixed name plus a year three off the canonical one:

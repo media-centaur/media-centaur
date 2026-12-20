@@ -72,6 +72,61 @@ defmodule MediaCentaur.Search.SearchTermsTest do
     end
   end
 
+  describe "a title in a script releases are not named in" do
+    # Release names are Latin-spelled. A title with no Latin spelling is
+    # not a name a release carries, so it is neither searched nor used
+    # to build a term.
+    test "a non-Latin original title adds no term" do
+      assert SearchTerms.movie_terms(movie(%{original_title: "サンプル映画"})) ==
+               ["Sample Movie 2010", "Sample Movie"]
+    end
+
+    test "a non-Latin canonical title is replaced by the Latin original" do
+      criteria = %{title: "サンプル映画", original_title: "Sanpuru Eiga"}
+
+      assert SearchTerms.movie_terms(movie(criteria)) == ["Sanpuru Eiga 2010", "Sanpuru Eiga"]
+      assert SearchTerms.series_terms(show(criteria)) == ["Sanpuru Eiga"]
+      assert SearchTerms.episode_terms(show(criteria), [{1, 2}]) == ["Sanpuru Eiga S01E02"]
+    end
+
+    test "a title with no Latin name at all has no name terms" do
+      criteria = %{title: "サンプル映画", original_title: nil}
+
+      assert SearchTerms.movie_terms(movie(criteria)) == []
+      assert SearchTerms.series_terms(show(criteria)) == []
+      assert SearchTerms.season_terms(show(criteria), [1]) == []
+      assert SearchTerms.episode_terms(show(criteria), [{1, 2}]) == []
+    end
+  end
+
+  describe "the id term" do
+    test "a movie with an IMDb id is searched by it first" do
+      assert SearchTerms.movie_terms(movie(%{imdb_id: "tt0000001"})) ==
+               ["{ImdbId:tt0000001}", "Sample Movie 2010", "Sample Movie"]
+    end
+
+    test "a movie with no Latin name is searched by its id alone" do
+      criteria = movie(%{title: "サンプル映画", imdb_id: "tt0000001"})
+
+      assert SearchTerms.movie_terms(criteria) == ["{ImdbId:tt0000001}"]
+    end
+
+    test "an id that is not an IMDb id adds no term" do
+      assert SearchTerms.movie_terms(movie(%{imdb_id: "0000001"})) ==
+               ["Sample Movie 2010", "Sample Movie"]
+    end
+
+    test "id_term?/1 tells an id term from a name" do
+      assert SearchTerms.id_term?("{ImdbId:tt0000001}")
+      refute SearchTerms.id_term?("Sample Movie 2010")
+    end
+
+    test "label/1 is how a term reads to a person" do
+      assert SearchTerms.label("{ImdbId:tt0000001}") == "IMDb id tt0000001"
+      assert SearchTerms.label("Sample Movie 2010") == "Sample Movie 2010"
+    end
+  end
+
   describe "search_opts/1" do
     test "scopes every term to the category its media type implies" do
       assert SearchTerms.search_opts(show()) == [categories: :tv]

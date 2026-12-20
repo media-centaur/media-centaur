@@ -48,6 +48,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.GapVerdict do
   alias MediaCentaur.Acquisition.ViewModels.{GapEvidence, Rejection}
   alias MediaCentaur.Format
   alias MediaCentaur.Search.Assessment
+  alias MediaCentaur.Search.SearchTerms
   alias MediaCentaur.TMDB.ReleaseWindow
 
   import MediaCentaur.Acquisition.ViewModels.Formatting, only: [count: 2]
@@ -324,7 +325,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.GapVerdict do
     still_missing("#{intro(evidence, movie?)} — #{checked}.", gaps, movie?)
   end
 
-  # Movies list the literal query strings (there are at most two); TV
+  # Movies list what was searched (a handful of terms at most); TV
   # searches run too many terms to enumerate, so the count carries it.
   defp intro(evidence, true), do: "Searched #{quoted_terms(evidence.searches)}"
   defp intro(%{searches: [_single]}, false), do: "1 search"
@@ -332,8 +333,13 @@ defmodule MediaCentaur.Acquisition.ViewModels.GapVerdict do
 
   defp quoted_terms(searches) do
     searches
-    |> Enum.map(&"“#{&1.term}”")
+    |> Enum.map(&spoken_term(&1.term))
     |> join_naturally()
+  end
+
+  # A name is quoted as the literal string searched; an id is named.
+  defp spoken_term(term) do
+    if SearchTerms.id_term?(term), do: SearchTerms.label(term), else: "“#{term}”"
   end
 
   defp join_naturally([term]), do: term

@@ -121,6 +121,18 @@ defmodule MediaCentaur.Search.ProwlarrTest do
       refute Map.has_key?(captured_params("Sample Movie", []), "categories")
     end
 
+    # Measured against a live indexer 2026-12-20: an id term sent as a
+    # plain search returned nothing and backed the indexer off; sent as
+    # a movie search it returned the film's releases and nothing else.
+    test "an id term in the movie category is a movie search" do
+      assert %{"type" => "movie", "query" => "{ImdbId:tt0000001}"} =
+               captured_params("{ImdbId:tt0000001}", categories: :movie)
+    end
+
+    test "a name is a plain search" do
+      assert %{"type" => "search"} = captured_params("Sample Movie", categories: :movie)
+    end
+
     test "never sends a year parameter — the endpoint has no such field" do
       refute Map.has_key?(captured_params("Sample Movie", categories: :movie), "year")
     end

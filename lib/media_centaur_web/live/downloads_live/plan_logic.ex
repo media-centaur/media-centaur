@@ -16,6 +16,7 @@ defmodule MediaCentaurWeb.DownloadsLive.PlanLogic do
   alias MediaCentaur.Acquisition.Plans.DownloadScope
   alias MediaCentaur.Acquisition.Targeting
   alias MediaCentaur.Acquisition.ViewModels.{GapEvidence, GapVerdict, PlanBoard, Rejection}
+  alias MediaCentaur.Search.SearchTerms
   alias MediaCentaur.Settings.Preferences.PlanningMode
   alias MediaCentaur.TMDB.Title
   alias MediaCentaur.Watchlist.TitleIntent
@@ -353,16 +354,16 @@ defmodule MediaCentaurWeb.DownloadsLive.PlanLogic do
   def search_activity_line(%PlanEvents.SearchActivity{} = activity, outage) do
     case {activity.outcome, activity.result_count, outage} do
       {:error, _count, _outage} ->
-        "Search failed: #{activity.term}"
+        "Search failed: #{SearchTerms.label(activity.term)}"
 
       {:corpus, count, _outage} ->
-        "#{activity.term} — #{count} known from an earlier search"
+        "#{SearchTerms.label(activity.term)} — #{count} known from an earlier search"
 
       {:live, 0, outage} when not is_nil(outage) ->
-        "Searched: #{activity.term} — couldn't reach any indexer"
+        "Searched: #{SearchTerms.label(activity.term)} — couldn't reach any indexer"
 
       {:live, count, _outage} ->
-        "Searched: #{activity.term} — #{count} found"
+        "Searched: #{SearchTerms.label(activity.term)} — #{count} found"
     end
   end
 

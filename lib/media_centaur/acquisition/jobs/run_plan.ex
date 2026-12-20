@@ -87,6 +87,7 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlan do
   alias MediaCentaur.Search.{Assessment, CourQueries, Quality, ReleaseCoverage}
   alias MediaCentaur.Search.ProbeJob
   alias MediaCentaur.Search.ReleasePreference
+  alias MediaCentaur.Search.SearchTerms
   alias MediaCentaur.Topics
 
   @impl Oban.Worker
@@ -669,7 +670,11 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlan do
           mc_incident: :skip
         )
 
-        {:ok, _} = Repo.update(Plan.error_changeset(Repo.reload!(plan), "search failed: #{term}"))
+        {:ok, _} =
+          Repo.update(
+            Plan.error_changeset(Repo.reload!(plan), "search failed: #{SearchTerms.label(term)}")
+          )
+
         []
     end
   end

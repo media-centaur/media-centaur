@@ -41,18 +41,32 @@ defmodule MediaCentaur.Search.Prowlarr do
   larger one, so raising it multiplies requests against indexers that
   rate-limit and back off. Narrow with `categories` instead.
 
-  ## Gotcha — the aggregated search ignores id parameters
+  ## Searching by id — in the query, on a typed search
 
-  Newznab indexers accept `imdbId` on a movie search and `tvdbId` on a TV
-  search, but **this endpoint drops them**: a deliberately wrong
-  `imdbId` returns byte-identical results to the correct one, with the
-  indexer healthy before and after. Same shape as the `year` finding —
-  accepted, silently discarded. The per-indexer route Radarr and Sonarr
-  consume (`GET /{indexerId}/api?t=movie&imdbid=…&apikey=…`) does honour
-  them, but reaching it means owning the fan-out across indexers with
-  differing declared capabilities.
+  The aggregated endpoint **drops an `imdbId` or `tvdbId` parameter**: a
+  deliberately wrong `imdbId` returns byte-identical results to the
+  correct one, with the indexer healthy before and after. Same shape as
+  the `year` finding — accepted, silently discarded.
 
-  What the aggregated endpoint *does* give us is ids on the way back:
+  It does search by id when the id is written into the query in
+  Prowlarr's own syntax and the search is typed (measured 2026-12-20,
+  one Newznab indexer, one film):
+
+  | Sent | Came back |
+  |---|---|
+  | `query={ImdbId:tt…}`, `type=movie` | 30 results, all 30 carrying the film's id, 3 under a name the title terms did not return |
+  | `query={ImdbId:tt…}`, `type=search` | nothing, and the indexer backed off |
+  | `query=tt…`, `type=search` | nothing |
+  | the film's title | 34 results, 27 carrying the film's id |
+  | the film's original title, in its own non-Latin script | nothing |
+
+  So `search/2` sends an id term (`SearchTerms.id_term?/1`) in the movie
+  category as `type=movie`, and everything else as `type=search`. Not
+  measured: a series searched by `{TvdbId:…}` on `type=tvsearch`, and
+  how an indexer with no id-search capability answers the movie id
+  search — the title terms are searched alongside it for that case.
+
+  The endpoint also gives us ids on the way back:
   every result carries `imdbId` / `tmdbId` / `tvdbId` as integers (`0`
   meaning absent, IMDb without its `tt` prefix). `SearchResult` captures
   them and `Search.TitleMatcher` settles identity by comparison rather
@@ -90,6 +104,7 @@ defmodule MediaCentaur.Search.Prowlarr do
   alias MediaCentaur.Settings.Config
   alias MediaCentaur.Search.ProwlarrAvailability
   alias MediaCentaur.Search.SearchResult
+  alias MediaCentaur.Search.SearchTerms
 
   @doc "A Req client for Prowlarr, built from the configured URL and key."
   def default_client, do: build_client()
@@ -143,7 +158,7 @@ defmodule MediaCentaur.Search.Prowlarr do
   end
 
   def search(query, opts \\ [], client \\ default_client()) do
-    params = [query: query, type: "search"] ++ maybe_categories(opts)
+    params = [query: query, type: search_type(query, opts)] ++ maybe_categories(opts)
     Log.info(:acquisition, "prowlarr search — #{query}")
 
     result =
@@ -452,6 +467,15 @@ defmodule MediaCentaur.Search.Prowlarr do
   # numbers are this adapter's business, and the parent id covers its
   # children (2045 Movies/UHD, 5070 TV/Anime, …).
   @categories %{movie: 2000, tv: 5000}
+
+  # An id term is a typed search: Prowlarr reads `{ImdbId:…}` only on a
+  # movie search. Sent as a plain one it matched nothing and the indexer
+  # backed off (measured 2026-12-20).
+  defp search_type(query, opts) do
+    if Keyword.get(opts, :categories) == :movie and SearchTerms.id_term?(query),
+      do: "movie",
+      else: "search"
+  end
 
   defp maybe_categories(opts) do
     case Keyword.get(opts, :categories) do

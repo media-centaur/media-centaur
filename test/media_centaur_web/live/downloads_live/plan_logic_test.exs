@@ -440,6 +440,12 @@ defmodule MediaCentaurWeb.DownloadsLive.PlanLogicTest do
                "Searched: Sample Movie 2005 — 0 found"
     end
 
+    test "an id term reads as the id it is" do
+      by_id = %{activity(:live, 30) | term: "{ImdbId:tt0000001}"}
+
+      assert PlanLogic.search_activity_line(by_id, nil) == "Searched: IMDb id tt0000001 — 30 found"
+    end
+
     test "corpus and error outcomes are unchanged" do
       assert PlanLogic.search_activity_line(activity(:corpus, 5), nil) ==
                "Sample Movie 2005 — 5 known from an earlier search"

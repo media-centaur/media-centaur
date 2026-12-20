@@ -125,6 +125,22 @@ defmodule MediaCentaur.Acquisition.ViewModels.GapVerdictTest do
     end
   end
 
+  test "a movie's evidence line names an id search as the id, unquoted" do
+    searched_at = DateTime.add(@now, -60, :second)
+
+    verdict =
+      build(
+        evidence(%{
+          searches: [
+            %GapEvidence.Search{term: "{ImdbId:tt0000001}", searched_at: searched_at, result_count: 0},
+            %GapEvidence.Search{term: "Sample Movie", searched_at: searched_at, result_count: 0}
+          ]
+        })
+      )
+
+    assert verdict.evidence_line =~ "Searched IMDb id tt0000001 and “Sample Movie”"
+  end
+
   defp evidence(overrides) do
     searched_at = Map.get(overrides, :checked_at, DateTime.add(@now, -60, :second))
 

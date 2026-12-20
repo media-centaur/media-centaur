@@ -240,12 +240,10 @@ defmodule MediaCentaur.Search.TitleMatcher do
     |> Enum.any?(&title_matches?(parsed_title, &1, criteria.origin_country))
   end
 
-  # TMDB's canonical title plus, when it differs, the title in the
-  # work's original language — a foreign release is named either way.
-  defp candidate_titles(%Criteria{original_title: original} = criteria) when is_binary(original),
-    do: [criteria.title, original]
-
-  defp candidate_titles(%Criteria{} = criteria), do: [criteria.title]
+  # The names the title is released under — the same list the search
+  # terms are built from. A title with no Latin spelling is not on it,
+  # so it never matches a release whose own title folds to nothing.
+  defp candidate_titles(%Criteria{} = criteria), do: Criteria.release_names(criteria)
 
   defp matches_criteria?(
          %Parser.Result{type: :tv} = parsed,

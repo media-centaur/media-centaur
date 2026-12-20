@@ -602,6 +602,61 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlanTest do
     end
   end
 
+  describe "a movie whose original title has no Latin spelling" do
+    # The shape that crashed: the original title folded to an empty
+    # term, the indexer answered the empty query with its newest
+    # releases, and recording that search raised — discarding what the
+    # name terms had already found.
+    test "plans from its Latin name and searches no empty term" do
+      stub_recording_searches(%{
+        "Sample Movie 2005" => [
+          release("Sample.Movie.2005.1080p.WEB-DL.H.264-GRP", "by-name", %{size: 4_000_000_000})
+        ],
+        "" => [release("Other.Movie.2005.1080p.WEB-DL.H.264-GRP", "newest", %{size: 4_000_000_000})]
+      })
+
+      {:ok, plan} =
+        Plans.create_movie_plan(%{
+          tmdb_id: "246813",
+          title: "Sample Movie",
+          year: 2005,
+          original_title: "サンプル映画"
+        })
+
+      MediaCentaur.JobRuns.run_enqueued_jobs()
+
+      assert {:ok, %{error: nil}} = Plans.fetch(plan.id)
+      assert [%{status: "found", assigned_guid: "by-name"}] = Plans.units_for(plan.id)
+      refute_received {:searched, ""}
+    end
+
+    test "a movie with an IMDb id is searched by it before its names" do
+      stub_recording_searches(%{
+        "{ImdbId:tt0000001}" => [
+          release("Sanpuru.Eiga.2005.1080p.WEB-DL.H.264-GRP", "by-id", %{
+            size: 4_000_000_000,
+            imdbId: 1
+          })
+        ]
+      })
+
+      {:ok, plan} =
+        Plans.create_movie_plan(%{
+          tmdb_id: "246813",
+          imdb_id: "tt0000001",
+          title: "Sample Movie",
+          year: 2005
+        })
+
+      MediaCentaur.JobRuns.run_enqueued_jobs()
+
+      assert [%{status: "found", assigned_guid: "by-id"}] = Plans.units_for(plan.id)
+      assert_received {:searched, "{ImdbId:tt0000001}"}
+      assert_received {:searched, "Sample Movie 2005"}
+      assert_received {:searched, "Sample Movie"}
+    end
+  end
+
   describe "movie best-of-both-terms" do
     # Year-drift shape: a film whose TMDB year is a year later than the
     # one most release groups tagged it with. The year term then matches

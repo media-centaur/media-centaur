@@ -11,6 +11,8 @@ defmodule MediaCentaur.Search.Criteria do
   needs "the criteria I am matching results against".
   """
 
+  alias MediaCentaur.Search.TitleForm
+
   @enforce_keys [:type, :title]
   defstruct [
     :type,
@@ -81,4 +83,26 @@ defmodule MediaCentaur.Search.Criteria do
           # same-title remakes. Empty → tags are rejected (unknown origin).
           origin_country: [String.t()]
         }
+
+  @doc """
+  The names the title is released under, in the form an indexer is
+  asked for (`TitleForm.query/1`): TMDB's canonical title, then the
+  original-language one when it is a different name. The one list both
+  sides of a search read — `SearchTerms` builds its name terms from it
+  and `TitleMatcher` accepts a release named with any of them — so the
+  two cannot disagree about what a title is called.
+
+  Release names are Latin-spelled, so a title with no Latin letters or
+  digits folds to nothing and is not a name: it is neither searched nor
+  matched. Empty when the title has no Latin name at all; such a title
+  is found by id (`SearchTerms.movie_terms/1`) or not at all.
+  """
+  @spec release_names(t()) :: [String.t()]
+  def release_names(%__MODULE__{title: title, original_title: original}) do
+    [title, original]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.map(&TitleForm.query/1)
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.uniq_by(&TitleForm.compare/1)
+  end
 end
