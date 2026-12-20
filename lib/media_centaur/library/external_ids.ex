@@ -34,6 +34,7 @@ defmodule MediaCentaur.Library.ExternalIds do
   alias MediaCentaur.Library.{
     Containers,
     Episode,
+    EpisodeCoverage,
     ExternalId,
     Movie,
     MovieSeries,
@@ -184,8 +185,8 @@ defmodule MediaCentaur.Library.ExternalIds do
   Returns `{:ok, file_path}` if the library has an episode for the
   given `(tmdb_id, season_number, episode_number)` tuple whose file has
   been linked, otherwise `:not_found`. Joins through
-  `TVSeries → Season → Episode → PlayableItem → WatchedFile` in a
-  single query.
+  `TVSeries → Season → Episode → coverage → WatchedFile` in a single
+  query, so an episode inside another item's range is present.
   """
   @spec find_present_episode(String.t(), integer(), integer()) ::
           {:ok, String.t()} | :not_found
@@ -199,10 +200,10 @@ defmodule MediaCentaur.Library.ExternalIds do
              on: t.id == s.tv_series_id,
              join: ext in ExternalId,
              on: ext.owner_id == t.id and ext.owner_type == :tv_series,
-             join: pi in PlayableItem,
-             on: pi.container_id == e.id and pi.container_type == :episode,
+             join: coverage in EpisodeCoverage,
+             on: coverage.episode_id == e.id,
              join: w in WatchedFile,
-             on: w.playable_item_id == pi.id,
+             on: w.playable_item_id == coverage.playable_item_id,
              where:
                ext.source == "tmdb" and ext.external_id == ^tmdb_id and
                  s.season_number == ^season_number and
@@ -226,10 +227,10 @@ defmodule MediaCentaur.Library.ExternalIds do
     from(e in Episode,
       join: s in Season,
       on: s.id == e.season_id,
-      join: pi in PlayableItem,
-      on: pi.container_id == e.id and pi.container_type == :episode,
+      join: coverage in EpisodeCoverage,
+      on: coverage.episode_id == e.id,
       join: w in WatchedFile,
-      on: w.playable_item_id == pi.id,
+      on: w.playable_item_id == coverage.playable_item_id,
       where: s.tv_series_id == ^tv_series_id,
       distinct: true,
       select: {s.season_number, e.episode_number}

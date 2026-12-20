@@ -357,21 +357,28 @@ defmodule MediaCentaur.Library.Inbound do
   # `type_record.id`. For `:tv_series` / `:movie_series` the leaf is a
   # child (Episode / child Movie); their PlayableItems are created
   # during `create_children`.
-  defp maybe_ensure_self_playable_item!(%Library.Movie{id: id, position: position}, :movie) do
-    ensure_playable_item!(:movie, id, position || 1)
+  defp maybe_ensure_self_playable_item!(%Library.Movie{id: id}, :movie) do
+    ensure_leaf_playable_item!(:movie, id)
   end
 
   defp maybe_ensure_self_playable_item!(%Library.VideoObject{id: id}, :video_object) do
-    ensure_playable_item!(:video_object, id, 1)
+    ensure_leaf_playable_item!(:video_object, id)
   end
 
   defp maybe_ensure_self_playable_item!(_record, _type), do: :ok
 
-  # Race-safe PlayableItem upsert at the `(container_type, container_id,
-  # position)` triple. Delegates to `Library.PlayableItems.find_or_create/3`
-  # — the canonical seam handles the unique-index race-loss case.
-  defp ensure_playable_item!(container_type, container_id, position) do
-    case Library.PlayableItems.find_or_create(container_type, container_id, position) do
+  # The item of a movie or a video object, which is its own leaf.
+  defp ensure_leaf_playable_item!(container_type, container_id) do
+    case Library.PlayableItems.find_or_create_for_leaf(container_type, container_id) do
+      {:ok, %Library.PlayableItem{id: id}} -> id
+      {:error, reason} -> raise "PlayableItem creation failed: #{inspect(reason)}"
+    end
+  end
+
+  # The item of the episode an imported file is named for: that episode
+  # alone, never an item of an earlier episode whose range reaches it.
+  defp ensure_episode_playable_item!(%Library.Episode{} = episode) do
+    case Library.PlayableItems.find_or_create_for_range(episode, 1) do
       {:ok, %Library.PlayableItem{id: id}} -> id
       {:error, reason} -> raise "PlayableItem creation failed: #{inspect(reason)}"
     end
@@ -632,10 +639,10 @@ defmodule MediaCentaur.Library.Inbound do
     case Library.Episodes.find_or_create(episode_attrs) do
       {:ok, episode} ->
         # Library Schema v2 Phase 2 Task G — Episode is a leaf, so pair
-        # it with its PlayableItem at the `episode_number` position. The
-        # file path lives on the WatchedFile linked to this leaf, not
-        # on the Episode row itself (Phase 2 Task I).
-        ensure_playable_item!(:episode, episode.id, episode.episode_number || 1)
+        # it with its PlayableItem. The file path lives on the
+        # WatchedFile linked to this leaf, not on the Episode row itself
+        # (Phase 2 Task I).
+        ensure_episode_playable_item!(episode)
         images = collect_images(episode.id, "episode", episode_data[:images] || [])
         {:ok, images}
 
@@ -661,7 +668,7 @@ defmodule MediaCentaur.Library.Inbound do
         # (collection ordering) — defaulting to 1 when missing. The file
         # path is recorded on the WatchedFile linked to this leaf, not
         # on the Movie row itself (Phase 2 Task I).
-        ensure_playable_item!(:movie, movie.id, movie.position || 1)
+        ensure_leaf_playable_item!(:movie, movie.id)
         images = collect_images(movie.id, "movie", child_movie_data[:images] || [])
         {:ok, movie, images}
 
@@ -799,21 +806,19 @@ defmodule MediaCentaur.Library.Inbound do
   # Resolves the leaf PlayableItem id for an event so `link_file/2` can
   # wire the WatchedFile to it. After Library Schema v2 Phase 2 Task G
   # the PlayableItem is created alongside the leaf container, so this
-  # lookup is normally a find — `Library.PlayableItems.find_or_create/3`
-  # remains the seam for the rare case where the leaf row predates
-  # Task G (legacy data, factories that bypass Inbound).
+  # lookup is normally a find; the `Library.PlayableItems` writes make
+  # one for the rare leaf row that predates Task G (legacy data,
+  # factories that bypass Inbound).
   defp leaf_playable_item_id_for(entity, event) do
     case leaf_container_for(entity, event) do
-      nil ->
-        nil
-
-      {container_type, container_id, position} ->
-        ensure_playable_item!(container_type, container_id, position)
+      nil -> nil
+      %Library.Episode{} = episode -> ensure_episode_playable_item!(episode)
+      {container_type, container_id} -> ensure_leaf_playable_item!(container_type, container_id)
     end
   end
 
-  # Returns `{container_type, container_id, position}` for the leaf
-  # PlayableItem that owns this event's file. The leaf is the Movie /
+  # Returns the leaf that owns this event's file: the `Episode`, or
+  # `{container_type, container_id}` for a movie or a video object. The leaf is the Movie /
   # Episode / VideoObject — never the TVSeries or MovieSeries (those
   # are containers above the leaf and never own a WatchedFile in the
   # new schema).
@@ -830,8 +835,8 @@ defmodule MediaCentaur.Library.Inbound do
          child_movie: %{attrs: %{tmdb_id: child_tmdb_id}}
        })
        when is_binary(child_tmdb_id) do
-    %{id: id, position: position} = Library.ExternalIds.find_by_external_id(:movie, child_tmdb_id)
-    {:movie, id, position || 1}
+    %{id: id} = Library.ExternalIds.find_by_external_id(:movie, child_tmdb_id)
+    {:movie, id}
   end
 
   defp leaf_container_for(entity, %{
@@ -844,17 +849,14 @@ defmodule MediaCentaur.Library.Inbound do
     # Phase 2 Task I the `Episode.content_url` column is gone — the
     # unambiguous key is `(tv_series_id, season_number, episode_number)`,
     # which the event already carries on its season + episode payload.
-    case Library.Episodes.find_by_season_episode(entity.id, season_number, episode_number) do
-      nil -> nil
-      episode -> {:episode, episode.id, episode.episode_number || 1}
-    end
+    Library.Episodes.find_by_season_episode(entity.id, season_number, episode_number)
   end
 
   defp leaf_container_for(_entity, %{entity_type: :tv_series}), do: nil
 
-  defp leaf_container_for(entity, %{entity_type: :movie}), do: {:movie, entity.id, entity.position || 1}
+  defp leaf_container_for(entity, %{entity_type: :movie}), do: {:movie, entity.id}
 
-  defp leaf_container_for(entity, %{entity_type: :video_object}), do: {:video_object, entity.id, 1}
+  defp leaf_container_for(entity, %{entity_type: :video_object}), do: {:video_object, entity.id}
 
   defp leaf_container_for(_entity, _event), do: nil
 

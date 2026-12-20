@@ -577,12 +577,12 @@ defmodule MediaCentaur.EpisodeMapping do
 
   defp link_one(tv_series_id, %AwaitingFile{} = file, season, episode_number, title) do
     with {:ok, episode} <- ensure_episode(tv_series_id, season, episode_number, title),
-         {:ok, playable_item_id} <- ensure_episode_playable_item(episode),
+         {:ok, playable_item} <- Library.PlayableItems.find_or_create_for_range(episode, 1),
          {:ok, _watched} <-
            Library.Files.link(%{
              file_path: file.file_path,
              media_dir: file.media_dir,
-             playable_item_id: playable_item_id
+             playable_item_id: playable_item.id
            }),
          {:ok, _deleted} <- file |> Repo.delete() |> broadcast() do
       :ok
@@ -616,23 +616,6 @@ defmodule MediaCentaur.EpisodeMapping do
         episode ->
           {:ok, episode}
       end
-    end
-  end
-
-  defp ensure_episode_playable_item(episode) do
-    case Library.PlayableItems.create(%{
-           container_type: :episode,
-           container_id: episode.id,
-           position: episode.episode_number || 1
-         }) do
-      {:ok, item} ->
-        {:ok, item.id}
-
-      {:error, %Ecto.Changeset{}} ->
-        case Library.PlayableItems.list_for(:episode, episode.id) do
-          [item | _] -> {:ok, item.id}
-          [] -> {:error, :playable_item_missing}
-        end
     end
   end
 end

@@ -136,7 +136,9 @@ TV season. One per entity per season number.
 ### Episode
 
 TV episode within a season. `content_url` is virtual — materialised from the
-WatchedFile chain at read time. When the episode's playable item has more than
+WatchedFile chain at read time, through the items that cover the episode
+(`Library.EpisodeCoverage`): its own, or one that started on an earlier
+episode and reaches it. When that playable item has more than
 one file, it is the **playing file**: the first in
 `Library.Files.by_playing_order/1` (highest resolution, then largest, then
 earliest linked). The same rule stamps a Movie's and a VideoObject's
@@ -177,6 +179,10 @@ External service id for any owner. Stored in `library_external_ids` with the pol
 ### PlayableItem
 
 The playable leaf's identity: one row per movie / episode / video object, `(container_type, container_id)` naming the owner, `position` its ordinal. Files and progress hang off it, so a leaf's files and watch state survive the owner being re-shaped. `Library.PlayableItems` is the API.
+
+An episode's item covers an **episode range** (ADR-087): the episode its `container_id` names and the `episode_count - 1` after it in the same season, 1 in the ordinary case. A two-part story in one file is one item of count 2 on the first part; a second copy of it is another file of that item. **Coverage**, which items cover which episodes, is the view `library_episode_coverage`, read as `Library.EpisodeCoverage`. Ask anything from an episode's side through it (`Episode.playable_items` does); read `container_id` only from the item's side, to climb to its season and series or as the start of its range.
+
+Two writes make an item. `PlayableItems.find_or_create_for_range/2` is for a file being linked: the item of exactly that first episode and count, with a row made for any covered episode that lacks one. `PlayableItems.find_or_create_for_leaf/2` is for progress: the item that plays the leaf, which for an episode inside another item's range is the covering item. No caller names a `position`.
 
 ### WatchedFile
 
@@ -291,7 +297,7 @@ This is the v0.20.0 fix for the silent-failure mode where pressing Play on an un
 
 **Per-file deletion:**
 1. `File.rm(path)` — `:enoent` (already absent) treated as success
-2. `Deletion.cleanup_removed_files([path])` — removes the WatchedFile row, then each playable item left with no file and each episode left with no playable item (an episode with a second file keeps its row and its progress), removes an extra whose own file it was, and cascades record deletion if the entity is orphaned
+2. `Deletion.cleanup_removed_files([path])` — removes the WatchedFile row, then each playable item left with no file and each episode it covered that no item covers any longer (an episode with a second file keeps its row and its progress), removes an extra whose own file it was, and cascades record deletion if the entity is orphaned
 3. Broadcasts `{:entities_changed, entity_ids}`
 
 **Folder deletion:**

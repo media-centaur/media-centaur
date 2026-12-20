@@ -15,7 +15,9 @@ defmodule MediaCentaur.Library.ContentUrls do
   `populate/1` walks the record's preloaded `playable_items.watched_files`
   and records the playing file's `file_path` on the leaf, stamping `nil`
   when no WatchedFile is linked — the same shape the dropped column
-  carried. The playing file is the head of the preloaded list, because
+  carried. A leaf's `playable_items` are the items that cover it (for an
+  episode, through `Library.EpisodeCoverage`), and the one it plays is
+  the first in `PlayableItems.in_choice_order/2` with a file. The playing file is the head of the preloaded list, because
   `required_preload/0` loads the files in `Library.Files.by_playing_order/1`. Containers recurse: `:seasons → :episodes` for
   `TVSeries`, `:movies` for `MovieSeries`.
 
@@ -31,6 +33,7 @@ defmodule MediaCentaur.Library.ContentUrls do
     Movie,
     MovieSeries,
     PlayableItem,
+    PlayableItems,
     Season,
     TVSeries,
     VideoObject,
@@ -80,11 +83,10 @@ defmodule MediaCentaur.Library.ContentUrls do
   defp populate_leaf(%{playable_items: playable_items} = leaf) when is_list(playable_items) do
     url =
       playable_items
-      # Multi-PlayableItem leaves (multi-cut Movie, multi-part Episode)
-      # pick the lowest `:position` PI for the content_url surface — a
-      # deterministic canonical-cut choice rather than whatever order
-      # Repo happened to return. Per Phase 2 follow-up.
-      |> Enum.sort_by(& &1.position)
+      # A leaf with several items (cuts of a movie, or an episode that
+      # an earlier episode's range also reaches) plays the first in
+      # choice order that has a file.
+      |> PlayableItems.in_choice_order(leaf.id)
       |> Enum.find_value(fn
         %PlayableItem{watched_files: [%WatchedFile{file_path: path} | _]} when is_binary(path) ->
           path

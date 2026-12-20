@@ -14,6 +14,7 @@ defmodule MediaCentaur.Library do
       EntityShape,
       EntityView,
       Episode,
+      EpisodeCoverage,
       EpisodeOrder,
       Episodes,
       Events,

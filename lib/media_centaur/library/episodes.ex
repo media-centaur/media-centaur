@@ -26,6 +26,7 @@ defmodule MediaCentaur.Library.Episodes do
   alias MediaCentaur.Library.{
     ContentUrls,
     Episode,
+    EpisodeCoverage,
     EpisodeOrder,
     PlayableItem,
     Season,
@@ -79,36 +80,6 @@ defmodule MediaCentaur.Library.Episodes do
   def list_all, do: Repo.all(Episode)
 
   @doc """
-  How many *present* episodes each of the given series has — episodes
-  with at least one `WatchedFile` through their `PlayableItem` — as
-  `%{tv_series_id => count}`, in one query. Series with no present
-  episodes are absent from the map rather than present with `0`.
-
-  For callers that need a progress denominator: an episode record with
-  no file is not watchable, so it must not dilute a "watched out of
-  available" fraction. Loading the episode list to call `length/1` on
-  it is the thing this exists to avoid.
-  """
-  @spec count_available_by_tv_series([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => non_neg_integer()}
-  def count_available_by_tv_series([]), do: %{}
-
-  def count_available_by_tv_series(tv_series_ids) when is_list(tv_series_ids) do
-    from(episode in Episode,
-      join: season in Season,
-      on: season.id == episode.season_id,
-      join: playable_item in PlayableItem,
-      on: playable_item.container_id == episode.id and playable_item.container_type == :episode,
-      join: watched_file in WatchedFile,
-      on: watched_file.playable_item_id == playable_item.id,
-      where: season.tv_series_id in ^tv_series_ids,
-      group_by: season.tv_series_id,
-      select: {season.tv_series_id, count(episode.id, :distinct)}
-    )
-    |> Repo.all()
-    |> Map.new()
-  end
-
-  @doc """
   The ordered set of each of the given series — its episodes with at
   least one `WatchedFile`, in story order, each as `%{id, key}` with its
   order key (`EpisodeOrder.order_key/2`) — as `%{tv_series_id => items}`,
@@ -128,10 +99,10 @@ defmodule MediaCentaur.Library.Episodes do
     from(episode in Episode,
       join: season in Season,
       on: season.id == episode.season_id,
-      join: playable_item in PlayableItem,
-      on: playable_item.container_id == episode.id and playable_item.container_type == :episode,
+      join: coverage in EpisodeCoverage,
+      on: coverage.episode_id == episode.id,
       join: watched_file in WatchedFile,
-      on: watched_file.playable_item_id == playable_item.id,
+      on: watched_file.playable_item_id == coverage.playable_item_id,
       where: season.tv_series_id in ^tv_series_ids,
       where: not is_nil(season.season_number) and not is_nil(episode.episode_number),
       distinct: true,
@@ -198,6 +169,34 @@ defmodule MediaCentaur.Library.Episodes do
   end
 
   @doc """
+  Makes sure every episode an item of `count` episodes on `first_episode`
+  covers has a row: the `count - 1` numbers after it, in its season. A
+  missing row is made with its number and the name the season's episode
+  list gives it; the rest of its details arrive as any episode's do
+  (ADR-071). An item never covers an episode the library has no row for.
+  """
+  @spec ensure_covered(Episode.t(), pos_integer()) :: :ok | {:error, term()}
+  def ensure_covered(%Episode{}, 1), do: :ok
+
+  def ensure_covered(%Episode{episode_number: first_number, season_id: season_id}, count)
+      when is_integer(first_number) and is_integer(count) and count > 1 do
+    names =
+      case Repo.get(Season, season_id) do
+        %Season{episode_list: entries} -> Map.new(entries || [], &{&1.episode_number, &1.name})
+        nil -> %{}
+      end
+
+    Enum.reduce_while((first_number + 1)..(first_number + count - 1), :ok, fn number, :ok ->
+      case find_or_create(%{season_id: season_id, episode_number: number, name: names[number]}) do
+        {:ok, _episode} -> {:cont, :ok}
+        {:error, _changeset} = error -> {:halt, error}
+      end
+    end)
+  end
+
+  def ensure_covered(%Episode{}, _count), do: {:error, :first_episode_has_no_number}
+
+  @doc """
   Re-applies an episode's TMDB details — name, overview, runtime, air
   date — from the stored season (`MediaCentaur.Pipeline.TmdbProjection`,
   ADR-071). Cast membership is untouched.
@@ -208,6 +207,9 @@ defmodule MediaCentaur.Library.Episodes do
   @doc """
   The episode under `tv_series_id` linked to `file_path` via its
   `PlayableItem → WatchedFile` chain, or `nil`.
+
+  For a file whose item covers an episode range this is the first
+  episode covered: the walk is from the item's side, by its container.
 
   `WatchedFile.file_path` is the sole source of truth for "the file on
   disk for this Episode". A `nil` result is an ordinary case — an ingest

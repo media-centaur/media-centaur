@@ -94,6 +94,7 @@ defmodule MediaCentaur.Library.ProgressRecords do
 
   alias MediaCentaur.Library.{
     Episode,
+    EpisodeCoverage,
     Episodes,
     ExternalId,
     ExtraProgress,
@@ -259,9 +260,7 @@ defmodule MediaCentaur.Library.ProgressRecords do
   end
 
   defp insert_marked_for_container(actor, container_type, container_id) do
-    position = PlayableItems.canonical_position(container_type, container_id)
-
-    with {:ok, playable_item} <- PlayableItems.find_or_create(container_type, container_id, position),
+    with {:ok, playable_item} <- PlayableItems.find_or_create_for_leaf(container_type, container_id),
          :ok <- Progress.clear_viewing(actor.profile_id, playable_item.id),
          {:ok, marked} <-
            Repo.insert(
@@ -340,34 +339,35 @@ defmodule MediaCentaur.Library.ProgressRecords do
   def list_all, do: Repo.all(WatchProgress)
 
   @doc """
-  Fetches `profile_id`'s watch-progress row for a leaf container,
-  resolving through its `PlayableItem`.
+  Fetches `profile_id`'s watch-progress row for a leaf container: the row
+  of the first of its items, in choice order (`PlayableItems.list_for/2`),
+  that has one. For an episode inside another item's range that is the
+  covering item's row.
   """
   @spec fetch_for_container(Ecto.UUID.t(), PlayableItem.container_type(), Ecto.UUID.t()) ::
           {:ok, WatchProgress.t()} | {:error, :not_found}
   def fetch_for_container(profile_id, container_type, container_id) when is_binary(profile_id) do
-    query =
-      from(wp in WatchProgress,
-        join: pi in PlayableItem,
-        on: pi.id == wp.playable_item_id,
-        where:
-          wp.profile_id == ^profile_id and pi.container_type == ^container_type and
-            pi.container_id == ^container_id,
-        limit: 1
+    item_ids = container_type |> PlayableItems.list_for(container_id) |> Enum.map(& &1.id)
+
+    rows =
+      Map.new(
+        Repo.all(
+          from(wp in WatchProgress,
+            where: wp.profile_id == ^profile_id and wp.playable_item_id in ^item_ids
+          )
+        ),
+        &{&1.playable_item_id, &1}
       )
 
-    case Repo.one(query) do
+    case Enum.find_value(item_ids, &rows[&1]) do
       nil -> {:error, :not_found}
       record -> {:ok, record}
     end
   end
 
   @doc """
-  Upserts `profile_id`'s watch-progress row for a leaf container,
-  resolving (and creating if needed) its canonical `PlayableItem` first.
-
-  The position is derived by `PlayableItems.canonical_position/2` — the
-  only per-type behaviour in this path.
+  Upserts `profile_id`'s watch-progress row for a leaf container, on the
+  item that plays it (`PlayableItems.find_or_create_for_leaf/2`).
   """
   @spec find_or_create_for_container(
           Ecto.UUID.t(),
@@ -377,9 +377,7 @@ defmodule MediaCentaur.Library.ProgressRecords do
         ) :: {:ok, WatchProgress.t()} | {:error, term()}
   def find_or_create_for_container(profile_id, container_type, container_id, attrs \\ %{})
       when is_binary(profile_id) do
-    position = PlayableItems.canonical_position(container_type, container_id)
-
-    with {:ok, playable_item} <- PlayableItems.find_or_create(container_type, container_id, position) do
+    with {:ok, playable_item} <- PlayableItems.find_or_create_for_leaf(container_type, container_id) do
       attrs =
         attrs
         |> Map.new()
@@ -663,7 +661,8 @@ defmodule MediaCentaur.Library.ProgressRecords do
   @doc """
   The latest regular episode (season 1 or later) `profile_id` has
   finished of the library series carrying TMDB id `tmdb_id`, as
-  `{season, episode}`, or nil when the profile has finished none — the
+  `{season, episode}` (the last episode covered, when the item finished
+  covers several), or nil when the profile has finished none — the
   evidence `ReleaseTracking.set_rung/4` starts a followed series' point
   from.
   """
@@ -673,10 +672,10 @@ defmodule MediaCentaur.Library.ProgressRecords do
 
     Repo.one(
       from(wp in WatchProgress,
-        join: pi in PlayableItem,
-        on: pi.id == wp.playable_item_id and pi.container_type == :episode,
+        join: coverage in EpisodeCoverage,
+        on: coverage.playable_item_id == wp.playable_item_id,
         join: e in Episode,
-        on: e.id == pi.container_id,
+        on: e.id == coverage.episode_id,
         join: s in Season,
         on: s.id == e.season_id,
         join: x in ExternalId,
@@ -690,13 +689,14 @@ defmodule MediaCentaur.Library.ProgressRecords do
     )
   end
 
-  # `{tv_series_id, episode_id, progress}` for each episode beneath the series in `ids`.
+  # `{tv_series_id, episode_id, progress}` for each episode beneath the
+  # series in `ids`. An item's row comes once for every episode it covers.
   defp episode_rows_by_tv_series(profile_id, tv_series_ids) do
     from(wp in WatchProgress,
-      join: pi in PlayableItem,
-      on: pi.id == wp.playable_item_id and pi.container_type == :episode,
+      join: coverage in EpisodeCoverage,
+      on: coverage.playable_item_id == wp.playable_item_id,
       join: e in Episode,
-      on: e.id == pi.container_id,
+      on: e.id == coverage.episode_id,
       join: s in Season,
       on: s.id == e.season_id,
       where: wp.profile_id == ^profile_id and s.tv_series_id in ^tv_series_ids,
