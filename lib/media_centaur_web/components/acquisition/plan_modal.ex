@@ -26,14 +26,17 @@ defmodule MediaCentaurWeb.Components.Acquisition.PlanModal do
     found, a pack offer, dropped by you) each with its cells and its
     decision at the line's end — then the receipts (*How we searched*,
     always shown), and the acts in the frame's foot. Refresh-safe by
-    construction. An *empty* board — ready, nothing found — carries
-    the bookmark in the footer's primary slot instead of Approve (spec
-    2026-09-14): *Add to watchlist*, or the *On your watchlist* marker
-    once the subject is listed, because the remedy for a title that is
-    not out yet is the watchlist (UIDR-039). The button pushes the
-    host's `set_rung` with the subject's ref, as the title view's
-    bookmark does; the calendar the verdict speaks comes from
-    `TMDB.ReleaseWindow` through `gap_verdict`.
+    construction. An *empty* board — ready, nothing found — has no
+    Approve; under its lines it carries the title's tracking switches
+    (`Title.TrackingControls`, the block the title detail's tracking
+    card draws), because the remedy for a request that cannot be met
+    now is the standing instruction: Track release dates, Auto-grab.
+    The switches show at every rung and push the host's `set_rung`
+    with the subject's ref. Once a movie is at Auto-grab the draft has
+    no job left (`PlanLogic.hand_over?/2`) and the foot's primary slot
+    is *Done* (`plan_hand_over`), which closes it. The calendar the
+    verdict speaks comes from `TMDB.ReleaseWindow` through
+    `gap_verdict`.
   * `:error` — targeting failed (TMDB unreachable etc.).
 
   The targeting and movie-confirm feet carry the Download split
@@ -78,7 +81,7 @@ defmodule MediaCentaurWeb.Components.Acquisition.PlanModal do
   alias MediaCentaurWeb.Components.Detail.TitleLayer
   alias MediaCentaur.TMDB.Title
   alias MediaCentaurWeb.Components.Title.Logic, as: TitleLogic
-  alias MediaCentaurWeb.Components.Title.WatchlistToggle
+  alias MediaCentaurWeb.Components.Title.TrackingControls
   alias MediaCentaurWeb.TitleRef
 
   attr :open, :boolean, required: true
@@ -161,13 +164,19 @@ defmodule MediaCentaurWeb.Components.Acquisition.PlanModal do
   attr :subject, Title,
     default: nil,
     doc:
-      "the plan's title as the app-wide TMDB title value — what an empty board's bookmark " <>
-        "lists (`Title.ref/1` is its `phx-value-ref`). Nil hides the control."
+      "the plan's title as the app-wide TMDB title value — what an empty board's switches " <>
+        "act on (`Title.ref/1` is their `phx-value-ref`). Nil hides the block."
 
   attr :rung, :atom,
     values: [nil, :ignored, :list, :follow, :grab],
     default: nil,
-    doc: "the subject's rung; nil is Off. At List and above the footer shows the marker."
+    doc: "the subject's rung; nil is Off. What the empty board's switches show."
+
+  attr :tracking, :map,
+    default: nil,
+    doc:
+      "the subject's tracking facts (`Title.Logic.tracking_attrs/2`) — which switches an empty " <>
+        "board offers and their words. Nil hides the block."
 
   attr :mode, :atom,
     values: [nil | PlanningMode.modes()],
@@ -258,6 +267,9 @@ defmodule MediaCentaurWeb.Components.Acquisition.PlanModal do
           search_progress={@search_progress}
           gap_verdict={@gap_verdict}
           rejected={@rejected}
+          subject={@subject}
+          rung={@rung}
+          tracking={@tracking}
         />
       </:body>
       <%!-- The acts live in the frame's foot (campaign plan-modal, M2): a
@@ -284,7 +296,6 @@ defmodule MediaCentaurWeb.Components.Acquisition.PlanModal do
           :if={@stage == :board && @board}
           board={@board}
           discard_armed={@discard_armed}
-          subject={@subject}
           rung={@rung}
         />
       </:foot>
@@ -656,6 +667,10 @@ defmodule MediaCentaurWeb.Components.Acquisition.PlanModal do
     required: true,
     doc: "%{unit_id, items} | nil — typed at the public attr."
 
+  attr :subject, :any, required: true, doc: "Title.t() | nil — typed at the public attr."
+  attr :rung, :atom, required: true
+  attr :tracking, :any, required: true, doc: "map | nil — typed at the public attr."
+
   # The manifest (UIDR-029 as amended 2026-11-06): the lines, each with
   # the picker that opens under it when it is that line's; then the
   # receipts — while planning the latest search over the live step rows,
@@ -702,6 +717,13 @@ defmodule MediaCentaurWeb.Components.Acquisition.PlanModal do
         <% end %>
       </div>
 
+      <.tracking_block
+        :if={@subject && @tracking && PlanBoard.empty?(@board)}
+        subject={@subject}
+        rung={@rung}
+        tracking={@tracking}
+      />
+
       <p :if={@board.error} class="text-xs text-error/80">{@board.error}</p>
 
       <div
@@ -733,11 +755,10 @@ defmodule MediaCentaurWeb.Components.Acquisition.PlanModal do
   defp picker_open?(%PlanBoard.Line{}, _alternatives, _rejected), do: false
 
   # The board's foot: the summary and the acts — Stop searching while
-  # planning; Discard (armed) and Approve, or the watchlist slot on an
-  # empty board, once ready — in the frame's foot (`plan_foot`).
+  # planning; Discard (armed) and Approve, or Done on an empty board
+  # Auto-grab has taken, once ready — in the frame's foot (`plan_foot`).
   attr :board, PlanBoard, required: true
   attr :discard_armed, :boolean, required: true
-  attr :subject, :any, required: true, doc: "Title.t() | nil — typed at the public attr."
   attr :rung, :atom, required: true
 
   defp board_foot(assigns) do
@@ -793,51 +814,45 @@ defmodule MediaCentaurWeb.Components.Acquisition.PlanModal do
                 to the left; the button names the act, not the tally. --%>
           Approve plan
         </.button>
-        <.watchlist_slot
-          :if={@subject && PlanBoard.empty?(@board)}
-          subject={@subject}
-          rung={@rung}
-        />
+        <%!-- Auto-grab has the request: the draft has no job left, so
+               closing it is one press, not the arm gesture. --%>
+        <.button
+          :if={PlanLogic.hand_over?(@board, @rung)}
+          id="plan-hand-over"
+          variant="primary"
+          size="sm"
+          phx-click="plan_hand_over"
+          data-tip="Auto-grab looks for it from here. This closes the empty plan."
+          data-nav-item
+          tabindex="0"
+        >
+          Done
+        </.button>
       </div>
     </div>
     """
   end
 
-  # The empty board's remedy, in the footer's primary slot: the bookmark
-  # in its labelled form (UIDR-039 — the same glyph the title view and
-  # the Feed wear), or the marker once the subject is listed. One event,
-  # the host's `set_rung`, the same write the title view's bookmark makes.
   attr :subject, Title, required: true
   attr :rung, :atom, required: true, doc: "nil | TitleIntent.rung() — typed at the public attr."
+  attr :tracking, :map, required: true, doc: "`Title.Logic.tracking_attrs/2`"
 
-  defp watchlist_slot(assigns) do
-    assigns =
-      assign(assigns,
-        listed?: WatchlistToggle.listed?(assigns.rung),
-        ref: TitleRef.param(Title.ref(assigns.subject))
-      )
-
+  # The empty board's remedy (UIDR-042): the title's standing
+  # instruction, in the block every surface draws it with. The person
+  # asked for this title, so the switches show at every rung and either
+  # one lists it; each pushes the host's `set_rung` with the subject's
+  # ref, as the title detail's do.
+  defp tracking_block(assigns) do
     ~H"""
-    <span
-      :if={@listed?}
-      id="plan-on-watchlist"
-      class="inline-flex items-center gap-1.5 px-3 text-sm text-primary/80"
-    >
-      <.icon name="hero-bookmark-solid" class="size-4" /> On your watchlist
-    </span>
-    <.button
-      :if={!@listed?}
-      id="plan-add-to-watchlist"
-      variant="secondary"
-      size="sm"
-      phx-click="set_rung"
-      phx-value-choice="list"
-      phx-value-ref={@ref}
-      data-nav-item
-      tabindex="0"
-    >
-      <.icon name="hero-bookmark" class="size-4" /> Add to watchlist
-    </.button>
+    <div class="glass-inset rounded-lg p-4">
+      <TrackingControls.tracking_controls
+        id="plan-tracking"
+        ref={TitleRef.param(Title.ref(@subject))}
+        rung={@rung}
+        unlisted={:controls}
+        {@tracking}
+      />
+    </div>
     """
   end
 

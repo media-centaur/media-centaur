@@ -721,11 +721,7 @@ defmodule MediaCentaurWeb.Components.DetailPanel do
             id="detail-tracking-controls"
             ref={@ref}
             rung={@detail.rung}
-            media_type={@detail.title.media_type}
-            release_ahead?={TitleLogic.release_ahead?(@detail, @today)}
-            approval_policy={PlanningMode.approval_policy(@detail.planning_mode)}
-            acquisition?={@detail.acquisition?}
-            auto_grab?={@detail.downloads?}
+            {TitleLogic.tracking_attrs(@detail, @today)}
           />
           <%!-- An owned title carries the acceptance behind the cog and
                 nowhere else; this card is the unowned title's. --%>

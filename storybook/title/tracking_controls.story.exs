@@ -51,6 +51,17 @@ defmodule MediaCentaurWeb.Storybook.Title.TrackingControls do
         attributes: base(%{rung: :ignored})
       },
       %VariationGroup{
+        id: :unlisted_form,
+        description:
+          "What a title off the list shows, by surface (`unlisted`): `:ignore` on the title " <>
+            "detail, where the bookmark lists it; `:controls` on the plan modal's empty board, " <>
+            "where the person asked for the title and either switch lists it.",
+        variations:
+          for unlisted <- [:ignore, :controls] do
+            %Variation{id: unlisted, attributes: base(%{rung: nil, unlisted: unlisted})}
+          end
+      },
+      %VariationGroup{
         id: :series_by_rung,
         description: "A listed series at each rung: both rows; at Grab the Track row is held on.",
         variations:

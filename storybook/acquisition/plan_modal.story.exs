@@ -38,8 +38,19 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PlanModal do
                      "<stop offset='1' stop-color='%230d1017'/></linearGradient></defs>" <>
                      "<rect width='1280' height='720' fill='url(%23g)'/></svg>"
 
-  # The movie boards' subject — what an empty board's bookmark lists.
+  # The movie boards' subject — what an empty board's switches act on.
   @subject Title.new!(%{tmdb_id: 246_813, media_type: :movie, name: "Sample Movie", year: "2026"})
+
+  # The subject's tracking facts (`Title.Logic.tracking_attrs/2`): a film
+  # with a release ahead offers both switches, one that is out Auto-grab
+  # alone.
+  @tracking %{
+    media_type: :movie,
+    release_ahead?: true,
+    approval_policy: "automatic",
+    acquisition?: true,
+    auto_grab?: true
+  }
 
   def variations do
     [
@@ -462,13 +473,14 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PlanModal do
       %VariationGroup{
         id: :board_gap_by_rung,
         description:
-          "The same board by the subject's rung: the bookmark while the title is off the " <>
-            "list (Off, Ignored), the marker — nothing to click — at List and above " <>
-            "(`WatchlistToggle.listed?/1` is the one rule).",
+          "The empty board's remedy by the subject's rung: the tracking switches under the " <>
+            "lines at every rung, off the list included — either one lists the title. At " <>
+            "Auto-grab the foot's primary slot is Done, which closes the draft " <>
+            "(`PlanLogic.hand_over?/2`).",
         variations:
-          for rung <- [:ignored, :list, :follow, :grab] do
+          for rung <- [nil, :ignored, :list, :follow, :grab] do
             %Variation{
-              id: rung,
+              id: rung || :off,
               attributes: %{
                 open: true,
                 stage: :board,
@@ -476,10 +488,26 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PlanModal do
                 board: board(:blind_gap),
                 gap_verdict: gap_verdict(:in_theaters),
                 subject: @subject,
-                rung: rung
+                rung: rung,
+                tracking: @tracking
               }
             }
           end
+      },
+      %Variation{
+        id: :board_gap_out_movie,
+        description:
+          "A film that is out and has no release yet: nothing left to track, so Auto-grab " <>
+            "alone — it keeps looking until a release exists.",
+        attributes: %{
+          open: true,
+          stage: :board,
+          backdrop_url: @sample_backdrop,
+          board: board(:blind_gap),
+          gap_verdict: gap_verdict(:rejected),
+          subject: @subject,
+          tracking: %{@tracking | release_ahead?: false}
+        }
       },
       %Variation{
         id: :board_long_season,

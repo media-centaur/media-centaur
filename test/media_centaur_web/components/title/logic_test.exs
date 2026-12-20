@@ -257,6 +257,50 @@ defmodule MediaCentaurWeb.Components.Title.LogicTest do
       do: Title.new!(%{tmdb_id: 1, media_type: :movie, name: "Movie A", release_date: release_date})
   end
 
+  describe "tracking_attrs/2 — the tracking controls' facts, for every surface that draws them" do
+    test "a title detail's facts" do
+      show = Title.new!(%{tmdb_id: 2, media_type: :tv_series, name: "Sample Show"})
+
+      detail = %TitleDetail{
+        ref: Title.ref(show),
+        title: show,
+        settled?: false,
+        planning_mode: :manually_select_release,
+        acquisition?: true,
+        downloads?: true
+      }
+
+      assert Logic.tracking_attrs(detail, ~D[2026-09-14]) == %{
+               media_type: :tv_series,
+               release_ahead?: true,
+               approval_policy: "review",
+               acquisition?: true,
+               auto_grab?: true
+             }
+    end
+
+    test "the same facts from a surface with no title detail" do
+      movie = Title.new!(%{tmdb_id: 1, media_type: :movie, name: "Movie A"})
+
+      facts = %{
+        title: movie,
+        release_window: %ReleaseWindow{stage: :home},
+        settled?: false,
+        planning_mode: :auto_select_best_release,
+        acquisition?: false,
+        downloads?: true
+      }
+
+      assert Logic.tracking_attrs(facts, ~D[2026-09-14]) == %{
+               media_type: :movie,
+               release_ahead?: false,
+               approval_policy: "automatic",
+               acquisition?: false,
+               auto_grab?: true
+             }
+    end
+  end
+
   describe "planning mode and scope words" do
     test "each mode has its label" do
       assert Logic.planning_mode_label(:auto_select_best_release) == "Auto-select best release"

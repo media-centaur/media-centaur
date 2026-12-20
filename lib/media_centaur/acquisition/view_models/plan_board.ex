@@ -290,7 +290,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.PlanBoard do
 
   @doc """
   A ready board with nothing to approve — every wanted unit unfound. Its
-  foot carries the watchlist in place of Approve (spec 2026-09-14).
+  body carries the title's tracking switches and its foot no Approve.
   """
   @spec empty?(t()) :: boolean()
   def empty?(%__MODULE__{status: :ready} = board), do: releases(board) == []

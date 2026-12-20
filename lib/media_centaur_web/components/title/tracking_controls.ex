@@ -26,6 +26,11 @@ defmodule MediaCentaurWeb.Components.Title.TrackingControls do
   `control_form/1` is that rule; `rows/1` decides which switches a
   listed title gets.
 
+  The plan modal's empty board draws the block too (`unlisted:
+  :controls`): there the person asked for the title and nothing was
+  found, so the switches show at every rung and either one lists it —
+  no bookmark first, no Ignore.
+
   Each switch is `Components.Switch` in its leading layout, narrow enough
   to sit beside the dates readout. A click pushes `set_rung` with
   `phx-value-choice` — the rung the switch sets (`track_choice/1`,
@@ -76,11 +81,17 @@ defmodule MediaCentaurWeb.Components.Title.TrackingControls do
     doc:
       "the downloads feature is on (ADR-081); off, Auto-grab is not offered — a title already at it keeps the row so it can be stepped down"
 
+  attr :unlisted, :atom,
+    values: [:ignore, :controls],
+    default: :ignore,
+    doc:
+      "what a title off the list shows: `:ignore` — Ignore, or the ignored line (the title detail, where the bookmark lists it); `:controls` — the switches, either of which lists it (the plan modal's empty board)"
+
   attr :class, :string, default: nil
 
   def tracking_controls(assigns) do
     rows = rows(assigns)
-    assigns = assign(assigns, form: control_form(assigns.rung), rows: rows)
+    assigns = assign(assigns, form: control_form(assigns.rung, assigns.unlisted), rows: rows)
 
     ~H"""
     <div
@@ -202,9 +213,19 @@ defmodule MediaCentaurWeb.Components.Title.TrackingControls do
   `:controls` — the switches — for a title on the list.
   """
   @spec control_form(TitleIntent.rung() | nil) :: :ignore | :ignored | :controls
-  def control_form(nil), do: :ignore
-  def control_form(:ignored), do: :ignored
-  def control_form(_listed), do: :controls
+  def control_form(rung), do: control_form(rung, :ignore)
+
+  @doc """
+  `control_form/1` for a surface that says what a title off the list
+  shows (`unlisted`): `:controls` gives it the switches whatever its
+  rung — the person asked for the title there, so Ignore is not the
+  offer, and either switch lists it.
+  """
+  @spec control_form(TitleIntent.rung() | nil, :ignore | :controls) :: :ignore | :ignored | :controls
+  def control_form(_rung, :controls), do: :controls
+  def control_form(nil, :ignore), do: :ignore
+  def control_form(:ignored, :ignore), do: :ignored
+  def control_form(_listed, :ignore), do: :controls
 
   @doc """
   Which switches a listed title gets. A movie that is out has nothing
@@ -240,7 +261,7 @@ defmodule MediaCentaurWeb.Components.Title.TrackingControls do
   Follow when the Track switch is there to show it, else List — turning
   off the only switch shown leaves the title plainly listed.
   """
-  @spec grab_choice(TitleIntent.rung(), [:track | :grab]) :: String.t()
+  @spec grab_choice(TitleIntent.rung() | nil, [:track | :grab]) :: String.t()
   def grab_choice(:grab, rows), do: if(:track in rows, do: "follow", else: "list")
   def grab_choice(_below_grab, _rows), do: "grab"
 

@@ -18,6 +18,7 @@ defmodule MediaCentaurWeb.DownloadsLive.PlanLogic do
   alias MediaCentaur.Acquisition.ViewModels.{GapEvidence, GapVerdict, PlanBoard, Rejection}
   alias MediaCentaur.Settings.Preferences.PlanningMode
   alias MediaCentaur.TMDB.Title
+  alias MediaCentaur.Watchlist.TitleIntent
   alias MediaCentaurWeb.Components.Detail.TitlePreview
 
   @type unit :: {pos_integer(), pos_integer()}
@@ -364,4 +365,18 @@ defmodule MediaCentaurWeb.DownloadsLive.PlanLogic do
         "Searched: #{activity.term} — #{count} found"
     end
   end
+
+  @doc """
+  Whether Auto-grab has taken an empty plan's request: a ready movie
+  board with nothing found whose title is at Grab. Release tracking
+  then looks for the film until a release exists and plans it itself,
+  so the draft has no job left and the board's foot offers to close it
+  in one press. Never a series: Auto-grab there starts from what is
+  still to air, and the plan asked for episodes that have aired.
+  """
+  @spec hand_over?(PlanBoard.t(), TitleIntent.rung() | nil) :: boolean()
+  def hand_over?(%PlanBoard{movie?: true} = board, rung),
+    do: PlanBoard.empty?(board) and TitleIntent.grabs?(rung)
+
+  def hand_over?(%PlanBoard{}, _rung), do: false
 end

@@ -834,7 +834,7 @@ defmodule MediaCentaurWeb.DownloadsLive.LogicTest do
 
     test "a ready plan whose search found nothing" do
       assert Logic.draft_status_line(%{status: "ready", empty?: true}) ==
-               "Nothing found — search again or add to watchlist"
+               "Nothing found — search again or turn on auto-grab"
     end
 
     test "a ready plan with releases to approve" do

@@ -47,10 +47,12 @@ defmodule MediaCentaurWeb.Live.PlanHost do
   alias MediaCentaur.Search.IndexerHealth
   alias MediaCentaur.Settings.Preferences.PlanningMode
   alias MediaCentaur.TMDB.ReleaseWindow
+  alias MediaCentaur.TMDB.Store
   alias MediaCentaur.TMDB.Title
   alias MediaCentaur.Watchlist
   alias MediaCentaurWeb.Components.Acquisition.PlanModal
   alias MediaCentaurWeb.Components.Detail.TitlePreview
+  alias MediaCentaurWeb.Components.Title.Logic, as: TitleLogic
   alias MediaCentaurWeb.DownloadsLive.Logic
   alias MediaCentaurWeb.DownloadsLive.PlanLogic
   alias MediaCentaurWeb.Live.ArmGesture
@@ -66,8 +68,9 @@ defmodule MediaCentaurWeb.Live.PlanHost do
     (`param` — `{tmdb_id, tmdb_type, mode}` for the picker, a plan id for
     a board, nil closed), the stage, and what each stage shows. The search
     health and outage are read from their caches when a board loads and
-    on the events that change them; the rung is the subject's, for the
-    board's bookmark.
+    on the events that change them; the rung and the tracking facts
+    (`Title.Logic.tracking_attrs/2`) are the subject's, for an empty
+    board's switches.
     """
 
     defstruct param: nil,
@@ -89,7 +92,8 @@ defmodule MediaCentaurWeb.Live.PlanHost do
               release_window: nil,
               search_health: nil,
               search_outage: nil,
-              rung: nil
+              rung: nil,
+              tracking: nil
 
     @type t :: %__MODULE__{}
   end
@@ -181,6 +185,7 @@ defmodule MediaCentaurWeb.Live.PlanHost do
       rejected={@plan.rejected}
       subject={@plan.title}
       rung={@plan.rung}
+      tracking={@plan.tracking}
     />
     """
   end
@@ -441,7 +446,23 @@ defmodule MediaCentaurWeb.Live.PlanHost do
   defp plan_event("plan_discard", _params, socket) do
     case ArmGesture.press(socket, "plan_discard") do
       {:armed, socket} -> socket
-      {:fire, socket} -> discard(socket)
+      {:fire, socket} -> discard(socket, "Plan discarded.")
+    end
+  end
+
+  # Done on an empty board Auto-grab has taken (`PlanLogic.hand_over?/2`):
+  # the draft holds no targeting and release tracking plans the film
+  # itself, so one press closes it. The rule is read again here — the
+  # rung may have moved since the button was drawn.
+  defp plan_event("plan_hand_over", _params, socket) do
+    case socket.assigns.plan do
+      %State{board: %PlanBoard{} = board, rung: rung, title: %Title{name: name}} ->
+        if PlanLogic.hand_over?(board, rung),
+          do: discard(socket, "Auto-grab has #{name} from here."),
+          else: socket
+
+      _no_board ->
+        socket
     end
   end
 
@@ -513,11 +534,11 @@ defmodule MediaCentaurWeb.Live.PlanHost do
     put_flash(socket, :error, Logic.failure_flash("commit the plan", reason))
   end
 
-  defp discard(socket) do
+  defp discard(socket, flash) do
     with %{plan_id: plan_id} <- socket.assigns.plan.board,
          {:ok, plan} <- Plans.fetch(plan_id),
          {:ok, _discarded} <- Plans.discard(plan) do
-      socket |> put_flash(:info, "Plan discarded.") |> push_patch(to: close_path(socket))
+      socket |> put_flash(:info, flash) |> push_patch(to: close_path(socket))
     else
       {:error, reason} -> put_flash(socket, :error, Logic.failure_flash("discard the plan", reason))
       _no_board -> put_flash(socket, :error, "Could not discard the plan — no plan is open.")
@@ -661,7 +682,7 @@ defmodule MediaCentaurWeb.Live.PlanHost do
     end
   end
 
-  # The board's bookmark reads the ladder.
+  # The empty board's switches read the ladder.
   defp handle_info({:title_intent_changed, _event}, socket),
     do: {:cont, put_plan(socket, rung: rung_for(socket.assigns.plan.title))}
 
@@ -719,7 +740,7 @@ defmodule MediaCentaurWeb.Live.PlanHost do
   end
 
   defp load_targeting(tmdb_id, "movie") do
-    case MediaCentaur.TMDB.Store.ensure({tmdb_id, :movie}) do
+    case Store.ensure({tmdb_id, :movie}) do
       {:ok, %{payload: movie}} ->
         in_library? =
           case MediaCentaur.Library.ExternalIds.find_present_movie(to_string(tmdb_id)) do
@@ -758,6 +779,7 @@ defmodule MediaCentaurWeb.Live.PlanHost do
           board: board,
           title: title,
           rung: rung_for(title),
+          tracking: tracking_for(socket, title),
           gap_verdict: verdict_for(socket, plan_id, plan, board),
           search_progress: search_progress_for(socket, plan_id, board),
           error: nil,
@@ -771,6 +793,30 @@ defmodule MediaCentaurWeb.Live.PlanHost do
           error: "Plan not found — it may have been discarded."
         )
     end
+  end
+
+  # The subject's tracking facts, from the contexts that own them — what
+  # the title detail host reads for its tracking card, through the same
+  # derivation (`Title.Logic.tracking_attrs/2`). Read on every board
+  # load, so a release window that lands later changes which switches
+  # show.
+  defp tracking_for(socket, %Title{} = title) do
+    downloads? = :acquisition in socket.assigns.features
+
+    settled? =
+      match?(%{settled_at: %DateTime{}}, Store.get(Title.ref(title)))
+
+    TitleLogic.tracking_attrs(
+      %{
+        title: title,
+        release_window: socket.assigns.plan.release_window,
+        settled?: settled?,
+        planning_mode: PlanningMode.value(),
+        acquisition?: downloads? and Capabilities.acquisition_ready?(),
+        downloads?: downloads?
+      },
+      socket.assigns.today
+    )
   end
 
   # The board's identity artwork — release tracking's local cache first
@@ -808,7 +854,7 @@ defmodule MediaCentaurWeb.Live.PlanHost do
         socket
         |> put_plan(release_window: nil)
         |> start_async({:plan_release_window, plan_id}, fn ->
-          with {:ok, %{payload: movie}} <- MediaCentaur.TMDB.Store.ensure({plan.tmdb_id, :movie}),
+          with {:ok, %{payload: movie}} <- Store.ensure({plan.tmdb_id, :movie}),
                do: {:ok, movie}
         end)
 

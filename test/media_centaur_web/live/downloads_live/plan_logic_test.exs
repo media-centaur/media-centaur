@@ -448,4 +448,34 @@ defmodule MediaCentaurWeb.DownloadsLive.PlanLogicTest do
                "Search failed: Sample Movie 2005"
     end
   end
+
+  describe "hand_over?/2 — whether Auto-grab has taken an empty plan's request" do
+    defp empty_board(movie?),
+      do: %PlanBoard{
+        title: "Sample Movie",
+        plan_id: "plan-1",
+        status: :ready,
+        wanted: 1,
+        covered: 0,
+        lines: [],
+        movie?: movie?
+      }
+
+    test "an empty movie plan whose title is at Auto-grab" do
+      assert PlanLogic.hand_over?(empty_board(true), :grab)
+    end
+
+    test "not below Auto-grab: nothing would look for the film" do
+      for rung <- [nil, :ignored, :list, :follow],
+          do: refute(PlanLogic.hand_over?(empty_board(true), rung))
+    end
+
+    test "not a series: Auto-grab starts from what is yet to air, the plan asked for what has aired" do
+      refute PlanLogic.hand_over?(empty_board(false), :grab)
+    end
+
+    test "not a plan that is searching" do
+      refute PlanLogic.hand_over?(%{empty_board(true) | status: :planning}, :grab)
+    end
+  end
 end

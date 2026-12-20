@@ -19,6 +19,21 @@ defmodule MediaCentaurWeb.Components.Title.TrackingControlsTest do
     end
   end
 
+  describe "control_form/2 — a surface that offers the switches to an unlisted title" do
+    # The plan modal's empty board: the person asked for the title, so
+    # Ignore is not the offer; a switch lists it.
+    test "no record and ignored both take the switches" do
+      assert TrackingControls.control_form(nil, :controls) == :controls
+      assert TrackingControls.control_form(:ignored, :controls) == :controls
+    end
+
+    test "the default keeps the title detail's forms" do
+      assert TrackingControls.control_form(nil, :ignore) == :ignore
+      assert TrackingControls.control_form(:ignored, :ignore) == :ignored
+      assert TrackingControls.control_form(:list, :ignore) == :controls
+    end
+  end
+
   describe "rows/1 — which rows a listed title gets" do
     test "a movie that is out offers only Auto-grab — nothing left to track" do
       assert TrackingControls.rows(%{media_type: :movie, release_ahead?: false}) == [:grab]

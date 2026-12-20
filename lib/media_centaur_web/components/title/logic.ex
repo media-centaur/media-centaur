@@ -91,6 +91,58 @@ defmodule MediaCentaurWeb.Components.Title.Logic do
     end
   end
 
+  @typedoc """
+  What `release_ahead?/2` reads: the title, its live release window
+  (movies) and whether its TMDB record is settled (series). A
+  `Title.Detail` is one; a surface without a title detail passes the
+  same keys in a map.
+  """
+  @type release_facts :: %{
+          required(:title) => Title.t(),
+          required(:release_window) => ReleaseWindow.t() | nil,
+          required(:settled?) => boolean(),
+          optional(atom()) => term()
+        }
+
+  @typedoc """
+  What `tracking_attrs/2` reads: `release_facts/0` and the three facts
+  about the install — the planning mode, whether acquisition is ready,
+  whether the downloads feature is on.
+  """
+  @type tracking_facts :: %{
+          required(:title) => Title.t(),
+          required(:release_window) => ReleaseWindow.t() | nil,
+          required(:settled?) => boolean(),
+          required(:planning_mode) => PlanningMode.mode(),
+          required(:acquisition?) => boolean(),
+          required(:downloads?) => boolean(),
+          optional(atom()) => term()
+        }
+
+  @doc """
+  The tracking controls' attrs (`Title.TrackingControls`) from a title's
+  facts — the one place they are derived, so every surface that draws
+  the switches (the title detail's tracking card, the plan modal's empty
+  board) offers the same rows with the same words. The surface adds the
+  `id`, the `ref` and the `rung`.
+  """
+  @spec tracking_attrs(tracking_facts(), Date.t()) :: %{
+          media_type: Title.media_type(),
+          release_ahead?: boolean(),
+          approval_policy: String.t(),
+          acquisition?: boolean(),
+          auto_grab?: boolean()
+        }
+  def tracking_attrs(%{title: %Title{} = title} = facts, today) do
+    %{
+      media_type: title.media_type,
+      release_ahead?: release_ahead?(facts, today),
+      approval_policy: PlanningMode.approval_policy(facts.planning_mode),
+      acquisition?: facts.acquisition?,
+      auto_grab?: facts.downloads?
+    }
+  end
+
   @doc """
   Whether a release is still ahead — what decides if the Track release
   dates row renders (`TrackingControls.rows/1`) and whether a finished
@@ -101,14 +153,12 @@ defmodule MediaCentaurWeb.Components.Title.Logic do
   says nothing and defers to the snapshot); until then the snapshot's
   primary date against `today` (`MediaResults.release_status/2`).
   """
-  @spec release_ahead?(TitleDetail.t(), Date.t()) :: boolean()
-  def release_ahead?(%TitleDetail{title: %Title{media_type: :tv_series}, settled?: settled?}, _today),
+  @spec release_ahead?(release_facts(), Date.t()) :: boolean()
+  def release_ahead?(%{title: %Title{media_type: :tv_series}, settled?: settled?}, _today),
     do: not settled?
 
-  def release_ahead?(
-        %TitleDetail{title: %Title{media_type: :movie} = title, release_window: window},
-        today
-      ), do: movie_release_ahead?(title, window, today)
+  def release_ahead?(%{title: %Title{media_type: :movie} = title, release_window: window}, today),
+    do: movie_release_ahead?(title, window, today)
 
   defp movie_release_ahead?(title, %ReleaseWindow{stage: :unknown}, today),
     do: movie_release_ahead?(title, nil, today)

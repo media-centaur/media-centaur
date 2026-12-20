@@ -1494,7 +1494,7 @@ defmodule MediaCentaurWeb.DownloadsLiveTest do
 
       assert has_element?(view, "[data-plan-modal][data-nav-overlay='plan']")
       # Nothing was found: the one line is the not-found line, an item of
-      # the lines region; the acts (Discard, the watchlist slot) are in the
+      # the lines region; the acts (Discard, Done) are in the
       # frame's foot.
       assert has_element?(
                view,
@@ -1722,7 +1722,7 @@ defmodule MediaCentaurWeb.DownloadsLiveTest do
       )
     end
 
-    test "an empty movie board reads TMDB's calendar and lists the title on the watchlist", %{
+    test "an empty movie board reads TMDB's calendar and offers the tracking switches", %{
       conn: conn
     } do
       today = Date.utc_today()
@@ -1745,18 +1745,46 @@ defmodule MediaCentaurWeb.DownloadsLiveTest do
       refute html =~ "No indexer had anything"
       assert html =~ "checked just now"
 
-      # Nothing to approve, so the footer's primary slot is the bookmark.
+      # Nothing to approve: the board offers the standing instruction
+      # instead — both switches for a film with a release ahead, off for
+      # a title with no record.
       refute has_element?(view, "button[phx-click='plan_approve']")
-      assert has_element?(view, "#plan-add-to-watchlist")
-      refute has_element?(view, "#plan-on-watchlist")
+      assert has_element?(view, "#plan-tracking-track[aria-checked='false']")
+      assert has_element?(view, "#plan-tracking-grab[aria-checked='false']")
+      refute has_element?(view, "#plan-hand-over")
 
-      view |> element("#plan-add-to-watchlist") |> render_click()
+      view |> element("#plan-tracking-track") |> render_click()
 
-      assert Watchlist.rung(246_813, :movie) == :list
-      assert has_element?(view, "#plan-on-watchlist")
-      refute has_element?(view, "#plan-add-to-watchlist")
+      assert Watchlist.rung(246_813, :movie) == :follow
+      assert has_element?(view, "#plan-tracking-track[aria-checked='true']")
+      refute has_element?(view, "#plan-hand-over")
 
       # Listing fetches the title's artwork off-process.
+      await_supervised_tasks()
+    end
+
+    test "turning on Auto-grab hands an empty movie plan over, and the draft is closed in one press",
+         %{conn: conn} do
+      stub_movie_calendar([{4, Date.add(Date.utc_today(), -30)}])
+
+      {:ok, plan} = Plans.create_movie_plan(%{tmdb_id: "246813", title: "Sample Movie", year: 2005})
+      MediaCentaur.JobRuns.run_enqueued_jobs()
+
+      {:ok, view, _html} = live_async!(conn, ~p"/downloads?plan=#{plan.id}")
+
+      # A film that is out has no dates left to track: Auto-grab alone.
+      refute has_element?(view, "#plan-tracking-track")
+      view |> element("#plan-tracking-grab") |> render_click()
+
+      assert Watchlist.rung(246_813, :movie) == :grab
+      assert has_element?(view, "#plan-tracking-grab[aria-checked='true']")
+
+      view |> element("#plan-hand-over") |> render_click()
+
+      assert_patch(view)
+      assert render(view) =~ "Auto-grab has Sample Movie from here."
+      assert {:ok, %{status: "discarded"}} = Plans.fetch(plan.id)
+
       await_supervised_tasks()
     end
 
@@ -1775,7 +1803,7 @@ defmodule MediaCentaurWeb.DownloadsLiveTest do
       assert render(view) =~ "Not out yet — in theaters from #{MediaCentaur.Format.month_day(opens)}"
     end
 
-    test "a title already on the watchlist opens its empty board with the marker", %{conn: conn} do
+    test "a title already on the watchlist opens its empty board with its switches", %{conn: conn} do
       enable_tmdb!()
       TmdbStubs.setup_tmdb_client()
       title = Title.new!(%{tmdb_id: 246_813, media_type: :movie, name: "Sample Movie"})
@@ -1789,11 +1817,10 @@ defmodule MediaCentaurWeb.DownloadsLiveTest do
 
       # A payload with no dates leaves the search diagnosis in place.
       assert render(view) =~ "No indexer had anything for this title."
-      assert has_element?(view, "#plan-on-watchlist")
-      refute has_element?(view, "#plan-add-to-watchlist")
+      assert has_element?(view, "#plan-tracking-grab[aria-checked='false']")
     end
 
-    test "a TMDB failure leaves the search verdict and still offers the watchlist", %{conn: conn} do
+    test "a TMDB failure leaves the search verdict and still offers Auto-grab", %{conn: conn} do
       enable_tmdb!()
       TmdbStubs.setup_tmdb_client()
       TmdbStubs.stub_tmdb_error("/movie/246813", 500)
@@ -1804,26 +1831,30 @@ defmodule MediaCentaurWeb.DownloadsLiveTest do
       {:ok, view, _html} = live_async!(conn, ~p"/downloads?plan=#{plan.id}")
 
       assert render(view) =~ "No indexer had anything for this title."
-      assert has_element?(view, "#plan-add-to-watchlist")
+      assert has_element?(view, "#plan-tracking-grab")
     end
 
-    test "an empty series board offers the watchlist too", %{conn: conn} do
+    test "an empty series board offers the switches, and keeps its draft at Auto-grab", %{conn: conn} do
       stub_plan_tmdb()
 
       {:ok, plan} = Plans.create_series_plan(stub_selection(), [{1, 1}, {1, 2}])
       MediaCentaur.JobRuns.run_enqueued_jobs()
 
       {:ok, view, _html} = live_async!(conn, ~p"/downloads?plan=#{plan.id}")
-      assert has_element?(view, "#plan-add-to-watchlist")
+      assert has_element?(view, "#plan-tracking-track")
 
-      view |> element("#plan-add-to-watchlist") |> render_click()
+      view |> element("#plan-tracking-grab") |> render_click()
 
-      assert Watchlist.rung(246_810, :tv_series) == :list
-      assert has_element?(view, "#plan-on-watchlist")
+      assert Watchlist.rung(246_810, :tv_series) == :grab
+
+      # Auto-grab on a series is for episodes still to air: the aired
+      # episodes this plan asked for stay the draft's, so it is not
+      # offered away.
+      refute has_element?(view, "#plan-hand-over")
       await_supervised_tasks()
     end
 
-    test "a board with releases offers Approve, not the watchlist", %{conn: conn} do
+    test "a board with releases offers Approve, not the switches", %{conn: conn} do
       stub_plan_tmdb()
       stub_plan_prowlarr()
 
@@ -1833,8 +1864,7 @@ defmodule MediaCentaurWeb.DownloadsLiveTest do
       {:ok, view, _html} = live_async!(conn, ~p"/downloads?plan=#{plan.id}")
 
       assert has_element?(view, "button[phx-click='plan_approve']")
-      refute has_element?(view, "#plan-add-to-watchlist")
-      refute has_element?(view, "#plan-on-watchlist")
+      refute has_element?(view, "#plan-tracking")
     end
   end
 
