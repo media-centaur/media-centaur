@@ -205,7 +205,7 @@ defmodule MediaCentaurWeb.HealthComponents do
               <span class="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full bg-base-content/10">
                 <.icon name="hero-minus-mini" class="size-3 text-base-content/50" />
               </span>
-              <span class="text-base-content/65">{HealthBoard.dormant_remedy(@view.component)}</span>
+              <span class="text-base-content/65">{HealthBoard.dormant_remedy(@view.missing)}</span>
             </div>
 
             <div

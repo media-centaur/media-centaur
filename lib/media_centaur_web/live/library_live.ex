@@ -348,7 +348,8 @@ defmodule MediaCentaurWeb.LibraryLive do
             <.empty_state
               :if={
                 empty_grid_reason(@grid_count, @counts.all) == :library_empty and
-                  not @media_dirs_configured
+                  empty_reason(@media_dirs_configured, @tmdb_ready, @pipeline_queue_depth) ==
+                    :no_media_dirs
               }
               icon="hero-film"
               headline="Point it at your media"
@@ -371,7 +372,33 @@ defmodule MediaCentaurWeb.LibraryLive do
             <.empty_state
               :if={
                 empty_grid_reason(@grid_count, @counts.all) == :library_empty and
-                  @media_dirs_configured and @pipeline_queue_depth > 0
+                  empty_reason(@media_dirs_configured, @tmdb_ready, @pipeline_queue_depth) ==
+                    :tmdb_not_ready
+              }
+              icon="hero-key"
+              headline="Connect TMDB to import your media"
+              data-nav-zone="grid"
+            >
+              Files are identified with The Movie Database before they join your library. The files
+              in your media directories are imported once a TMDB key is saved and its test passes.
+              <:action>
+                <.button
+                  variant="primary"
+                  size="sm"
+                  navigate={~p"/settings?section=tmdb"}
+                  data-nav-item
+                  tabindex="0"
+                >
+                  Open TMDB settings
+                </.button>
+              </:action>
+            </.empty_state>
+
+            <.empty_state
+              :if={
+                empty_grid_reason(@grid_count, @counts.all) == :library_empty and
+                  empty_reason(@media_dirs_configured, @tmdb_ready, @pipeline_queue_depth) ==
+                    :importing
               }
               icon="hero-arrow-down-on-square-stack"
               headline="Importing your media"
@@ -383,7 +410,8 @@ defmodule MediaCentaurWeb.LibraryLive do
             <.empty_state
               :if={
                 empty_grid_reason(@grid_count, @counts.all) == :library_empty and
-                  @media_dirs_configured and @pipeline_queue_depth == 0
+                  empty_reason(@media_dirs_configured, @tmdb_ready, @pipeline_queue_depth) ==
+                    :nothing_imported
               }
               icon="hero-film"
               headline="Nothing imported yet"
@@ -638,6 +666,14 @@ defmodule MediaCentaurWeb.LibraryLive do
 
   # The grid's lit card: the open modal's container (a collection's card
   # while one of its members is the subject).
+  defp empty_reason(media_dirs_configured, tmdb_ready, pipeline_queue_depth) do
+    empty_library_reason(%{
+      media_dirs_configured?: media_dirs_configured,
+      tmdb_ready?: tmdb_ready,
+      pipeline_queue_depth: pipeline_queue_depth
+    })
+  end
+
   defp open_container_id(nil), do: nil
   defp open_container_id(detail), do: TitleDetailHost.LibraryHalf.container_id(detail)
 end

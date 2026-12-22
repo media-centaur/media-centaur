@@ -420,6 +420,38 @@ defmodule MediaCentaurWeb.LibraryHelpersTest do
     end
   end
 
+  # --- empty_library_reason/1 ---
+
+  describe "empty_library_reason/1" do
+    defp library_state(overrides) do
+      Map.merge(
+        %{media_dirs_configured?: true, tmdb_ready?: true, pipeline_queue_depth: 0},
+        Map.new(overrides)
+      )
+    end
+
+    test "no media directory configured comes first" do
+      assert LibraryHelpers.empty_library_reason(library_state(media_dirs_configured?: false)) ==
+               :no_media_dirs
+
+      assert LibraryHelpers.empty_library_reason(
+               library_state(media_dirs_configured?: false, tmdb_ready?: false, pipeline_queue_depth: 7)
+             ) == :no_media_dirs
+    end
+
+    test "directories set without a tested TMDB key: files wait for TMDB" do
+      assert LibraryHelpers.empty_library_reason(library_state(tmdb_ready?: false)) == :tmdb_not_ready
+    end
+
+    test "an import in flight reads as importing" do
+      assert LibraryHelpers.empty_library_reason(library_state(pipeline_queue_depth: 7)) == :importing
+    end
+
+    test "directories set, TMDB ready and nothing in flight reads as nothing imported" do
+      assert LibraryHelpers.empty_library_reason(library_state([])) == :nothing_imported
+    end
+  end
+
   # --- empty_grid_reason/2 ---
 
   describe "empty_grid_reason/2" do

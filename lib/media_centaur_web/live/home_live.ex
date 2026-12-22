@@ -241,6 +241,7 @@ defmodule MediaCentaurWeb.HomeLive do
                 @recently_added == []
             }
             media_dirs_configured?={@media_dirs_configured?}
+            tmdb_ready?={@tmdb_ready}
             pipeline_queue_depth={@pipeline_queue_depth}
             scanning={@scanning}
           />
@@ -501,11 +502,12 @@ defmodule MediaCentaurWeb.HomeLive do
   defp load_hero_candidates, do: Views.hero_candidates()
 
   attr :media_dirs_configured?, :boolean, required: true
+  attr :tmdb_ready?, :boolean, required: true
   attr :pipeline_queue_depth, :integer, required: true
   attr :scanning, :boolean, required: true
 
-  # Home is empty for one of three reasons and each takes a different action.
-  # `Logic.empty_reason/1` decides which; the page never asserts a cause it has
+  # Home is empty for one of four reasons and each takes a different action.
+  # `LibraryHelpers.empty_library_reason/1` decides which; the page never asserts a cause it has
   # not diagnosed (it used to claim "no media directory has been scanned"
   # unconditionally, which is wrong the moment one is configured).
   defp home_empty_state(assigns) do
@@ -513,8 +515,9 @@ defmodule MediaCentaurWeb.HomeLive do
       assign(
         assigns,
         :reason,
-        Logic.empty_reason(%{
+        MediaCentaurWeb.LibraryHelpers.empty_library_reason(%{
           media_dirs_configured?: assigns.media_dirs_configured?,
+          tmdb_ready?: assigns.tmdb_ready?,
           pipeline_queue_depth: assigns.pipeline_queue_depth
         })
       )
@@ -542,6 +545,27 @@ defmodule MediaCentaurWeb.HomeLive do
       <:action>
         <.button variant="dismiss" size="sm" navigate={~p"/guide"} data-nav-item tabindex="0">
           Read the guide
+        </.button>
+      </:action>
+    </.empty_state>
+
+    <.empty_state
+      :if={@reason == :tmdb_not_ready}
+      icon="hero-key"
+      headline="Connect TMDB to import your media"
+      data-nav-zone="hero"
+    >
+      Files are identified with The Movie Database before they join your library. The files in
+      your media directories are imported once a TMDB key is saved and its test passes.
+      <:action>
+        <.button
+          variant="primary"
+          size="sm"
+          navigate={~p"/settings?section=tmdb"}
+          data-nav-item
+          tabindex="0"
+        >
+          Open TMDB settings
         </.button>
       </:action>
     </.empty_state>

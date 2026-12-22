@@ -18,6 +18,8 @@ defmodule MediaCentaurWeb.LibraryLiveTest do
 
   alias MediaCentaur.Acquisition.Plans
   alias MediaCentaur.Activities
+  alias MediaCentaur.Capabilities
+  alias MediaCentaur.Settings.Config
   alias MediaCentaur.Social.Identity
   alias MediaCentaur.TMDB.Title
   alias MediaCentaur.Watchlist
@@ -210,7 +212,7 @@ defmodule MediaCentaurWeb.LibraryLiveTest do
 
   describe "first-run empty states" do
     test "with no media directory the way out is a nav item in the grid zone", %{conn: conn} do
-      MediaCentaur.Settings.Config.put_media_dirs([])
+      Config.put_media_dirs([])
 
       {:ok, view, html} = live_async!(conn, "/library")
 
@@ -222,8 +224,25 @@ defmodule MediaCentaurWeb.LibraryLiveTest do
              )
     end
 
+    test "with a media directory set and no tested TMDB key, the way out is TMDB's settings", %{
+      conn: conn
+    } do
+      Config.put_media_dirs([%{"dir" => System.tmp_dir!()}])
+
+      {:ok, view, html} = live_async!(conn, "/library")
+
+      assert html =~ "Connect TMDB to import your media"
+
+      assert has_element?(
+               view,
+               "[data-nav-zone='grid'] a[href='/settings?section=tmdb'][data-nav-item][tabindex='0']"
+             )
+    end
+
     test "with a media directory set the scan button is a nav item in the grid zone", %{conn: conn} do
-      MediaCentaur.Settings.Config.put_media_dirs([%{"dir" => System.tmp_dir!()}])
+      Config.put_media_dirs([%{"dir" => System.tmp_dir!()}])
+      Config.update(:tmdb_api_key, "k")
+      Capabilities.save_test_result(:tmdb, :ok)
 
       {:ok, view, _html} = live_async!(conn, "/library")
 
@@ -2620,13 +2639,13 @@ defmodule MediaCentaurWeb.LibraryLiveTest do
         |> Map.put(:download_client_url, "http://qbit.test")
       )
 
-      MediaCentaur.Capabilities.save_test_result(:prowlarr, :ok)
-      MediaCentaur.Capabilities.save_test_result(:download_client, :ok)
-      MediaCentaur.Capabilities.refresh_cache()
+      Capabilities.save_test_result(:prowlarr, :ok)
+      Capabilities.save_test_result(:download_client, :ok)
+      Capabilities.refresh_cache()
 
       on_exit(fn ->
         :persistent_term.put({MediaCentaur.Settings.Config, :config}, config)
-        MediaCentaur.Capabilities.refresh_cache()
+        Capabilities.refresh_cache()
       end)
 
       :ok

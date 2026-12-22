@@ -6,6 +6,8 @@ defmodule MediaCentaurWeb.HomeLiveTest do
   import Phoenix.LiveViewTest
 
   alias MediaCentaur.Library
+  alias MediaCentaur.Capabilities
+  alias MediaCentaur.Settings.Config
   alias MediaCentaur.Playback.{Events, ProgressBroadcaster}
   alias MediaCentaur.Playback.Events.{PlaybackFailed, PlaybackStateChanged, SessionEnded}
   alias MediaCentaur.Settings.Preferences.FinishPrompt
@@ -205,8 +207,22 @@ defmodule MediaCentaurWeb.HomeLiveTest do
       assert has_element?(view, "a[href='/settings?section=library'][data-nav-item]")
     end
 
+    test "with a media directory set and no tested TMDB key, the way out is TMDB's settings", %{
+      conn: conn
+    } do
+      Config.put_media_dirs([%{"dir" => System.tmp_dir!()}])
+
+      {:ok, view, html} = live_async!(conn, "/")
+
+      assert html =~ "Connect TMDB to import your media"
+      refute html =~ "Nothing imported yet"
+      assert has_element?(view, "[data-nav-zone='hero'] a[href='/settings?section=tmdb'][data-nav-item]")
+    end
+
     test "with a media directory configured it stops blaming configuration", %{conn: conn} do
-      MediaCentaur.Settings.Config.put_media_dirs([%{"dir" => System.tmp_dir!()}])
+      Config.put_media_dirs([%{"dir" => System.tmp_dir!()}])
+      Config.update(:tmdb_api_key, "k")
+      Capabilities.save_test_result(:tmdb, :ok)
 
       {:ok, view, html} = live_async!(conn, "/")
 
@@ -220,7 +236,9 @@ defmodule MediaCentaurWeb.HomeLiveTest do
     end
 
     test "an import in flight reads as importing, not as a misconfiguration", %{conn: conn} do
-      MediaCentaur.Settings.Config.put_media_dirs([%{"dir" => System.tmp_dir!()}])
+      Config.put_media_dirs([%{"dir" => System.tmp_dir!()}])
+      Config.update(:tmdb_api_key, "k")
+      Capabilities.save_test_result(:tmdb, :ok)
 
       {:ok, view, _html} = live_async!(conn, "/")
 
