@@ -30,6 +30,15 @@ mismatch, so never tag by hand.
 
 Pending migrations are a hard failure, not a judgment gate.
 
+Two more hard failures, with no override:
+
+- **The `prowlarr-stack` checkout beside this repo differs from its remote** (unpushed
+  commits or uncommitted changes). `mix precommit` tests against that checkout and CI
+  against the public repo, so a difference makes the local run say nothing about CI.
+  Ship or push `prowlarr-stack` first.
+- **The latest CI run on `main` did not pass, or has not finished.** Fix `main`, or
+  re-run a job GitHub dropped, then run `check` again.
+
 ## Opt-in: multi-repo fan-out
 
 `/ship` here may span sibling repos. If CWD has `.git/`, operate on it alone;

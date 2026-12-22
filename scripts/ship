@@ -17,7 +17,9 @@ set -euo pipefail
 #   check [--fast] [--allow-settings-change] [--allow-installer-change]
 #       Upgrade-safety gate. --fast skips the production preflight
 #       build. Exits non-zero with a FAILED list when the release is
-#       not safely consumable by the in-app updater.
+#       not safely consumable by the in-app updater, when the
+#       prowlarr-stack checkout beside this repo differs from its
+#       remote, or when the latest CI run on main did not pass.
 #
 #   release <major|minor|patch> --notes <file> [--dry-run]
 #       The mutation chain: insert the notes into CHANGELOG.md under a
@@ -154,6 +156,43 @@ cmd_check() {
   banner "Changelog sanity"
   if [ ! -f CHANGELOG.md ] || ! head -1 CHANGELOG.md | grep -q '^# Changelog'; then
     failures+=("CHANGELOG.md missing or malformed (must start with '# Changelog')")
+  fi
+
+  # `mix precommit` runs test/media_centaur/downloads/wiring_stack_agreement_test.exs
+  # against the prowlarr-stack checkout beside this repo; CI runs it against
+  # the public one. A checkout ahead of its remote makes the local run pass
+  # on code CI cannot see, which left CI red on every push from v2.19.2 to
+  # v2.22.1.
+  banner "prowlarr-stack checkout matches its remote"
+  local stack="${PROWLARR_STACK_DIR:-../prowlarr-stack}" unpushed
+  if [ ! -d "$stack/.git" ]; then
+    failures+=("no prowlarr-stack checkout at $stack — the wiring test cannot have run against it")
+  elif ! git -C "$stack" fetch --quiet origin; then
+    failures+=("could not fetch prowlarr-stack's remote, so its checkout cannot be compared with what CI uses")
+  else
+    unpushed=$(git -C "$stack" log --oneline origin/main..HEAD)
+    if [ -n "$unpushed" ]; then
+      echo "$unpushed" | sed 's/^/  /'
+      failures+=("prowlarr-stack has commits its remote lacks (above) — CI tests against the remote; push or ship prowlarr-stack first")
+    fi
+    if [ -n "$(git -C "$stack" status --porcelain --untracked-files=no)" ]; then
+      failures+=("prowlarr-stack has uncommitted changes — local tests ran against code CI cannot see")
+    fi
+  fi
+
+  # A release never goes out past a red main: the Release workflow does not
+  # wait for CI, so this is the only place the two meet.
+  banner "CI on main"
+  local ci
+  if ! ci=$(gh run list --workflow CI --branch main --limit 1 \
+              --json status,conclusion,url --jq '.[0] | "\(.status) \(.conclusion) \(.url)"'); then
+    failures+=("could not read the latest CI run on main (gh)")
+  else
+    case "$ci" in
+      "completed success "*) echo "  ${ci#completed success }" ;;
+      completed*) failures+=("the latest CI run on main did not pass — fix main (or re-run a job GitHub dropped) before tagging: ${ci##* }") ;;
+      *) failures+=("the latest CI run on main has not finished — wait for it: ${ci##* }") ;;
+    esac
   fi
 
   if [ "$fast" = false ]; then
