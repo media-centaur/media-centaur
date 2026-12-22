@@ -82,6 +82,8 @@ Identifies what a file is — parses the filename, searches TMDB, and decides if
    - High confidence, or a remembered match → batcher emits `{:file_matched, ...}` to `"pipeline:matched"`
    - Low confidence → broadcast `{:needs_review, attrs}` to `"review:intake"`, stop
 
+**Files wait for TMDB.** The producer queues a detected file only while TMDB is available (`IntegrationAvailability.available?(:tmdb)`: a key is stored, its last connection test passed, and no request has seen TMDB rejecting or failing since). A file detected at any other time is not queued and makes no request; its presence row, written by the watcher before the announcement, is its record. The producer announces every such file again (`Watcher.Rescan.rescan_unlinked/0`) when the TMDB connection test passes (`IntegrationHealth`) or TMDB answers again after an outage (`IntegrationAvailability`). A file already queued when TMDB goes down fails in the processor and returns the same way. No LiveView triggers this.
+
 ---
 
 ## Import Pipeline

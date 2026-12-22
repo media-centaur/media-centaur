@@ -3272,13 +3272,6 @@ defmodule MediaCentaurWeb.SettingsLive do
   defp connection_id(id) when id in @connection_ids, do: String.to_existing_atom(id)
 
   # What a save of one integration also does, beyond the write.
-  defp after_save(socket, :tmdb, true) do
-    # A fresh key may unblock files stranded by an earlier TMDB auth
-    # failure; give the pipeline another pass at them.
-    MediaCentaur.Watcher.Rescan.rescan_unlinked_async()
-    socket
-  end
-
   defp after_save(socket, :download_client, _changed?),
     do: assign(socket, detected_download_client: nil, download_client_detect_status: nil)
 

@@ -3,8 +3,8 @@ defmodule MediaCentaur.Watcher.Rescan do
   On-demand passes over the watched directories: a fresh scan for
   untracked video files, the recovery re-emit for files the library
   knows are present but never linked, and the retraction that
-  reconciles recorded state with the ignore rules. Each has an
-  `_async` form for web-layer callers (ADR-049).
+  reconciles recorded state with the ignore rules. The scan and the
+  retraction have an `_async` form for web-layer callers (ADR-049).
   """
   import Ecto.Query
   require MediaCentaur.Log, as: Log
@@ -49,11 +49,10 @@ defmodule MediaCentaur.Watcher.Rescan do
   row that has no library link, still exists on disk, and is still
   library content per `Watcher.IgnoreRules`.
 
-  Recovery hook for stranded files — Discovery can drop a message when
-  a downstream service (TMDB, network) fails transiently, and PubSub
-  has no replay. Calling this after the underlying problem is resolved
-  (e.g. the user updates an invalid TMDB API key) feeds those files
-  back into the pipeline. Idempotent: Discovery's `already_linked?`
+  Recovery hook for files Discovery has not finished with: it does not
+  queue a file while TMDB is unavailable, it can drop a message when a
+  request fails, and PubSub has no replay. `Pipeline.Discovery.Producer`
+  calls this at startup and when TMDB becomes available. Idempotent: Discovery's `already_linked?`
   check filters anything that has since been ingested.
 
   The ignore-rule check is the same `library_content?/2` call the
@@ -112,16 +111,6 @@ defmodule MediaCentaur.Watcher.Rescan do
     end
 
     {:ok, count}
-  end
-
-  @doc """
-  Fire-and-forget `rescan_unlinked/0`. Runs on a supervised context-layer
-  task so web-layer callers don't block and don't own the work — the
-  re-emit must complete regardless of the triggering LiveView (ADR-049).
-  """
-  def rescan_unlinked_async do
-    Task.Supervisor.start_child(MediaCentaur.TaskSupervisor, &rescan_unlinked/0)
-    :ok
   end
 
   @doc """

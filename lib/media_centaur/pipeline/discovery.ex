@@ -88,7 +88,7 @@ defmodule MediaCentaur.Pipeline.Discovery do
       Log.error(
         :pipeline,
         "TMDB API key rejected (HTTP #{status}) — discovery failed for #{basename}; " <>
-          "fix Settings → TMDB and the file will retry on the next key save or BEAM restart"
+          "save a working key in Settings → TMDB and the file is searched again when its test passes"
       )
     else
       Log.warning(:pipeline, "discovery — failed for #{basename}: #{inspect(reason)}")

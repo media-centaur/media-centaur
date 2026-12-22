@@ -13,6 +13,10 @@ defmodule MediaCentaur.Pipeline do
       MediaCentaur.Watcher,
       MediaCentaur.EpisodeMapping,
       MediaCentaur.Review,
+      # Discovery queues a file only while TMDB is available, and announces
+      # waiting files again on the two events that make it so.
+      MediaCentaur.IntegrationAvailability,
+      MediaCentaur.IntegrationHealth,
       # `Supervisor.set_enabled/1` persists the start flag (`Settings.Services`).
       MediaCentaur.Settings
     ],

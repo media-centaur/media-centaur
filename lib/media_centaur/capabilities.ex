@@ -292,7 +292,7 @@ defmodule MediaCentaur.Capabilities do
       value: serialize(info)
     })
 
-    broadcast_changed()
+    announce_test_change()
     info
   end
 
@@ -304,7 +304,7 @@ defmodule MediaCentaur.Capabilities do
 
       entry ->
         Settings.delete_entry(entry)
-        broadcast_changed()
+        announce_test_change()
         :ok
     end
   end
@@ -341,7 +341,12 @@ defmodule MediaCentaur.Capabilities do
     }
   end
 
-  defp broadcast_changed do
+  # Write-through: the flags are refreshed here, not only by the worker on
+  # receipt, so a subscriber acting on this change (or on the connection
+  # test's own broadcast, which follows it) reads flags that include it.
+  # Under `:test` no worker runs and the flags are computed on every read.
+  defp announce_test_change do
+    if Cache.workers_run?(), do: refresh_cache()
     Topics.publish(Topics.capabilities_updates(), :capabilities_changed)
   end
 end
