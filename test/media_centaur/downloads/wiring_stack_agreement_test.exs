@@ -83,7 +83,7 @@ defmodule MediaCentaur.Downloads.WiringStackAgreementTest do
              Enum.map(proposal.connections, & &1.id)
 
     assert {:ok, [:prowlarr, :download_client, :usenet_download_client]} =
-             Wiring.accept(proposal.digest)
+             Wiring.accept(proposal.digest, &MediaCentaur.Capabilities.save_integration/2)
 
     assert Wiring.proposal() == :none
   end

@@ -1378,29 +1378,15 @@ defmodule MediaCentaurWeb.SettingsLive do
     {:noreply, socket}
   end
 
-  # Save and Save-and-test share one submit; `_action` says which. A save
-  # that changed anything clears the persisted test (Capabilities) and the
-  # owner resets the row to Not tested on the config broadcast. A test
-  # then verifies through the owner and the form stays open until :ok
-  # lands, so a failed test keeps the typed values in view.
+  # Save stores the form and tests what is stored, both through the owner
+  # (`IntegrationHealth.save/2`). The form stays open until :ok lands, so
+  # a failed test keeps the typed values in view.
   def handle_event("save_connection", %{"connection" => id} = params, socket) do
     subject = connection_id(id)
-    changed? = Capabilities.save_integration(subject, params)
+    changed? = IntegrationHealth.save(subject, params)
 
-    socket =
-      socket |> after_save(subject, changed?) |> assign(config: load_config(), wiring: Wiring.proposal())
-
-    case params["_action"] do
-      "test" ->
-        IntegrationHealth.verify(subject)
-        {:noreply, socket}
-
-      _save ->
-        {:noreply,
-         socket
-         |> assign(editing: nil)
-         |> put_flash(:info, "#{connection_name(subject)} saved")}
-    end
+    {:noreply,
+     socket |> after_save(subject, changed?) |> assign(config: load_config(), wiring: Wiring.proposal())}
   end
 
   def handle_event("remove_client", %{"connection" => id}, socket)
@@ -1417,14 +1403,12 @@ defmodule MediaCentaurWeb.SettingsLive do
 
   # --- The stack's wiring (`Downloads.Wiring`) ----------------------------
 
-  # Accept saves through the form's writer, then asks the owner to verify
-  # each connection, as Save and test does. A file that changed since the
+  # Accept saves each connection through the form's writer, which tests
+  # it, as Save does. A file that changed since the
   # card was drawn saves nothing: the card redraws with what it holds now.
   def handle_event("accept_wiring", %{"digest" => digest}, socket) do
-    case Wiring.accept(digest) do
-      {:ok, subjects} ->
-        Enum.each(subjects, &IntegrationHealth.verify/1)
-
+    case Wiring.accept(digest, &IntegrationHealth.save/2) do
+      {:ok, _subjects} ->
         {:noreply,
          socket
          |> assign(
@@ -1920,7 +1904,7 @@ defmodule MediaCentaurWeb.SettingsLive do
   end
 
   # The connection state owner moved: refresh that row. A verify that
-  # comes back :ok closes the row's form (Save and test succeeded); an
+  # comes back :ok closes the row's form (the save's test passed); an
   # error leaves it open with the typed values (UIDR-041 §1).
   def handle_info({:integration_health_changed, %IntegrationHealth.Status{} = status}, socket) do
     editing =

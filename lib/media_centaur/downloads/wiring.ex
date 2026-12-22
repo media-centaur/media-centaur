@@ -24,8 +24,8 @@ defmodule MediaCentaur.Downloads.Wiring do
 
   Nothing here saves on its own. `proposal/0` compares the wiring with
   the saved connection settings by asking `Capabilities` what a save
-  would change; `accept/1` saves through `Capabilities.save_integration/2`,
-  the writer the Settings form uses; `decline/1` marks these values as
+  would change; `accept/2` saves each connection through the writer it is
+  given, the one the Settings form uses; `decline/1` marks these values as
   declined so they are not proposed again. `completed_dir_status/0`
   says whether the completed directory of a wiring in use exists inside a
   media directory, for `Downloads.IncidentContext`. Trust is file ownership: there
@@ -120,16 +120,20 @@ defmodule MediaCentaur.Downloads.Wiring do
   end
 
   @doc """
-  Saves the wiring's connections, provided the file still holds the
-  values the proposal with `digest` was built from; `:stale` otherwise.
-  Returns the connections it carries, for the caller to verify.
+  Saves the wiring's connections through `save`, provided the file still
+  holds the values the proposal with `digest` was built from; `:stale`
+  otherwise. `save` takes a connection and its form: the caller passes
+  `IntegrationHealth.save/2`, which this context cannot name
+  (`IntegrationHealth` depends on `Downloads`). Returns the connections
+  saved.
   """
-  @spec accept(String.t()) :: {:ok, [Capabilities.subject()]} | :stale
-  def accept(digest) do
+  @spec accept(String.t(), (Capabilities.subject(), map() -> term())) ::
+          {:ok, [Capabilities.subject()]} | :stale
+  def accept(digest, save) when is_function(save, 2) do
     with {:ok, wiring} <- read(path()),
          ^digest <- digest(wiring) do
       forms = forms(wiring)
-      Enum.each(forms, fn {subject, params} -> Capabilities.save_integration(subject, params) end)
+      Enum.each(forms, fn {subject, params} -> save.(subject, params) end)
       {:ok, Enum.map(forms, &elem(&1, 0))}
     else
       _changed -> :stale

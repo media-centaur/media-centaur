@@ -171,7 +171,7 @@ defmodule MediaCentaur.Downloads.WiringTest do
       write(path, @wiring)
       {:proposal, proposal} = Wiring.proposal()
 
-      assert Wiring.accept(proposal.digest) ==
+      assert Wiring.accept(proposal.digest, &Capabilities.save_integration/2) ==
                {:ok, [:prowlarr, :download_client, :usenet_download_client]}
 
       assert Config.get(:prowlarr_url) == "http://127.0.0.1:9696"
@@ -188,7 +188,7 @@ defmodule MediaCentaur.Downloads.WiringTest do
       {:proposal, proposal} = Wiring.proposal()
       write(path, put_in(@wiring, ["prowlarr", "url"], "http://127.0.0.1:9999"))
 
-      assert Wiring.accept(proposal.digest) == :stale
+      assert Wiring.accept(proposal.digest, &Capabilities.save_integration/2) == :stale
       assert Config.get(:prowlarr_url) == nil
     end
 
@@ -198,7 +198,9 @@ defmodule MediaCentaur.Downloads.WiringTest do
       write(path, Map.delete(@wiring, "usenet"))
       {:proposal, proposal} = Wiring.proposal()
 
-      assert Wiring.accept(proposal.digest) == {:ok, [:prowlarr, :download_client]}
+      assert Wiring.accept(proposal.digest, &Capabilities.save_integration/2) ==
+               {:ok, [:prowlarr, :download_client]}
+
       assert Config.get(:usenet_download_client_url) == "http://own.example:8085"
     end
   end
@@ -287,6 +289,6 @@ defmodule MediaCentaur.Downloads.WiringTest do
 
   defp accept_current do
     {:proposal, proposal} = Wiring.proposal()
-    Wiring.accept(proposal.digest)
+    Wiring.accept(proposal.digest, &Capabilities.save_integration/2)
   end
 end

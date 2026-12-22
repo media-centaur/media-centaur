@@ -149,8 +149,8 @@ defmodule MediaCentaur.Capabilities do
   fields are written, since the old result no longer describes these
   settings: `IntegrationHealth` re-reads the persisted test on each
   field's `{:config_updated, ...}` broadcast, so clearing first is what
-  makes its row read Not tested after a save. Both the Settings page and
-  the setup tour save through here.
+  makes its row drop the old result. `IntegrationHealth.save/2` is the
+  caller: it tests the stored values after this returns.
   """
   @spec save_integration(subject(), %{optional(String.t()) => term()}) :: boolean()
   def save_integration(subject, params) when is_map(params) do

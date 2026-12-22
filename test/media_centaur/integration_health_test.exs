@@ -246,6 +246,46 @@ defmodule MediaCentaur.IntegrationHealthTest do
     end
   end
 
+  describe "save/2" do
+    test "stores the form, then tests the stored values" do
+      start_supervised!(IntegrationHealth)
+      :ok = drain_initial_seed_broadcasts()
+      IntegrationHealth.subscribe()
+
+      assert IntegrationHealth.save(:tmdb, %{"tmdb_api_key" => "k"})
+
+      assert_receive {:integration_health_changed,
+                      %Status{id: :tmdb, configured?: true, test_state: :pending}},
+                     1_000
+
+      assert_receive {:integration_health_changed, %Status{id: :tmdb, test_state: :ok}}, 1_000
+      assert MediaCentaur.Secret.expose(Config.get(:tmdb_api_key)) == "k"
+      assert %{status: :ok} = MediaCentaur.Capabilities.load_test_result(:tmdb)
+    end
+
+    test "a save that changes nothing tests what is stored" do
+      Config.update(:tmdb_api_key, "k")
+      start_supervised!(IntegrationHealth)
+      :ok = drain_initial_seed_broadcasts()
+      IntegrationHealth.subscribe()
+
+      refute IntegrationHealth.save(:tmdb, %{"tmdb_api_key" => ""})
+
+      assert_receive {:integration_health_changed, %Status{id: :tmdb, test_state: :ok}}, 1_000
+    end
+
+    test "a save that leaves the integration without its values runs no test" do
+      start_supervised!(IntegrationHealth)
+      :ok = drain_initial_seed_broadcasts()
+      IntegrationHealth.subscribe()
+
+      refute IntegrationHealth.save(:tmdb, %{"tmdb_api_key" => ""})
+
+      refute_receive {:integration_health_changed, %Status{id: :tmdb, test_state: :pending}}, 100
+      assert MediaCentaur.Capabilities.load_test_result(:tmdb) == nil
+    end
+  end
+
   describe "verify/1 — happy path" do
     test "transitions :unknown → :pending → :ok and broadcasts each step" do
       IntegrationHealth.subscribe()

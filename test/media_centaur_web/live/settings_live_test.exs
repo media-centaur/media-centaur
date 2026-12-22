@@ -642,7 +642,7 @@ defmodule MediaCentaurWeb.SettingsLiveTest do
 
       view
       |> form("#connection-tmdb-form", %{"tmdb_api_key" => "freshly-rotated-key-123"})
-      |> render_submit(%{"_action" => "save"})
+      |> render_submit()
 
       assert_receive {:file_detected, %{path: ^stranded_path, media_dir: ^media_dir}}, 1_500
     end
@@ -659,7 +659,7 @@ defmodule MediaCentaurWeb.SettingsLiveTest do
 
       view
       |> form("#connection-tmdb-form", %{"tmdb_api_key" => ""})
-      |> render_submit(%{"_action" => "save"})
+      |> render_submit()
 
       refute_receive {:file_detected, _}, 500
     end

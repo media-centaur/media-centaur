@@ -2,9 +2,9 @@ defmodule MediaCentaurWeb.SettingsLiveAcquisitionTest do
   @moduledoc """
   The Acquisition and TMDB sections as connection rows (UIDR-041): the
   readout shows what is configured with no inputs until Edit; Test asks
-  the connection state owner (`IntegrationHealth`) to verify; Save and
-  Save-and-test persist what was typed before anything else happens, so
-  a failing test never displaces the user's input.
+  the connection state owner (`IntegrationHealth`) to verify; Save
+  persists what was typed and then tests it, so a failing test never
+  displaces the user's input.
 
   The owner is started per test with an injected verifier, and each
   case waits for the owner's terminal broadcast before reading the row.
@@ -123,36 +123,13 @@ defmodule MediaCentaurWeb.SettingsLiveAcquisitionTest do
       assert has_element?(view, "#connection-download_client-form")
     end
 
-    test "Save persists, closes the form and a connected row reads Not tested", %{conn: conn} do
-      {:ok, view, _} = live_async!(conn, ~p"/settings?section=acquisition")
-
-      # A passing test first, so the save has a result to invalidate.
-      view |> element("#connection-prowlarr-test") |> render_click()
-      assert await_test(view, :prowlarr) =~ "Connected"
-
-      view |> element("#connection-prowlarr-edit") |> render_click()
-
-      view
-      |> form("#connection-prowlarr-form", %{"prowlarr_url" => "http://prowlarr.example.com:9696"})
-      |> render_submit(%{"_action" => "save"})
-
-      assert Config.get(:prowlarr_url) == "http://prowlarr.example.com:9696"
-      refute has_element?(view, "#connection-prowlarr-form")
-
-      assert_receive {:integration_health_changed, %Status{id: :prowlarr, test_state: :unknown}},
-                     1_000
-
-      assert render(view) =~ "Not tested"
-      assert Capabilities.load_test_result(:prowlarr) == nil
-    end
-
-    test "Save and test persists BEFORE verifying and closes on :ok", %{conn: conn} do
+    test "Save persists, then tests, and closes on :ok", %{conn: conn} do
       {:ok, view, _} = live_async!(conn, ~p"/settings?section=acquisition")
       view |> element("#connection-prowlarr-edit") |> render_click()
 
       view
       |> form("#connection-prowlarr-form", %{"prowlarr_url" => "http://prowlarr.example.com:9696"})
-      |> render_submit(%{"_action" => "test"})
+      |> render_submit()
 
       assert Config.get(:prowlarr_url) == "http://prowlarr.example.com:9696"
       html = await_test(view, :prowlarr)
@@ -160,14 +137,14 @@ defmodule MediaCentaurWeb.SettingsLiveAcquisitionTest do
       assert html =~ "Connected"
     end
 
-    test "a failed Save and test keeps the typed values in the open form", %{conn: conn} do
+    test "a Save whose test fails keeps the typed values in the open form", %{conn: conn} do
       Application.put_env(:media_centaur, :integration_health_verifier, RejectVerifier)
       {:ok, view, _} = live_async!(conn, ~p"/settings?section=acquisition")
       view |> element("#connection-prowlarr-edit") |> render_click()
 
       view
       |> form("#connection-prowlarr-form", %{"prowlarr_url" => "http://prowlarr.example.com:9696"})
-      |> render_submit(%{"_action" => "test"})
+      |> render_submit()
 
       await_test(view, :prowlarr)
 
@@ -213,7 +190,7 @@ defmodule MediaCentaurWeb.SettingsLiveAcquisitionTest do
         "usenet_download_client_url" => "http://localhost:8085",
         "usenet_download_client_api_key" => ""
       })
-      |> render_submit(%{"_action" => "save"})
+      |> render_submit()
 
       assert MediaCentaur.Secret.expose(Config.get(:usenet_download_client_api_key)) == "keep-me"
     end
@@ -324,13 +301,13 @@ defmodule MediaCentaurWeb.SettingsLiveAcquisitionTest do
   end
 
   describe "tmdb row" do
-    test "Save and test persists the key BEFORE verifying", %{conn: conn} do
+    test "Save persists the key, then tests it", %{conn: conn} do
       {:ok, view, _} = live_async!(conn, ~p"/settings?section=tmdb")
       view |> element("#connection-tmdb-setup") |> render_click()
 
       view
       |> form("#connection-tmdb-form", %{"tmdb_api_key" => "tmdb-key-123"})
-      |> render_submit(%{"_action" => "test"})
+      |> render_submit()
 
       assert MediaCentaur.Secret.expose(Config.get(:tmdb_api_key)) == "tmdb-key-123"
       assert await_test(view, :tmdb) =~ "Connected"
@@ -458,7 +435,7 @@ defmodule MediaCentaurWeb.SettingsLiveAcquisitionTest do
         "prowlarr_url" => "http://127.0.0.1:9696",
         "prowlarr_api_key" => "prowlarr-key"
       })
-      |> render_submit(%{"_action" => "save"})
+      |> render_submit()
 
       refute has_element?(view, "#wiring-proposal")
     end

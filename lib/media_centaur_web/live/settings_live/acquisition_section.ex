@@ -344,10 +344,10 @@ defmodule MediaCentaurWeb.SettingsLive.AcquisitionSection do
 
   @doc """
   A connection row for one integration: the readout's actions per state
-  and the edit form with its footer (Cancel, Save and test, Save; Remove
-  client for a slot). Events: `edit_connection`, `test_connection`,
+  and the edit form with its footer (Cancel, Save; Remove client for a
+  slot). Save stores the fields and tests them. Events: `edit_connection`, `test_connection`,
   `review_detected`, `dismiss_detected`, `cancel_edit`, `remove_client`,
-  and the form's `save_connection` with `_action` save or test.
+  and the form's `save_connection`.
   """
   def integration_row(assigns) do
     assigns = assign(assigns, :id, Atom.to_string(assigns.row.id))
@@ -461,22 +461,9 @@ defmodule MediaCentaurWeb.SettingsLive.AcquisitionSection do
               </.button>
               <.button
                 type="submit"
-                variant="neutral"
-                size="sm"
-                name="_action"
-                value="test"
-                disabled={@row.state == :pending}
-                data-nav-item
-                tabindex="0"
-              >
-                <.icon name="hero-signal-mini" class="size-4" /> Save and test
-              </.button>
-              <.button
-                type="submit"
                 variant="secondary"
                 size="sm"
-                name="_action"
-                value="save"
+                disabled={@row.state == :pending}
                 data-nav-item
                 tabindex="0"
               >
