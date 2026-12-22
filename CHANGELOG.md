@@ -4,6 +4,20 @@ User-facing release notes for Media Centaur. Internal refactors, test
 changes, and dependency bumps with no user impact are omitted here —
 see the git history for the full engineering trail.
 
+## v2.22.1 — 2026-12-23
+
+### Improved
+
+- **Importing waits for a working TMDB key.** Files found in your media directories are imported once a TMDB key is saved and its connection test has passed, and files found before then are imported as soon as it passes. If the TMDB row in Settings reads Not tested, press Test, or new files will not be imported.
+- **Home, Library and Status say when files are waiting for a TMDB key.** An empty Home or Library shows "Connect TMDB to import your media" with a button to the TMDB settings, and the Media import tile on Status names the same fix.
+- **Saving a connection in Settings tests it.** The TMDB, Prowlarr and download client forms have one Save button, which stores what you typed and runs the connection test. The form closes when the test passes.
+- **A movie file that runs far shorter or longer than its film waits in Review.** It used to be added to your library automatically. Review shows both lengths, and approving the file there adds it.
+
+### Fixed
+
+- **On a new install, files found before the TMDB key was entered never appeared in the Library or in Review.**
+- **Security update.**
+
 ## v2.22.0 — 2026-12-20
 
 ### New
