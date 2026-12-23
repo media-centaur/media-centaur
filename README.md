@@ -7,9 +7,9 @@
 
 # Media Centaur
 
-**Library management and playback for your personal movie and TV collection, in one self-hosted Linux app.**
+**Library management and playback for your personal movie and TV collection, in one self-hosted app for Linux and macOS.**
 
-![License: MIT](https://img.shields.io/badge/license-MIT-blue) ![Platform: Linux](https://img.shields.io/badge/platform-Linux-informational)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue) ![Platform: Linux | macOS](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-informational)
 
 Point it at your video directories. It identifies your movies and TV shows via TMDB, downloads artwork, tracks your progress, and plays everything locally through mpv — all from a real-time browser UI that's fast at your desk and made for your couch.
 
@@ -74,7 +74,7 @@ Full installation guide and recovery playbook: **[Wiki → Installation](https:/
 
 ### macOS (Apple Silicon, experimental)
 
-The same one-line installer works on Apple Silicon; autostart runs via launchd and in-app updates work as on Linux. Linux is the primary platform. Install steps and current status: **[Wiki → macOS](https://github.com/media-centaur/media-centaur/wiki/macOS)**. Report problems with a [`[macOS]` issue](https://github.com/media-centaur/media-centaur/issues/new?labels=macos).
+The same one-line installer works on Apple Silicon with macOS 15 or later; autostart runs via launchd and in-app updates work as on Linux. Linux is the primary platform. Install steps and current status: **[Wiki → macOS](https://github.com/media-centaur/media-centaur/wiki/macOS)**. Report problems with a [`[macOS]` issue](https://github.com/media-centaur/media-centaur/issues/new?labels=macos).
 
 ## Requirements
 
