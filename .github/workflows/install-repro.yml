@@ -110,7 +110,7 @@ jobs:
     name: Install lifecycle — ${{ matrix.platform }} (${{ needs.resolve.outputs.tag }})
     needs: [resolve, build]
     # build is skipped for source released.
-    if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.build.result != 'failure' }}
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix:
@@ -171,7 +171,7 @@ jobs:
     name: Stack handoff — linux (${{ needs.resolve.outputs.tag }}, prowlarr-stack ${{ inputs.stack_ref }})
     needs: [resolve, build]
     # The stack runs on Docker, so Linux only. build is skipped for source released.
-    if: ${{ !cancelled() && inputs.stack_ref != '' && inputs.platform != 'macos' && needs.resolve.result == 'success' && needs.build.result != 'failure' }}
+    if: ${{ !cancelled() && inputs.stack_ref != '' && inputs.platform != 'macos' && needs.resolve.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: ubuntu-24.04
     env:
       MC_TAG: ${{ needs.resolve.outputs.tag }}

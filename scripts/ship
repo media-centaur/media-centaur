@@ -154,7 +154,7 @@ cmd_check() {
   fi
 
   banner "Changelog sanity"
-  if [ ! -f CHANGELOG.md ] || ! head -1 CHANGELOG.md | grep -q '^# Changelog'; then
+  if [ ! -f CHANGELOG.md ] || ! grep -q '^# Changelog' <<<"$(head -1 CHANGELOG.md)"; then
     failures+=("CHANGELOG.md missing or malformed (must start with '# Changelog')")
   fi
 
@@ -346,6 +346,13 @@ cmd_verify() {
     local run_status run_conclusion run_url
     read -r run_status run_conclusion run_url <<<"$run_state"
 
+    # A run that failed only because no runner took a job is re-run by
+    # retry-no-runner.yml; the release is late, not failed.
+    if [ "$run_conclusion" = "failure" ] && [ "$(scripts/run-retry-state "${run_url##*/}")" = "retry" ]; then
+      echo "  waiting… (no runner took a job; it is re-run every 30 minutes — $run_url)"
+      sleep 30
+      continue
+    fi
     if [ "$run_conclusion" = "failure" ] || [ "$run_conclusion" = "cancelled" ]; then
       fail "release workflow $run_conclusion — $run_url"
     fi
@@ -354,9 +361,9 @@ cmd_verify() {
     assets=$(gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null || true)
     if [ -n "$assets" ]; then
       local missing=()
-      echo "$assets" | grep -q "media-centaur-${version}-linux-x86_64.tar.gz" || missing+=("linux tarball")
-      echo "$assets" | grep -q "media-centaur-${version}-darwin-arm64.tar.gz" || missing+=("darwin tarball")
-      echo "$assets" | grep -q "^SHA256SUMS$" || missing+=("SHA256SUMS")
+      grep -q "media-centaur-${version}-linux-x86_64.tar.gz" <<<"$assets" || missing+=("linux tarball")
+      grep -q "media-centaur-${version}-darwin-arm64.tar.gz" <<<"$assets" || missing+=("darwin tarball")
+      grep -q "^SHA256SUMS$" <<<"$assets" || missing+=("SHA256SUMS")
 
       if [ "${#missing[@]}" -eq 0 ]; then
         echo "RELEASE VERIFIED — assets present:"

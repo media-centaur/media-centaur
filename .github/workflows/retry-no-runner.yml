@@ -1,0 +1,48 @@
+name: Retry when no runner
+
+# Re-runs a release or install-repro run that failed only because GitHub
+# assigned no runner to a job. That happens to the macOS jobs: the job is
+# cancelled after 15 minutes in the queue with no steps run, and the run is
+# marked failed. A release is published only when every platform is built,
+# so it waits for a runner and does not fail for the lack of one.
+#
+# scripts/run-retry-state decides: a job that ran and failed is never
+# retried, and neither is a run older than its limit (24 hours). With the
+# 15 minutes in the queue and the 15 here, an attempt starts every half hour.
+
+on:
+  workflow_run:
+    workflows: [Release, Install repro]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  retry:
+    name: Re-run jobs no runner took
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Classify the failure
+        id: state
+        run: |
+          state=$(scripts/run-retry-state "$RUN_ID")
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+          case "$state" in
+            retry) echo "::notice::No runner took a job of run $RUN_ID; re-running it in 15 minutes." ;;
+            expired) echo "::error::No runner took a job of run $RUN_ID for 24 hours; not re-running." ;;
+            *) echo "Run $RUN_ID is '$state': a job ran and failed. Not re-running." ;;
+          esac
+
+      - name: Wait, then re-run the jobs that did not run
+        if: steps.state.outputs.state == 'retry'
+        run: |
+          sleep 900
+          gh run rerun "$RUN_ID" --failed
