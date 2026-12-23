@@ -17,7 +17,12 @@ mismatch, so never tag by hand.
 
 **`scripts/ship check` runs** `scripts/preflight` — a production build. Takes minutes.
 
-**`verify` expects:** both platform tarballs + `SHA256SUMS`.
+**`verify` expects:** both platform tarballs + `SHA256SUMS`. A release is published
+only when both builds are done. When GitHub assigns no macOS runner, the build job is
+cancelled with no steps run; `.github/workflows/retry-no-runner.yml` re-runs it every
+30 minutes for 24 hours, and `verify` keeps waiting meanwhile (`scripts/run-retry-state`
+is the one classification both use). A `verify` that times out in that state is not a
+failed release: run `scripts/ship verify <version>` again later.
 
 ## Judgment gates
 

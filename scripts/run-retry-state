@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Says why a failed GitHub Actions run failed, for the one case that is
+# retried: GitHub assigned no runner to a job.
+#
+#   scripts/run-retry-state <run id>
+#
+# Prints one word:
+#   retry       every job that did not succeed was cancelled before it ran a
+#               step (no runner took it), and the run is younger than the limit
+#   expired     the same, and the run is older than the limit
+#   failed      a job ran and failed, or was cancelled after it started
+#   not-failed  the run's latest attempt did not fail
+#
+# GitHub cancels a hosted job no runner acquires after 15 minutes and marks
+# the run failed. Such a job has run no steps, which is what tells it from a
+# build that broke. Read by .github/workflows/retry-no-runner.yml, which
+# re-runs on `retry`, and by `scripts/ship verify`, which keeps waiting on it.
+set -euo pipefail
+
+RETRY_LIMIT_SECONDS=$((24 * 60 * 60))
+
+[ $# -eq 1 ] && [[ $1 =~ ^[0-9]+$ ]] || { echo "usage: $0 <run id>" >&2; exit 2; }
+run_id=$1
+
+run=$(gh api "repos/{owner}/{repo}/actions/runs/$run_id" \
+  --jq '[.conclusion // "", .run_attempt, .created_at] | @tsv')
+IFS=$'\t' read -r conclusion attempt created_at <<<"$run"
+
+if [ "$conclusion" != "failure" ]; then
+  echo not-failed
+  exit 0
+fi
+
+# One line per job of the latest attempt: "<conclusion> <steps run>".
+jobs=$(gh api --paginate "repos/{owner}/{repo}/actions/runs/$run_id/attempts/$attempt/jobs?per_page=100" \
+  --jq '.jobs[] | "\(.conclusion // "none") \(.steps | length)"')
+
+no_runner=0
+broken=0
+while read -r job_conclusion steps; do
+  case "$job_conclusion" in
+    success | skipped | neutral) ;;
+    cancelled) if [ "$steps" -eq 0 ]; then no_runner=$((no_runner + 1)); else broken=$((broken + 1)); fi ;;
+    *) broken=$((broken + 1)) ;;
+  esac
+done <<<"$jobs"
+
+if [ "$broken" -gt 0 ] || [ "$no_runner" -eq 0 ]; then
+  echo failed
+  exit 0
+fi
+
+age=$(($(date -u +%s) - $(date -u -d "$created_at" +%s)))
+if [ "$age" -lt "$RETRY_LIMIT_SECONDS" ]; then echo retry; else echo expired; fi
