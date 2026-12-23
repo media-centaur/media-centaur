@@ -13,7 +13,8 @@ defmodule MediaCentaur.Platform.ReleaseArtifact do
   ## Supported targets
 
   * **`linux-x86_64`** — Linux x86_64 (glibc, ubuntu-22.04 builds).
-  * **`darwin-arm64`** — macOS Apple Silicon (macos-14 builds).
+  * **`darwin-arm64`** — macOS Apple Silicon, on the macOS version the
+    release declares in `share/minimum-macos` or later.
 
   Unknown OS or architecture combinations crash loudly rather than
   silently falling back — we'd ship the wrong tarball, which is

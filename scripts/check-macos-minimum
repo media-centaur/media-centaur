@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Fails when a macOS release needs a newer macOS than it declares.
+#
+#   scripts/check-macos-minimum <tarball | extracted release directory>
+#
+# The declared minimum is the release's own share/minimum-macos (source:
+# rel/platforms/darwin/share/minimum-macos). Every Mach-O binary records the
+# oldest macOS it loads on; the release runs on the newest of those. Most
+# binaries are compiled by the build job under MACOSX_DEPLOYMENT_TARGET, but
+# the Erlang VM is downloaded prebuilt and carries its builder's choice, so
+# the tarball is read rather than the build settings trusted.
+set -euo pipefail
+
+[ $# -eq 1 ] || { echo "usage: $0 <tarball | release directory>" >&2; exit 2; }
+
+if command -v otool >/dev/null 2>&1; then
+  otool=otool
+elif command -v llvm-otool >/dev/null 2>&1; then
+  otool=llvm-otool
+else
+  echo "Error: neither otool nor llvm-otool is installed" >&2
+  exit 2
+fi
+
+root=$1
+if [ -f "$root" ]; then
+  extracted=$(mktemp -d)
+  trap 'rm -rf "$extracted"' EXIT
+  tar -xzf "$root" -C "$extracted"
+  root=$extracted
+fi
+
+declared_file="$root/share/minimum-macos"
+[ -f "$declared_file" ] || { echo "Error: the release has no share/minimum-macos" >&2; exit 1; }
+declared=$(tr -d '[:space:]' < "$declared_file")
+[[ $declared =~ ^[0-9]+\.[0-9]+$ ]] || { echo "Error: share/minimum-macos is not MAJOR.MINOR: '$declared'" >&2; exit 1; }
+
+# newer_than A B: A is a later version than B (MAJOR.MINOR, patch ignored).
+newer_than() {
+  local a_major=${1%%.*} a_rest=${1#*.} b_major=${2%%.*} b_rest=${2#*.}
+  local a_minor=${a_rest%%.*} b_minor=${b_rest%%.*}
+  (( a_major > b_major || (a_major == b_major && a_minor > b_minor) ))
+}
+
+binaries=0
+too_new=()
+while IFS= read -r -d '' file; do
+  magic=$(od -An -tx1 -N4 "$file" | tr -d ' \n')
+  case "$magic" in
+    cffaedfe | cafebabe | cafebabf) ;;
+    *) continue ;;
+  esac
+  binaries=$((binaries + 1))
+  # LC_BUILD_VERSION names it `minos`; the older LC_VERSION_MIN_MACOSX, `version`.
+  while IFS= read -r needs; do
+    if newer_than "$needs" "$declared"; then
+      too_new+=("$needs  ${file#"$root"/}")
+    fi
+  done < <("$otool" -l "$file" | awk '
+    $1 == "cmd" { command = $2 }
+    command == "LC_BUILD_VERSION" && $1 == "minos" { print $2 }
+    command == "LC_VERSION_MIN_MACOSX" && $1 == "version" { print $2 }
+  ' | sort -u)
+done < <(find "$root" -type f -print0)
+
+if [ "$binaries" -eq 0 ]; then
+  echo "Error: no Mach-O binaries found under $1" >&2
+  exit 1
+fi
+
+if [ "${#too_new[@]}" -gt 0 ]; then
+  echo "This release declares macOS $declared, and these binaries need a newer one:" >&2
+  printf '  macOS %s\n' "${too_new[@]}" >&2
+  exit 1
+fi
+
+echo "macOS $declared: all $binaries binaries load on it."
