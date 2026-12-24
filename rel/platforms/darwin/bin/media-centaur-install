@@ -39,7 +39,8 @@
 #   - Migrations run against the new release BEFORE the symlink flips
 #   - On any failure before the flip, the existing install keeps serving
 #
-# Designed for: macOS 12+ on Apple Silicon (arm64). XDG paths
+# Designed for: Apple Silicon (arm64), on the macOS version in
+# share/minimum-macos or later. XDG paths
 # (~/.config, ~/.local/share, ~/.cache) per the deliberate non-seam
 # decision — overridable via MEDIA_CENTAUR_*_DIR env vars.
 
@@ -93,6 +94,18 @@ has_launchd_user() {
 # `current/bin/media-centaur-install --update` re-exec path still works.
 script_path=$(readlink -f "$0" 2>/dev/null || realpath "$0")
 release_root=$(cd "$(dirname "$script_path")/.." && pwd)
+
+# The release's binaries do not load on a macOS older than the one it was
+# built for; without this check the first sign is a dyld error from the
+# Erlang VM. share/minimum-macos is the build's declaration, verified
+# against the tarball's binaries by scripts/check-macos-minimum.
+minimum_macos=$(tr -d '[:space:]' < "$release_root/share/minimum-macos") \
+    || die "This release has no share/minimum-macos; download it again."
+installed_macos=$(sw_vers -productVersion)
+printf '%s %s\n' "$installed_macos" "$minimum_macos" | awk '{
+    split($1, have, "."); split($2, need, ".")
+    exit !(have[1] + 0 > need[1] + 0 || (have[1] + 0 == need[1] + 0 && have[2] + 0 >= need[2] + 0))
+}' || die "Media Centaur needs macOS ${minimum_macos%.0} or later. This Mac runs macOS $installed_macos."
 
 # Read the release version from the bundled mix release metadata.
 # `bin/media_centaur version` prints "media_centaur 0.3.0" (or similar).

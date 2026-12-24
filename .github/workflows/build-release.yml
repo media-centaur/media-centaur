@@ -8,7 +8,10 @@ name: Build release
 # We CAN'T cross-compile: priv/mac_listener (a file_system dep) is a
 # per-platform binary that Hex ships pre-compiled for the host OS.
 # ubuntu-22.04 = older glibc → wider compatibility on user Linuxes.
-# macos-15     = Apple Silicon arm64; macos-14 was retired on 2026-11-02.
+# macos-26     = Apple Silicon arm64. The image does not decide which macOS
+#                the release runs on: rel/platforms/darwin/share/minimum-macos
+#                declares that, the build compiles to it, and
+#                scripts/check-macos-minimum reads the tarball to confirm it.
 
 on:
   workflow_call:
@@ -25,7 +28,7 @@ on:
 jobs:
   build:
     name: Build ${{ inputs.platform }} ${{ inputs.version }}
-    runs-on: ${{ inputs.platform == 'macos' && 'macos-15' || 'ubuntu-22.04' }}
+    runs-on: ${{ inputs.platform == 'macos' && 'macos-26' || 'ubuntu-22.04' }}
     env:
       PLATFORM_TAG: ${{ inputs.platform == 'macos' && 'darwin-arm64' || 'linux-x86_64' }}
       REQUIRED_UNIT_PATH: ${{ inputs.platform == 'macos' && 'share/launchd/com.media-centaur.app.plist' || 'share/systemd/media-centaur.service' }}
@@ -52,6 +55,10 @@ jobs:
             "$VERSION" "$built_at" "$git_sha" > priv/build_info.json
           cat priv/build_info.json
 
+      - name: Compile to the declared minimum macOS
+        if: inputs.platform == 'macos'
+        run: echo "MACOSX_DEPLOYMENT_TARGET=$(cat rel/platforms/darwin/share/minimum-macos)" >> "$GITHUB_ENV"
+
       - name: Set up Elixir
         uses: erlef/setup-beam@v1
         with:
@@ -68,7 +75,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: _build
-          key: ${{ runner.os }}-release-build-${{ hashFiles('**/mix.lock') }}
+          key: ${{ runner.os }}-release-build-${{ hashFiles('**/mix.lock', 'rel/platforms/darwin/share/minimum-macos') }}
 
       - name: Fetch prod deps
         run: MIX_ENV=prod mix deps.get --only prod
@@ -116,6 +123,12 @@ jobs:
             || (echo "::error::Tarball missing ${REQUIRED_UNIT_PATH}"; exit 1)
           tar -tzf "$TARBALL" | grep -q '^share/defaults/media-centaur.toml$' \
             || (echo "::error::Tarball missing share/defaults/media-centaur.toml"; exit 1)
+
+      - name: Check the minimum macOS the tarball needs
+        if: inputs.platform == 'macos'
+        env:
+          TARBALL: ${{ steps.stage.outputs.tarball }}
+        run: scripts/check-macos-minimum "$TARBALL"
 
       - name: Upload tarball artifact
         uses: actions/upload-artifact@v7
