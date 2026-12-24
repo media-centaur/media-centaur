@@ -137,6 +137,12 @@ defmodule MediaCentaur.Showcase do
     tv_series = Enum.map(Catalog.tv_series(), &seed_tv_series!(&1, client))
     video_objects = Enum.map(Catalog.video_objects(), &seed_video_object!/1)
 
+    # After the catalog, whose files are linked by now, and before the review
+    # scenarios: discovery queues a detected file only while TMDB is available
+    # (`Pipeline.Discovery.Producer`), so the scenarios need the stored key
+    # and its passing test.
+    seed_fake_capabilities!()
+
     counts = %{
       watch_progress: seed_watch_progress!(owner_id, movies, tv_series),
       tracked_items: seed_release_tracking!(movies, tv_series),
@@ -145,7 +151,6 @@ defmodule MediaCentaur.Showcase do
       acquisitions: seed_acquisition_activity!()
     }
 
-    seed_fake_capabilities!()
     seed_console_entries!()
     seed_status_incidents!()
 
@@ -191,8 +196,12 @@ defmodule MediaCentaur.Showcase do
           # import does — populates the detail "Credits" tab. The full
           # fetch carries append_to_response=credits.
           cast: TMDB.Mapper.extract_cast(movie_data["credits"]),
-          crew: TMDB.Mapper.extract_crew(movie_data["credits"]),
-          position: 0
+          crew: TMDB.Mapper.extract_crew(movie_data["credits"])
+          # No `position`, as an imported standalone film has none: its one
+          # playable item then sits where `PlayableItems.canonical_position/2`
+          # looks. A position here gave a watched film a second item, the
+          # file on one and the progress on the other, and such a film does
+          # not open from the library.
         })
 
       {:ok, _} = Library.ExternalIds.put(:tmdb, movie, to_string(tmdb_id))

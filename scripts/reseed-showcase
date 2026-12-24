@@ -52,8 +52,15 @@ RECORD=0
 # MEDIA_CENTAUR_CONFIG_OVERRIDE (from showcase-env) points at the shipped
 # showcase TOML, which carries an explicit priv/showcase/media-centaur.db
 # path so there's no risk of hitting the default dev DB.
+#
+# The stand-in media files go too (empty files the seed writes again). The
+# watcher reads that directory when the app starts, so a file an earlier
+# seed left behind would be searched as a new arrival: a title since
+# removed from the catalog, or a review scenario's file before its
+# scenario is prepared.
 fresh_database() {
   rm -f "$SHOWCASE_DB" "${SHOWCASE_DB}-shm" "${SHOWCASE_DB}-wal"
+  rm -rf priv/showcase/media
   mise exec -- mix ecto.create
   mise exec -- mix ecto.migrate
 }
