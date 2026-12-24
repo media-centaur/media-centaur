@@ -719,15 +719,13 @@
 
   // ---- screenshot rail ----
   const shots = [
-    ["library-grid.png",             "Library",            "Poster wall · every title at a glance"],
-    ["library-detail-tv.png",        "Series detail",      "Seasons · episodes · progress"],
-    ["home-coming-up.png",           "Coming up",          "Up next, surfaced on the home screen"],
-    ["history-heatmap.png",          "Watch history",      "A year of viewing, at a glance"],
-    ["upcoming-calendar.png",        "Discovery",          "New releases, friends' reviews and your watchlist by release stage"],
-    ["review-queue.png",             "Review queue",       "Low-confidence matches, before they land"],
-    ["library-detail-tv-pioneer.png","Series spotlight",   "Backdrop-led detail view"],
-    ["download-activity.png",        "Download activity",  "Optional Prowlarr-driven grabs"],
-    ["settings-overview.png",        "Settings",           "Zero-config defaults, tunable"],
+    ["library-grid.png",         "Library",           "Poster wall · every title at a glance"],
+    ["library-detail-tv.png",    "Series detail",     "Seasons · episodes · progress"],
+    ["library-detail-movie.png", "Movie detail",      "Resume where you left off"],
+    ["home-coming-up.png",       "Coming up",         "Next episodes, surfaced on the home screen"],
+    ["watchlist.png",            "Watchlist",         "Caught up through · next date · auto-grab"],
+    ["download-activity.png",    "Download activity", "Optional Prowlarr-driven grabs"],
+    ["status-connections.png",   "Status",            "Every request to TMDB, Prowlarr and your download client"],
   ];
   document.getElementById('shot-rail').innerHTML = shots.map(([file, title, meta]) => `
     <figure class="shot-tile">

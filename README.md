@@ -26,16 +26,14 @@ Zero-config SQLite. No Docker. No transcoding server. No accounts. No cloud.
 
 <div align="center">
 
-<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/home.png"><img src="docs-site/assets/screenshots/home.png" alt="Home — cinematic landing page with Continue Watching, Recently Added, and Coming Up" width="48%"></a>
-<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/library-grid.png"><img src="docs-site/assets/screenshots/library-grid.png" alt="Library grid" width="48%"></a>
+<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/home.png"><img src="docs-site/assets/screenshots/home.png" alt="Home — the featured title over Continue Watching and Recently Added" width="48%"></a>
+<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/library-grid.png"><img src="docs-site/assets/screenshots/library-grid.png" alt="Library — every movie and show as a poster wall" width="48%"></a>
 
-<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/library-detail-movie.png"><img src="docs-site/assets/screenshots/library-detail-movie.png" alt="Movie detail" width="48%"></a>
-<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/home-coming-up.png"><img src="docs-site/assets/screenshots/home-coming-up.png" alt="Coming Up — release cards with live grab-status badges" width="48%"></a>
+<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/library-detail-tv.png"><img src="docs-site/assets/screenshots/library-detail-tv.png" alt="Series detail — seasons, episodes and watch progress" width="48%"></a>
+<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/home-coming-up.png"><img src="docs-site/assets/screenshots/home-coming-up.png" alt="Coming Up on Home — the next episodes of the shows you follow" width="48%"></a>
 
-<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/upcoming-calendar.png"><img src="docs-site/assets/screenshots/upcoming-calendar.png" alt="Upcoming — calendar of tracked releases plus active-shows panel" width="48%"></a>
-<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/history-heatmap.png"><img src="docs-site/assets/screenshots/history-heatmap.png" alt="Watch history — stats and 52-week activity heatmap" width="48%"></a>
-
-<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/download-activity.png"><img src="docs-site/assets/screenshots/download-activity.png" alt="Downloads — Activity tab showing the full grab lifecycle" width="48%"></a>
+<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/watchlist.png"><img src="docs-site/assets/screenshots/watchlist.png" alt="Watchlist — how far each title is caught up, the next date, and auto-grab" width="48%"></a>
+<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/download-activity.png"><img src="docs-site/assets/screenshots/download-activity.png" alt="Downloads — what is being searched for, grabbed and downloading" width="48%"></a>
 
 </div>
 

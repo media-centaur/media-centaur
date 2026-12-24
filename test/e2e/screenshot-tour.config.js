@@ -33,14 +33,6 @@ const sharedUse = {
   // No trace/video needed — screenshots are the artefact.
   trace: "off",
   video: "off",
-  // Force XWayland + set WM_CLASS so Hyprland can match a single
-  // surgical rule against this specific browser instance without
-  // touching the user's other Chromium windows. On native Wayland
-  // (Ozone), Chromium derives app_id from the URL and ignores
-  // --class; XWayland honours --class reliably.
-  launchOptions: {
-    args: ["--ozone-platform=x11", "--class=media-centaur"],
-  },
 }
 
 module.exports = defineConfig({

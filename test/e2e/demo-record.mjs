@@ -37,29 +37,41 @@ const page = await context.newPage();
 
 // ---- Tour ----
 await page.goto(BASE + "/", { waitUntil: "networkidle" });
-await sleep(1500); // home hero — sidebar visible, the app shows its nav
+await page.waitForSelector(".phx-connected");
+
+// The app starts in keyboard mode and draws a focus ring until it sees
+// the pointer move (see useMouseInput in screenshot.tour.js). Nudge until
+// it reports mouse mode, ending where nothing is hovered.
+for (let i = 0; i < 30; i++) {
+  await page.mouse.move(i % 2 === 0 ? 2 : W - 2, i % 2 === 0 ? 2 : H - 2);
+  if (await page.evaluate(() => document.documentElement.dataset.input === "mouse")) break;
+  await sleep(100);
+}
+await sleep(1500); // home: the featured title over Continue Watching
 
 // 1. Glide down through the home rows (Continue Watching, Recently Added, Coming Up)
 const maxY = await page.evaluate(() =>
-  Math.max(0, document.body.scrollHeight - window.innerHeight),
+  Math.max(0, document.scrollingElement.scrollHeight - window.innerHeight),
 );
 await smoothScroll(page, Math.min(maxY, 1500), 3600);
 await sleep(1000);
 await smoothScroll(page, 0, 1400);
 await sleep(700);
 
-// 2. Into the library via the sidebar — the nav rail stays on screen
-await page.locator('#sidebar a[href="/library"]').first().click();
-await sleep(1500); // library WITH the nav visible
+// 2. Into the library by the sidebar
+await page.locator("#sidebar-library").click();
+const card = page
+  .locator("[data-nav-zone='grid'] [data-nav-item]", { hasText: "The Beverly Hillbillies" })
+  .first();
+await card.waitFor();
+await sleep(1500); // the poster wall
 
-// 3. Collapse the sidebar — the artwork takes over (a "watch it respond" beat)
-await page.locator("#sidebar").getByText("Collapse", { exact: true }).click();
-await sleep(1500);
-
-// 4. Open a title — its detail page takes over the now-full-width frame
-await page.mouse.move(300, 400);
+// 3. Open a series: its detail opens over the wall
+const box = await card.boundingBox();
+await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 20 });
 await sleep(550);
-await page.mouse.click(300, 400);
+await card.click();
+await page.waitForSelector("#detail-modal[data-state='open']");
 await sleep(2700); // linger on the detail before the loop restarts
 
 await context.close(); // finalizes the webm
