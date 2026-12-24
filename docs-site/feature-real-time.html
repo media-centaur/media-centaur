@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Runs chromeless. Feels native. — Media Centaur</title>
-<meta name="description" content="Run it fullscreen in a chromeless browser and there's no sign it's a browser at all — it feels like a native desktop app. Phoenix LiveView pushes state over a persistent connection, so every surface is instant, reactive, and live: no page reloads, no spinners, no refresh button. Web reach, native responsiveness — the best of both worlds." />
+<meta name="description" content="Run it fullscreen in a chromeless browser and there's no sign it's a browser at all — it feels like a native desktop app. Every change is pushed to the screen as it happens, so every surface is instant, reactive, and live: no page reloads, no spinners, no refresh button. Web reach, native responsiveness — the best of both worlds." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,600&display=swap" rel="stylesheet" />
@@ -306,7 +306,7 @@
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
 <link rel="manifest" href="assets/site.webmanifest" />
 <meta property="og:title" content="Runs chromeless. Feels native. — Media Centaur" />
-<meta property="og:description" content="Run it fullscreen in a chromeless browser and there's no sign it's a browser at all — it feels like a native desktop app. Phoenix LiveView pushes state over a persistent connection, so every surface is instant, reactive, and live: no page reloads, no spinners, no refresh button. Web reach, native responsiveness — the best of both worlds." />
+<meta property="og:description" content="Run it fullscreen in a chromeless browser and there's no sign it's a browser at all — it feels like a native desktop app. Every change is pushed to the screen as it happens, so every surface is instant, reactive, and live: no page reloads, no spinners, no refresh button. Web reach, native responsiveness — the best of both worlds." />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://media-centaur.net/feature-real-time.html" />
 <meta property="og:image" content="https://media-centaur.net/assets/og-card.png" />
@@ -315,7 +315,7 @@
 <meta property="og:image:alt" content="Media Centaur — an open-source media center. Your library. Your machine. Your couch." />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="Runs chromeless. Feels native. — Media Centaur" />
-<meta name="twitter:description" content="Run it fullscreen in a chromeless browser and there's no sign it's a browser at all — it feels like a native desktop app. Phoenix LiveView pushes state over a persistent connection, so every surface is instant, reactive, and live: no page reloads, no spinners, no refresh button. Web reach, native responsiveness — the best of both worlds." />
+<meta name="twitter:description" content="Run it fullscreen in a chromeless browser and there's no sign it's a browser at all — it feels like a native desktop app. Every change is pushed to the screen as it happens, so every surface is instant, reactive, and live: no page reloads, no spinners, no refresh button. Web reach, native responsiveness — the best of both worlds." />
 <meta name="twitter:image" content="https://media-centaur.net/assets/og-card.png" />
 </head>
 <body>
@@ -364,9 +364,9 @@
       <h1>Runs chromeless. <span class="az">Feels native.</span></h1>
       <p class="lede">Open it fullscreen in a <b>chromeless browser</b> — no tabs, no address bar — and there's no
         sign it's a browser at all. On your TV or your desktop it presents like a <b>native application</b>: instant,
-        reactive, every surface always live. <b>Phoenix LiveView</b> is the reason it feels that way.</p>
+        reactive, every surface always live.</p>
       <div class="meta-row">
-        <span>Chromeless / kiosk</span><span>Phoenix LiveView</span><span>Web reach, native feel</span>
+        <span>Chromeless / kiosk</span><span>Always live</span><span>Web reach, native feel</span>
       </div>
       <div style="display:flex; gap:12px; flex-wrap:wrap;">
         <a class="btn btn-primary" href="#install">
@@ -435,8 +435,8 @@
     <div class="sec-head">
       <span class="rail-tag">Why it can do this</span>
       <h2>One mechanism, <span class="az">two payoffs.</span></h2>
-      <p>The same thing that makes it feel native is the thing that keeps every surface live. <b>Phoenix LiveView</b>
-        holds your UI state on the server and pushes diffs over a persistent connection — so the screen updates in
+      <p>The same thing that makes it feel native is the thing that keeps every surface live. The app keeps
+        <b>one open connection</b> to your screen and pushes each change as it happens — so the screen updates in
         real time without ever polling or refreshing. That's why it's reactive <i>and</i> always current.</p>
     </div>
     <div class="detail-grid">
@@ -448,9 +448,9 @@
       </div>
       <div class="detail-card">
         <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        <h3>Powered by Phoenix LiveView</h3>
-        <p>The whole UI runs on <b>Phoenix LiveView</b> over a persistent connection. State lives on the server and
-          diffs are pushed to the browser — the same mechanism that makes it feel native keeps it live.</p>
+        <h3>Pushed, not polled</h3>
+        <p>Nothing on the page asks <i>"anything new?"</i> on a timer. When something changes, <b>the change is sent
+          to the screen</b> — the same mechanism that makes it feel native keeps it live.</p>
       </div>
       <div class="detail-card">
         <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 9h18M8 18v3M16 18v3M7 21h10" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
@@ -622,7 +622,7 @@
           <span class="word">Media Centaur</span>
         </div>
         <p style="color:var(--text-faint); font-size:14px; margin:16px 0 0; max-width:320px;">
-          A self-hosted media center. Library, metadata, release tracking, and mpv playback — one Elixir app,
+          A self-hosted media center. Library, metadata, release tracking, and mpv playback — one app,
           fast at your desk and made for your couch.
         </p>
       </div>

@@ -48,7 +48,7 @@ Zero-config SQLite. No Docker. No transcoding server. No accounts. No cloud.
 - **Social** — a Feed of your friends' reviews and watchlists, and the Friends roster: each install has a Nostr identity, friends are followed keys, and a friend's review is one click from your acquisition path. You host your own private server ([social-relay](https://github.com/media-centaur/social-relay)); no data collection.
 - **Apps** — a launcher for Steam games and other local applications from the same couch UI.
 - **Couch-first UI** — keyboard *and* gamepad navigation, large artwork, dark-first. Built to drive a TV from across the room.
-- **Real-time** — every change (new file, metadata fetched, playback started) appears instantly via Phoenix LiveView. No polling, no refresh.
+- **Real-time** — every change (new file, metadata fetched, playback started) appears instantly. No polling, no refresh.
 
 ## Non-goals
 
