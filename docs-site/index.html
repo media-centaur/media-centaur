@@ -258,6 +258,13 @@
   .spot-content h2 { font-weight: 800; font-size: clamp(36px, 5.5vw, 62px); line-height: 1.0; letter-spacing: -.035em; margin: 0 0 22px; }
   .spot-content p { font-size: 17.5px; line-height: 1.62; color: var(--text-dim); margin: 0; }
   .spot-content p b { color: var(--primary-bright); font-weight: 600; }
+  .play-list { margin: 26px 0 0; border-top: 1px solid var(--glass-border-2); }
+  .play-list > div { display: grid; grid-template-columns: 230px 1fr; gap: 20px; padding: 14px 0; border-bottom: 1px solid var(--glass-border-2); }
+  .play-list dt { font-weight: 700; font-size: 15.5px; }
+  .play-list dd { margin: 0; font-size: 15px; color: var(--text-dim); line-height: 1.5; }
+  .play-list .tag { display: block; font-weight: 500; font-size: 12.5px; color: var(--text-faint); }
+  .play-link { margin-left: 18px; font-size: 14.5px; font-weight: 600; color: var(--primary-bright); }
+  @media (max-width: 600px) { .play-list > div { grid-template-columns: 1fr; gap: 4px; } .play-link { display: block; margin: 16px 0 0; } }
 
   /* ============ NON-GOALS ============ */
   .ng-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px;
@@ -482,16 +489,21 @@
   <div class="spot-scrim"></div>
   <div class="wrap">
     <div class="spot-content">
-      <h2>Playback is mpv</h2>
-      <p>Media Centaur hands playback to mpv instead of bundling a player. mpv renders every subtitle format
-        correctly (ASS typesetting, SRT, PGS/SUP image subtitles) and plays virtually every container and
-        codec at full fidelity. Media Centaur starts it, remembers where you stopped, and draws its on-screen
-        controls inside the player.</p>
+      <h2>Play on this computer, your TV or your phone</h2>
+      <p>Every device plays the original file with mpv. Nothing is transcoded, so each one gets every
+        subtitle format (ASS typesetting, SRT, PGS/SUP image subtitles) and virtually every container and
+        codec at full fidelity. Progress is shared: stop on one device and resume on another.</p>
+      <dl class="play-list">
+        <div><dt>This computer</dt><dd>Media Centaur starts mpv on the machine it runs on, the one driving your screen.</dd></div>
+        <div><dt>Google TV <span class="tag">experimental</span></dt><dd>The Media Centaur app for Google TV and Android TV plays over your local network, driven by the TV's remote.</dd></div>
+        <div><dt>Android phone or tablet <span class="tag">experimental</span></dt><dd>The same app on an Android device on your local network.</dd></div>
+      </dl>
       <div style="margin-top:28px;">
         <a class="btn btn-ghost" href="feature-playback.html">
           Explore playback
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
+        <a class="play-link" href="https://github.com/media-centaur/media-centaur/wiki/Android-TV-App">Install the TV and phone app</a>
       </div>
     </div>
   </div>
@@ -506,7 +518,7 @@
       <div class="ng-item">
         <span class="x"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/></svg></span>
         <h4>A streaming server</h4>
-        <p>No Chromecast, AirPlay or DLNA, and no mobile app. It doesn't stream to other devices; Jellyfin does that.</p>
+        <p>No Chromecast, AirPlay or DLNA, and nothing outside your home network. Other devices play through the Media Centaur app; for anything else, Jellyfin does that.</p>
       </div>
       <div class="ng-item">
         <span class="x"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/></svg></span>
