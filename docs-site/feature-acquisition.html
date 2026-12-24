@@ -92,7 +92,7 @@
   .lifecycle { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
   .stage {
     flex: 1 1 0; min-width: 130px;
-    background: linear-gradient(165deg, var(--bg-raised), var(--bg-panel));
+    background: var(--bg-panel);
     border: 1px solid var(--glass-border-2); border-radius: 12px;
     padding: 18px 18px 16px; position: relative;
   }
@@ -129,7 +129,7 @@
   .install-card {
     background:
       radial-gradient(110% 170% at 0% 0%, var(--glass-grad-a), transparent 56%),
-      linear-gradient(180deg, var(--bg-raised), var(--bg-panel));
+      var(--bg-panel);
     border: 1px solid var(--glass-border); border-radius: 20px;
     padding: 44px; box-shadow: var(--shadow);
   }
@@ -258,7 +258,7 @@
         Back to home
       </a>
       <span class="rail-tag">Feature · Acquisition</span>
-      <h1>Bring your own indexers. <span class="thin">Entirely</span> <span class="az">optional.</span></h1>
+      <h1>Downloads through your own indexers</h1>
       <p class="lede">Search and queue downloads through <b>Prowlarr</b> indexers, right from the app. Media Centaur
         is a complete library manager without ever downloading anything — acquisition is a <b>bolt-on for people
         who want it.</b></p>
@@ -282,8 +282,7 @@
 <section class="section-pad">
   <div class="wrap">
     <div class="sec-head">
-      <span class="rail-tag">The word that matters</span>
-      <h2>Optional <span class="az">by design.</span></h2>
+<h2>Optional</h2>
       <p>The library, the metadata, the review queue, the playback — none of it depends on downloading a single
         byte. Acquisition is plumbing you switch on only if you already run indexers and want them surfaced in one place.</p>
     </div>
@@ -322,8 +321,7 @@
   <div class="spot-scrim"></div>
   <div class="wrap">
     <div class="spot-content wide">
-      <span class="rail-tag">Honest states</span>
-      <h2>The grab <span class="thin">lifecycle.</span></h2>
+<h2>From search to library</h2>
       <p>When acquisition is enabled, a request isn't a black box. It walks a visible path, and the dead ends are
         labelled as dead ends — <b>Abandoned</b> and <b>Cancelled</b> are first-class outcomes, not silent failures.</p>
       <div class="lifecycle">
@@ -358,8 +356,7 @@
       <img src="assets/screenshots/library-grid.png" alt="Library grid — the destination acquired files land in" />
     </div>
     <div class="split-copy">
-      <span class="rail-tag">Better together</span>
-      <h2>Pairs with <span class="az">release tracking.</span></h2>
+<h2>Works with release tracking</h2>
       <p>Release tracking monitors TMDB for new seasons of the shows you already own. When one is announced,
         acquisition gives you a place to <b>find and grab it</b> — then the file flows back into the same library
         grid, identified and arted like everything else.</p>
@@ -373,7 +370,7 @@
 <section class="section-pad" id="install" style="padding-top:0;">
   <div class="wrap">
     <div class="install-card">
-      <h3>Try it. <span class="az">Acquisition stays off until you want it.</span></h3>
+      <h3>Try it. Acquisition stays off until you want it.</h3>
       <p class="note">Downloads the latest release, verifies its checksum, installs atomically, and sets up a service
         unit. <b>You can run the whole library manager without ever configuring an indexer.</b></p>
       <div class="cmd">
@@ -388,8 +385,7 @@
 <!-- ============ CROSS-LINK ============ -->
 <section class="crosslink">
   <div class="wrap">
-    <span class="rail-tag">Keep exploring</span>
-    <h2 style="font-weight:800; font-size:clamp(26px,3.6vw,40px); letter-spacing:-.03em; margin:0;">More of what it does</h2>
+<h2 style="font-weight:800; font-size:clamp(26px,3.6vw,40px); letter-spacing:-.03em; margin:0;">More of what it does</h2>
     <div class="cross-grid">
       <a class="cross-card" href="feature-library-management.html">
         <h4>Library management</h4>
@@ -441,8 +437,7 @@
           <span class="word">Media Centaur</span>
         </div>
         <p style="color:var(--text-faint); font-size:14px; margin:16px 0 0; max-width:320px;">
-          A self-hosted media center. Library, metadata, release tracking, and mpv playback — one app,
-          fast at your desk and made for your couch.
+          A self-hosted media center: library, metadata, release tracking and mpv playback in one app.
         </p>
       </div>
       <div class="foot-links">

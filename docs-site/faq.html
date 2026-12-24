@@ -80,7 +80,7 @@
   .faq-pad { padding: 26px 0 24px; }
   .faq-list { max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
   details.qa {
-    background: linear-gradient(165deg, var(--bg-raised), var(--bg-panel));
+    background: var(--bg-panel);
     border: 1px solid var(--glass-border); border-radius: var(--tile-r);
     overflow: hidden;
     transition: border-color .3s var(--ease), box-shadow .3s var(--ease), background .3s;
@@ -91,7 +91,7 @@
     box-shadow: var(--shadow-tile), 0 0 0 1px oklch(62% 0.16 250 / .14);
     background:
       radial-gradient(120% 160% at 0% 0%, var(--glass-grad-a), transparent 50%),
-      linear-gradient(165deg, var(--bg-raised), var(--bg-panel));
+      var(--bg-panel);
   }
   summary.q {
     list-style: none; cursor: pointer; user-select: none;
@@ -135,7 +135,7 @@
   .a a { color: var(--primary-bright); font-weight: 600; }
   .a a:hover { text-decoration: underline; }
   details.qa[open] .a { animation: ans .35s var(--ease) both; }
-  @keyframes ans { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+  @keyframes ans { from { opacity: 0; } to { opacity: 1; transform: none; } }
   .faq-group { max-width: 880px; margin: 30px auto 6px; padding: 0 4px;
     font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--text-faint); }
   .faq-group:first-of-type { margin-top: 8px; }
@@ -146,7 +146,7 @@
     max-width: 880px; margin: 0 auto;
     background:
       radial-gradient(110% 170% at 0% 0%, var(--glass-grad-a), transparent 56%),
-      linear-gradient(180deg, var(--bg-raised), var(--bg-panel));
+      var(--bg-panel);
     border: 1px solid var(--glass-border); border-radius: 20px;
     padding: 44px; box-shadow: var(--shadow);
   }
@@ -261,7 +261,7 @@
       Back to home
     </a>
     <span class="rail-tag">FAQ</span>
-    <h1>Questions, <span class="az">answered straight.</span></h1>
+    <h1>Frequently asked questions</h1>
     <p class="lede">No marketing hedging. Here's what Media Centaur does, what it deliberately doesn't, and where
       a different tool will serve you better. <b>If the honest answer is "no," it's right here.</b></p>
   </div>
@@ -285,7 +285,7 @@
 <section class="install-pad">
   <div class="wrap">
     <div class="install-card">
-      <h3>Still curious? <span class="az">Just run it.</span></h3>
+      <h3>Still curious? Just run it.</h3>
       <p class="note">One line installs the latest release, verifies its checksum, and sets up a user service.
         <b>Linux x86_64 is fully supported; macOS Apple Silicon is experimental.</b> The installer is idempotent —
         re-run it any time to repair or roll forward.</p>
@@ -317,8 +317,7 @@
           <span class="word">Media Centaur</span>
         </div>
         <p style="color:var(--text-faint); font-size:14px; margin:16px 0 0; max-width:320px;">
-          A self-hosted media center. Library, metadata, release tracking, and mpv playback — one app,
-          fast at your desk and made for your couch.
+          A self-hosted media center: library, metadata, release tracking and mpv playback in one app.
         </p>
       </div>
       <div class="foot-links">

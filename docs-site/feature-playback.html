@@ -100,7 +100,7 @@
   .install-card {
     background:
       radial-gradient(110% 170% at 0% 0%, var(--glass-grad-a), transparent 56%),
-      linear-gradient(180deg, var(--bg-raised), var(--bg-panel));
+      var(--bg-panel);
     border: 1px solid var(--glass-border); border-radius: 20px;
     padding: 44px; box-shadow: var(--shadow);
   }
@@ -219,7 +219,7 @@
         Back to home
       </a>
       <span class="rail-tag">Feature · Playback</span>
-      <h1>Press play. <span class="az">It just resumes.</span></h1>
+      <h1>Playback resumes where you stopped</h1>
       <p class="lede">Media Centaur launches <b>mpv on the machine it's running on</b> — the same box driving your
         TV — tracks how far you got, and picks up exactly where you left off. When an episode ends, the next
         one is already queued.</p>
@@ -243,8 +243,7 @@
 <section class="section-pad">
   <div class="wrap">
     <div class="sec-head">
-      <span class="rail-tag">The mechanics</span>
-      <h2>One press, the whole <span class="az">session handled.</span></h2>
+<h2>What one press does</h2>
       <p>Playback isn't a bundled video element pretending to be a media center. It's an orchestration layer
         over a world-class player — Media Centaur decides what to play and where you are; mpv does the decoding.</p>
     </div>
@@ -283,8 +282,7 @@
   <div class="spot-scrim"></div>
   <div class="wrap">
     <div class="spot-content">
-      <span class="rail-tag">Full fidelity</span>
-      <h2>Every container. <span class="thin">Every codec.</span></h2>
+<h2>Every container and codec</h2>
       <p>Because nothing is transcoded, you get the file exactly as it was authored. mpv plays virtually
         <b>every container and codec at full fidelity</b> — HEVC, AV1, VC-1, lossless audio, the awkward
         remux you grabbed years ago. If mpv can open it, Media Centaur can play it.</p>
@@ -305,8 +303,7 @@
       <img src="assets/screenshots/home.png" alt="Media Centaur home screen, couch-ready" />
     </div>
     <div class="split-copy">
-      <span class="rail-tag">On the couch</span>
-      <h2>Overlays driven by <span class="az">Lua and JSON IPC.</span></h2>
+<h2>On-screen controls inside mpv</h2>
       <p>Media Centaur talks to mpv two ways: a <b>Lua scripting surface</b> for on-screen overlays, and a
         <b>stable JSON IPC socket</b> for control and progress. That's how the couch experience — next-up
         prompts, resume, track selection — appears over the video without bolting a second player on top.</p>
@@ -319,8 +316,7 @@
 <!-- ============ CROSS-LINK ============ -->
 <section class="crosslink">
   <div class="wrap">
-    <span class="rail-tag">Keep exploring</span>
-    <h2 style="font-weight:800; font-size:clamp(26px,3.6vw,40px); letter-spacing:-.03em; margin:0;">The rest of what it does</h2>
+<h2 style="font-weight:800; font-size:clamp(26px,3.6vw,40px); letter-spacing:-.03em; margin:0;">More of what it does</h2>
     <div class="cross-grid">
       <a class="cross-card" href="feature-library-management.html">
         <h4>Library management</h4>
@@ -366,7 +362,7 @@
 <section class="section-pad" id="install" style="padding-top:40px;">
   <div class="wrap">
     <div class="install-card">
-      <h3>One press, and it's playing. <span class="az">Install in one line.</span></h3>
+      <h3>One press, and it's playing. Install in one line.</h3>
       <p class="note">Downloads the latest release, verifies its checksum, and sets up a user service.
         <b>Linux x86_64 is the primary, fully-supported platform; macOS Apple Silicon is experimental.</b> Needs mpv on the same machine.</p>
       <div class="cmd">
@@ -388,8 +384,7 @@
           <span class="word">Media Centaur</span>
         </div>
         <p style="color:var(--text-faint); font-size:14px; margin:16px 0 0; max-width:320px;">
-          A self-hosted media center. Library, metadata, release tracking, and mpv playback — one app,
-          fast at your desk and made for your couch.
+          A self-hosted media center: library, metadata, release tracking and mpv playback in one app.
         </p>
       </div>
       <div class="foot-links">

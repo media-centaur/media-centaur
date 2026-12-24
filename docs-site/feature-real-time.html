@@ -107,7 +107,7 @@
 
   /* ============ LIVE EVENT TICKER (real-time specific) ============ */
   .events-band {
-    background: linear-gradient(165deg, var(--bg-raised), var(--bg-panel));
+    background: var(--bg-panel);
     border: 1px solid var(--glass-border); border-radius: var(--tile-r);
     overflow: hidden; box-shadow: var(--shadow-tile);
   }
@@ -221,7 +221,7 @@
   .install-card {
     background:
       radial-gradient(110% 170% at 0% 0%, var(--glass-grad-a), transparent 56%),
-      linear-gradient(180deg, var(--bg-raised), var(--bg-panel));
+      var(--bg-panel);
     border: 1px solid var(--glass-border); border-radius: 20px;
     padding: 44px; box-shadow: var(--shadow);
   }
@@ -361,7 +361,7 @@
         Back to home
       </a>
       <span class="rail-tag">Feature · Real-time</span>
-      <h1>Runs chromeless. <span class="az">Feels native.</span></h1>
+      <h1>Runs fullscreen, like a native app</h1>
       <p class="lede">Open it fullscreen in a <b>chromeless browser</b> — no tabs, no address bar — and there's no
         sign it's a browser at all. On your TV or your desktop it presents like a <b>native application</b>: instant,
         reactive, every surface always live.</p>
@@ -386,8 +386,7 @@
 <section class="native-band">
   <div class="wrap native-inner">
     <div class="native-copy">
-      <span class="rail-tag">The best of both worlds</span>
-      <h2>A web app that <span class="thin">forgets</span> it's a <span class="az">browser.</span></h2>
+<h2>No browser chrome</h2>
       <p>Media Centaur is built to run <b>chromeless</b> — fullscreen kiosk mode, no tabs, no address bar, no browser
         chrome of any kind. On a TV across the room or a desktop at your desk, nothing gives away that there's a
         browser underneath. It simply looks and behaves like <b>a native desktop application.</b></p>
@@ -433,8 +432,7 @@
 <section class="section-pad">
   <div class="wrap">
     <div class="sec-head">
-      <span class="rail-tag">Why it can do this</span>
-      <h2>One mechanism, <span class="az">two payoffs.</span></h2>
+<h2>Why it stays current</h2>
       <p>The same thing that makes it feel native is the thing that keeps every surface live. The app keeps
         <b>one open connection</b> to your screen and pushes each change as it happens — so the screen updates in
         real time without ever polling or refreshing. That's why it's reactive <i>and</i> always current.</p>
@@ -472,8 +470,7 @@
 <section class="section-pad" style="padding-top:0;">
   <div class="wrap">
     <div class="sec-head">
-      <span class="rail-tag">What "live" looks like</span>
-      <h2>Things just <span class="az">happen.</span></h2>
+<h2>Changes appear as they happen</h2>
       <p>A sample of the events that flow through the system — each one lands on the relevant screen the instant
         the backend produces it, with no action on your part.</p>
     </div>
@@ -519,8 +516,7 @@
   <div class="spot-scrim"></div>
   <div class="wrap">
     <div class="spot-content">
-      <span class="rail-tag">Every surface, always current</span>
-      <h2>Status changes <span class="thin">in front of you.</span></h2>
+<h2>Download status updates live</h2>
       <p>Download activity is the clearest tell: a grab moves from <b>Grabbed to Pending to landed</b> without you
         touching anything. The same liveness runs under the library, the review queue, and the home rows.</p>
       <div class="chips">
@@ -540,8 +536,7 @@
       <img src="assets/screenshots/review-queue.png" alt="Review queue updating itself as matches resolve" />
     </div>
     <div class="split-copy">
-      <span class="rail-tag">No polling, no refresh</span>
-      <h2>The queue clears <span class="az">itself.</span></h2>
+<h2>The review queue updates itself</h2>
       <p>Resolve a low-confidence match and the <b>review queue updates in place</b> — no reload to see the count
         drop, no stale row lingering. Whatever changes the state pushes the new state straight to the screen.</p>
       <p>Because it's <b>push, not poll</b>, an idle screen costs nothing and a busy one stays perfectly current.
@@ -554,7 +549,7 @@
 <section class="section-pad" id="install" style="padding-top:0;">
   <div class="wrap">
     <div class="install-card">
-      <h3>See it move. <span class="az">Nothing to refresh.</span></h3>
+      <h3>See it move. Nothing to refresh.</h3>
       <p class="note">Downloads the latest release, verifies its checksum, installs atomically, and sets up a service
         unit. <b>Open it, drop a file in a watched directory, and watch the library fill in live.</b></p>
       <div class="cmd">
@@ -569,8 +564,7 @@
 <!-- ============ CROSS-LINK ============ -->
 <section class="crosslink">
   <div class="wrap">
-    <span class="rail-tag">Keep exploring</span>
-    <h2 style="font-weight:800; font-size:clamp(26px,3.6vw,40px); letter-spacing:-.03em; margin:0;">More of what it does</h2>
+<h2 style="font-weight:800; font-size:clamp(26px,3.6vw,40px); letter-spacing:-.03em; margin:0;">More of what it does</h2>
     <div class="cross-grid">
       <a class="cross-card" href="feature-library-management.html">
         <h4>Library management</h4>
@@ -622,8 +616,7 @@
           <span class="word">Media Centaur</span>
         </div>
         <p style="color:var(--text-faint); font-size:14px; margin:16px 0 0; max-width:320px;">
-          A self-hosted media center. Library, metadata, release tracking, and mpv playback — one app,
-          fast at your desk and made for your couch.
+          A self-hosted media center: library, metadata, release tracking and mpv playback in one app.
         </p>
       </div>
       <div class="foot-links">

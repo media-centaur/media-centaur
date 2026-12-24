@@ -91,7 +91,7 @@
   /* ============ POSTURE SPLIT (desk vs couch) ============ */
   .posture { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
   .posture-card {
-    background: linear-gradient(165deg, var(--bg-raised), var(--bg-panel));
+    background: var(--bg-panel);
     border: 1px solid var(--glass-border); border-radius: var(--tile-r);
     padding: 30px 30px 26px; position: relative; overflow: hidden;
   }
@@ -133,7 +133,7 @@
   .install-card {
     background:
       radial-gradient(110% 170% at 0% 0%, var(--glass-grad-a), transparent 56%),
-      linear-gradient(180deg, var(--bg-raised), var(--bg-panel));
+      var(--bg-panel);
     border: 1px solid var(--glass-border); border-radius: 20px;
     padding: 44px; box-shadow: var(--shadow);
   }
@@ -260,7 +260,7 @@
         Back to home
       </a>
       <span class="rail-tag">Feature · Input</span>
-      <h1>Your TV remote <span class="az">already knows how to run it.</span></h1>
+      <h1>Works with your TV remote</h1>
       <p class="lede"><b>The entire UI is keyboard-navigable</b> — which means the universal remote already sitting on
         your coffee table can drive the whole thing. No proprietary app, no special gadget. Use whatever's already
         in your hand.</p>
@@ -284,8 +284,7 @@
 <section class="section-pad">
   <div class="wrap">
     <div class="sec-head">
-      <span class="rail-tag">No special hardware · no extra app</span>
-      <h2>The remote you <span class="az">already own.</span></h2>
+<h2>Remote control</h2>
       <p>Because every screen is fully keyboard-navigable, anything that can send a keystroke can drive Media
         Centaur. That includes the universal remote already on your coffee table — so the thing you use to turn
         on the TV can just&hellip; run your media center. Nothing proprietary to install, nothing extra to buy.</p>
@@ -323,8 +322,7 @@
 <section class="section-pad" style="padding-top:0;">
   <div class="wrap">
     <div class="sec-head">
-      <span class="rail-tag">Why it works</span>
-      <h2>Keyboard-navigable, <span class="az">end to end.</span></h2>
+<h2>Every page works from the keyboard</h2>
       <p>The remote magic isn't a remote feature — it's a side effect of one decision: <b>every action in the UI
         can be reached by keystroke.</b> Arrow keys move focus across rows and grids; Enter opens; Esc backs out.
         Build the navigation that way and any keystroke source inherits it for free.</p>
@@ -332,7 +330,7 @@
     <div class="posture">
       <div class="posture-card">
         <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8" stroke-linecap="round"/></svg></span>
-        <h3>The keys, <span class="az">spelled out</span></h3>
+        <h3>The keys, spelled out</h3>
         <p>Directional focus, select, and back — the small, predictable vocabulary every keystroke device maps
           onto. Learn it once on a keyboard and your remote or gamepad already speaks it.</p>
         <div class="keys">
@@ -342,7 +340,7 @@
       </div>
       <div class="posture-card">
         <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="7" width="20" height="10" rx="5"/><path d="M7 12h3M8.5 10.5v3" stroke-linecap="round"/><circle cx="15.5" cy="11" r="1.1" fill="currentColor" stroke="none"/><circle cx="17.5" cy="13" r="1.1" fill="currentColor" stroke="none"/></svg></span>
-        <h3>A gamepad, <span class="az">too</span></h3>
+        <h3>A gamepad, too</h3>
         <p>A controller is just another keystroke source. <b>D-pad to move, A to select, B to go back</b> — a
           peer option for the couch alongside your universal remote, with no second UI to learn.</p>
         <div class="keys">
@@ -359,8 +357,7 @@
   <div class="spot-scrim"></div>
   <div class="wrap">
     <div class="spot-content">
-      <span class="rail-tag">Built for the distance</span>
-      <h2>Readable from <span class="thin">across the room.</span></h2>
+<h2>Readable from across the room</h2>
       <p>Dark-first, large artwork, and focus states designed to be obvious from ten feet back — so driving it by
         remote from the couch feels natural, not like squinting at a desktop app. And at the desk it's still just
         crisp at arm's length, where you reach for the <b>mouse</b> like you would in any normal app.</p>
@@ -381,8 +378,7 @@
       <img src="assets/screenshots/library-detail-tv.png" alt="Series detail view with large artwork and clear focus" />
     </div>
     <div class="split-copy">
-      <span class="rail-tag">Readable focus</span>
-      <h2>You always know <span class="az">where you are.</span></h2>
+<h2>The focused item is always visible</h2>
       <p>Whatever has focus stands out unambiguously — a clear, high-contrast indicator on top of generous artwork.
         Navigate a season, jump between episodes, open a detail view, all <b>without hunting for the cursor.</b></p>
       <p>It's the same readable focus no matter what's driving it: your <b>universal remote</b> or a <b>gamepad</b>
@@ -396,7 +392,7 @@
 <section class="section-pad" id="install" style="padding-top:0;">
   <div class="wrap">
     <div class="install-card">
-      <h3>Use whatever's <span class="az">already in your hand.</span></h3>
+      <h3>Use whatever's already in your hand.</h3>
       <p class="note">Downloads the latest release, verifies its checksum, installs atomically, and sets up a service
         unit. <b>Your universal remote (via Flirc or Bluetooth), a gamepad, or mouse and keyboard at the desk — all
         first-class from the first launch.</b></p>
@@ -412,8 +408,7 @@
 <!-- ============ CROSS-LINK ============ -->
 <section class="crosslink">
   <div class="wrap">
-    <span class="rail-tag">Keep exploring</span>
-    <h2 style="font-weight:800; font-size:clamp(26px,3.6vw,40px); letter-spacing:-.03em; margin:0;">More of what it does</h2>
+<h2 style="font-weight:800; font-size:clamp(26px,3.6vw,40px); letter-spacing:-.03em; margin:0;">More of what it does</h2>
     <div class="cross-grid">
       <a class="cross-card" href="feature-library-management.html">
         <h4>Library management</h4>
@@ -465,8 +460,7 @@
           <span class="word">Media Centaur</span>
         </div>
         <p style="color:var(--text-faint); font-size:14px; margin:16px 0 0; max-width:320px;">
-          A self-hosted media center. Library, metadata, release tracking, and mpv playback — one app,
-          fast at your desk and made for your couch.
+          A self-hosted media center: library, metadata, release tracking and mpv playback in one app.
         </p>
       </div>
       <div class="foot-links">

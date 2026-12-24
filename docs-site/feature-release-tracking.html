@@ -80,11 +80,11 @@
   /* ============ STATUS LEGEND ============ */
   .status-board { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 6px; }
   .status-card {
-    background: linear-gradient(165deg, var(--bg-raised), var(--bg-panel));
+    background: var(--bg-panel);
     border: 1px solid var(--glass-border); border-radius: var(--tile-r);
     padding: 22px 22px 20px; transition: transform .3s var(--ease), border-color .3s;
   }
-  .status-card:hover { transform: translateY(-4px); border-color: var(--glass-border-2); }
+  .status-card:hover { border-color: var(--glass-border-2); }
   .status-pill {
     display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700;
     letter-spacing: .04em; text-transform: uppercase; padding: 6px 12px; border-radius: 999px;
@@ -167,7 +167,7 @@
   /* ============ DEPENDENCY SPLIT (honest: on vs off) ============ */
   .dep-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 6px; }
   .dep-card {
-    background: linear-gradient(165deg, var(--bg-raised), var(--bg-panel));
+    background: var(--bg-panel);
     border: 1px solid var(--glass-border); border-radius: var(--tile-r);
     padding: 28px 28px 26px; position: relative; overflow: hidden;
     transition: transform .3s var(--ease), border-color .3s, box-shadow .3s;
@@ -175,10 +175,10 @@
   .dep-card.on {
     background:
       radial-gradient(120% 150% at 100% 0%, oklch(62% 0.16 250 / .14), transparent 55%),
-      linear-gradient(165deg, var(--bg-raised), var(--bg-panel));
+      var(--bg-panel);
     border-color: oklch(62% 0.16 250 / .32);
   }
-  .dep-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-tile); }
+  .dep-card:hover { box-shadow: var(--shadow-tile); }
   .dep-card.on:hover { border-color: oklch(62% 0.16 250 / .5); }
   .dep-tag {
     display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 800;
@@ -214,7 +214,7 @@
   .install-card {
     background:
       radial-gradient(110% 170% at 0% 0%, var(--glass-grad-a), transparent 56%),
-      linear-gradient(180deg, var(--bg-raised), var(--bg-panel));
+      var(--bg-panel);
     border: 1px solid var(--glass-border); border-radius: 20px;
     padding: 44px; box-shadow: var(--shadow);
   }
@@ -340,7 +340,7 @@
         Back to home
       </a>
       <span class="rail-tag">Feature · Release tracking</span>
-      <h1>Show a little interest.<br>One morning <span class="az">it's just there.</span></h1>
+      <h1>Follow a title and it arrives when it is released</h1>
       <p class="lede">Flag an upcoming movie or a new season you're <b>interested in</b>. Media Centaur checks
         <b>TMDB every day</b>, and the moment it's released it's grabbed, imported, and slotted into your library —
         artwork and all. So the next time you sit down, <b>it's simply waiting to be played</b>. You showed interest
@@ -365,8 +365,7 @@
 <section class="arc-band">
   <div class="wrap arc-inner">
     <div class="arc-head">
-      <span class="rail-tag">The whole story, in four beats</span>
-      <h2>You show interest. Then you <span class="thin">forget about it</span> — <span class="az">until it arrives.</span></h2>
+<h2>Follow it once</h2>
       <p>No notification to act on. No download to babysit. No "go grab it." A flicker of interest sets the whole
         chain in motion, and the <b>only thing left for you to do is press play</b> — whenever you happen to next sit down.</p>
     </div>
@@ -410,8 +409,7 @@
 <section class="section-pad" style="padding-bottom:48px;">
   <div class="wrap">
     <div class="sec-head">
-      <span class="rail-tag">The mechanics</span>
-      <h2>Awareness first, <span class="az">action optional.</span></h2>
+<h2>Tracking works without downloads</h2>
       <p>Release tracking works on its own as pure awareness — and pairs with optional acquisition when you want
         a tracked release to be grabbed for you. Either way, it only watches the shows <b>you already own</b>.</p>
     </div>
@@ -451,8 +449,7 @@
 <section class="section-pad" style="padding-top:0;">
   <div class="wrap">
     <div class="sec-head" style="margin-bottom:26px;">
-      <span class="rail-tag">Four states, one glance</span>
-      <h2>Every release knows <span class="az">where it stands.</span></h2>
+<h2>Each release has a status</h2>
       <p>The status moves with reality. A release you're only watching sits at Pending; one paired with
         acquisition walks itself toward Grabbed.</p>
     </div>
@@ -484,8 +481,7 @@
       <img src="assets/screenshots/home-coming-up.png" alt="The Coming Up digest on the home screen, with status badges" />
     </div>
     <div class="split-copy">
-      <span class="rail-tag">On the home screen</span>
-      <h2>Where you'll find it <span class="az">already waiting.</span></h2>
+<h2>Coming Up on the home screen</h2>
       <p>The <b>Coming Up digest</b> rides on the home screen — so the new season you tracked weeks ago, the movie
         you'd half-forgotten about, is right there the moment you open the app. With acquisition on, it's already
         grabbed and ready; without it, the digest is your "it's out now, go get it" cue.</p>
@@ -499,8 +495,7 @@
 <section class="section-pad" style="padding-top:0;">
   <div class="wrap">
     <div class="sec-head">
-      <span class="rail-tag">The honest part</span>
-      <h2>"It's just there" needs <span class="az">one switch on.</span></h2>
+<h2>Automatic download needs Downloads switched on</h2>
       <p>The fully hands-off arrival is real — but it rides on the <b>optional acquisition integration</b>. With it
         on, release tracking finishes the job for you. With it off, tracking still earns its keep: it keeps you
         <b>aware</b>, you just do the grab yourself.</p>
@@ -508,7 +503,7 @@
     <div class="dep-grid">
       <div class="dep-card on">
         <span class="dep-tag"><span class="pdot"></span>Acquisition on</span>
-        <h3>Fully hands-off — <span class="az">it just shows up.</span></h3>
+        <h3>Fully hands-off — it just shows up.</h3>
         <p>Turn on acquisition and a tracked release is <b>grabbed the moment it's available</b>, imported, and
           waiting in your library. This is the "show interest, then wake up and it's there" experience — no manual
           step ever again.</p>
@@ -533,8 +528,7 @@
   <div class="spot-scrim"></div>
   <div class="wrap">
     <div class="spot-content">
-      <span class="rail-tag">The Watchlist</span>
-      <h2>Everything you follow, <span class="thin">in one list.</span></h2>
+<h2>Everything you follow, in one list</h2>
       <p>The <b>Watchlist</b> gives every tracked title a row — the shows you follow and the movies you are
         waiting for. Each row says how far your library is caught up, when the next episode or release is due,
         and whether it is grabbed automatically when it appears.</p>
@@ -550,8 +544,7 @@
 <!-- ============ CROSS-LINK ============ -->
 <section class="crosslink">
   <div class="wrap">
-    <span class="rail-tag">Keep exploring</span>
-    <h2 style="font-weight:800; font-size:clamp(26px,3.6vw,40px); letter-spacing:-.03em; margin:0;">The rest of what it does</h2>
+<h2 style="font-weight:800; font-size:clamp(26px,3.6vw,40px); letter-spacing:-.03em; margin:0;">More of what it does</h2>
     <div class="cross-grid">
       <a class="cross-card" href="feature-library-management.html">
         <h4>Library management</h4>
@@ -597,7 +590,7 @@
 <section class="section-pad" id="install" style="padding-top:40px;">
   <div class="wrap">
     <div class="install-card">
-      <h3>Own a show? <span class="az">Start tracking it.</span></h3>
+      <h3>Own a show? Start tracking it.</h3>
       <p class="note">One line installs the latest release, verifies its checksum, and sets up a user service.
         <b>Linux x86_64 is the primary, fully-supported platform; macOS Apple Silicon is experimental.</b></p>
       <div class="cmd">
@@ -619,8 +612,7 @@
           <span class="word">Media Centaur</span>
         </div>
         <p style="color:var(--text-faint); font-size:14px; margin:16px 0 0; max-width:320px;">
-          A self-hosted media center. Library, metadata, release tracking, and mpv playback — one app,
-          fast at your desk and made for your couch.
+          A self-hosted media center: library, metadata, release tracking and mpv playback in one app.
         </p>
       </div>
       <div class="foot-links">

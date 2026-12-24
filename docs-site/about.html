@@ -151,7 +151,7 @@
     max-width: 880px; margin: 0 auto;
     background:
       radial-gradient(110% 170% at 0% 0%, var(--glass-grad-a), transparent 56%),
-      linear-gradient(180deg, var(--bg-raised), var(--bg-panel));
+      var(--bg-panel);
     border: 1px solid var(--glass-border); border-radius: 20px;
     padding: 44px; box-shadow: var(--shadow);
   }
@@ -266,7 +266,7 @@
       Back to home
     </a>
     <span class="rail-tag">A founder's note</span>
-    <h1>Why I'm <span class="az">building this.</span></h1>
+    <h1>Why I'm building this</h1>
     <p class="lede">Self-hosting your media shouldn't mean babysitting four services. This is the short version of
       why Media Centaur exists, and the bet it's making.</p>
   </div>
@@ -339,7 +339,7 @@
 <section class="cta-pad">
   <div class="wrap">
     <div class="cta-card">
-      <h3>Try it, or read the code. <span class="az">Both are open.</span></h3>
+      <h3>Try it, or read the code. Both are open.</h3>
       <p class="note">One line installs the latest release on Linux x86_64 (or experimentally on Apple Silicon).
         Or browse the source, file an issue, and tell me what you'd change.</p>
       <div class="cmd">
@@ -371,8 +371,7 @@
           <span class="word">Media Centaur</span>
         </div>
         <p style="color:var(--text-faint); font-size:14px; margin:16px 0 0; max-width:320px;">
-          A self-hosted media center. Library, metadata, release tracking, and mpv playback — one app,
-          fast at your desk and made for your couch.
+          A self-hosted media center: library, metadata, release tracking and mpv playback in one app.
         </p>
       </div>
       <div class="foot-links">

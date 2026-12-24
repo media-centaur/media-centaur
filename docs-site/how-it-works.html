@@ -164,7 +164,7 @@
   .install-card {
     background:
       radial-gradient(110% 170% at 0% 0%, var(--glass-grad-a), transparent 56%),
-      linear-gradient(180deg, var(--bg-raised), var(--bg-panel));
+      var(--bg-panel);
     border: 1px solid var(--glass-border); border-radius: 20px;
     padding: 44px; box-shadow: var(--shadow);
   }
@@ -286,7 +286,7 @@
       Back to home
     </a>
     <span class="rail-tag">How it works</span>
-    <h1>From a folder of files to a <span class="az">couch-ready library</span> <span class="thin">— in four steps.</span></h1>
+    <h1>From a folder of files to a library, in four steps</h1>
     <p class="lede">No Docker compose to babysit, no metadata agents to wire together. You point Media Centaur at
       your directories and it does the rest — <b>identify, illustrate, track, and play</b> — fast at your desk,
       comfortable from the couch.</p>
@@ -307,7 +307,7 @@
     <div class="step" id="step-1">
       <div class="step-copy">
         <div class="step-num"><span class="big">01</span><span class="kicker">Set up once</span></div>
-        <h2>Point it at your <span class="az">directories.</span></h2>
+        <h2>Point it at your directories</h2>
         <p>Tell Media Centaur where your video files live and it starts watching them. That's the whole
           configuration — <b>zero-config SQLite</b> under the hood, so there's no Docker stack, no Postgres,
           and no server to stand up first.</p>
@@ -328,7 +328,7 @@
     <div class="step flip" id="step-2">
       <div class="step-copy">
         <div class="step-num"><span class="big">02</span><span class="kicker">Hands-off</span></div>
-        <h2>It identifies <span class="az">everything.</span></h2>
+        <h2>It identifies everything</h2>
         <p>Media Centaur watches those directories, <b>parses each filename</b>, matches every movie and show
           against <span class="az">TMDB</span>, and downloads the artwork. New files get picked up as they land.</p>
         <p>Anything it isn't confident about doesn't guess — it <b>waits in a Review queue</b> so a sloppy
@@ -351,7 +351,7 @@
     <div class="step" id="step-3">
       <div class="step-copy">
         <div class="step-num"><span class="big">03</span><span class="kicker">Two postures</span></div>
-        <h2>Browse your library — <span class="az">desk or couch.</span></h2>
+        <h2>Browse your library from the desk or the couch</h2>
         <p>What you get is a <b>wall of artwork</b>, dark-first and large. At your desk it's keyboard-fast and
           mouse-friendly; from the couch the <b>same screens drive on a gamepad or remote</b>.</p>
         <p>One control surface, two postures — there's no separate "TV mode" to switch into and no cut-down
@@ -371,7 +371,7 @@
     <div class="step flip" id="step-4">
       <div class="step-copy">
         <div class="step-num"><span class="big">04</span><span class="kicker">Just watch</span></div>
-        <h2>Press <span class="az">play.</span></h2>
+        <h2>Press play</h2>
         <p>Selecting a title launches <b>mpv on the machine it's running on</b> — the same box driving your TV.
           Media Centaur tracks how far you got and <b>resumes exactly where you left off</b>.</p>
         <p>When an episode ends, the next one is already queued, so a binge keeps rolling without you reaching
@@ -393,8 +393,7 @@
 <!-- ============ WHAT'S UNDERNEATH ============ -->
 <section class="underneath">
   <div class="underneath-inner">
-    <span class="rail-tag">What's underneath</span>
-    <h2>One app from <span class="az">media directory to playback.</span></h2>
+<h2>One app from media directory to playback</h2>
     <p class="lede">Those four steps are a single application, not a stack you assemble. A filesystem
       watcher feeds an identification pipeline, results land in SQLite, and a <b>real-time</b> UI
       renders the library — the *ARR stack's whole job done in one app, with the decoding handed off to mpv.</p>
@@ -416,7 +415,7 @@
 <section class="section-pad">
   <div class="wrap">
     <div class="install-card">
-      <h3>Ready in <span class="az">one line.</span></h3>
+      <h3>Ready in one line.</h3>
       <p class="note">Downloads the latest release, verifies its checksum, installs atomically, and sets up a
         systemd user unit (launchd on macOS). Then point it at your directories and let the four steps run.</p>
       <div class="cmd">
@@ -445,8 +444,7 @@
           <span class="word">Media Centaur</span>
         </div>
         <p style="color:var(--text-faint); font-size:14px; margin:16px 0 0; max-width:320px;">
-          A self-hosted media center. Library, metadata, release tracking, and mpv playback — one app,
-          fast at your desk and made for your couch.
+          A self-hosted media center: library, metadata, release tracking and mpv playback in one app.
         </p>
       </div>
       <div class="foot-links">

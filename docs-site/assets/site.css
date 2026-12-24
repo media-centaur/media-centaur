@@ -17,12 +17,12 @@
   --primary-content: oklch(96% 0.008 250);
   --secondary: oklch(58% 0.12 280);
   --success: oklch(72% 0.13 158);
-  --glass-bg: oklch(20% 0.02 264 / 0.45);
+  --glass-bg: oklch(20% 0.02 264);
   --glass-border: oklch(90% 0.005 264 / 0.09);
   --glass-border-2: oklch(90% 0.005 264 / 0.16);
   --glass-nav-bg: oklch(14% 0.015 264 / 0.8);
-  --glass-grad-a: oklch(40% 0.16 250 / 0.2);
-  --glass-grad-b: oklch(38% 0.14 300 / 0.15);
+  --glass-grad-a: transparent;
+  --glass-grad-b: transparent;
   --shadow: 0 30px 80px -24px oklch(0% 0 0 / 0.85);
   --shadow-tile: 0 26px 60px -22px oklch(0% 0 0 / 0.9);
   --tile-r: 14px;
@@ -145,7 +145,7 @@ img { display: block; max-width: 100%; }
 
 .cross-card {
     display: flex; flex-direction: column; gap: 8px; padding: 22px;
-    background: linear-gradient(165deg, var(--bg-raised), var(--bg-panel));
+    background: var(--bg-panel);
     border: 1px solid var(--glass-border); border-radius: var(--tile-r);
     transition: transform .3s var(--ease), border-color .3s, box-shadow .3s;
   }
@@ -158,7 +158,7 @@ img { display: block; max-width: 100%; }
 
 .cross-card p { margin: 0; font-size: 13.5px; color: var(--text-dim); line-height: 1.5; }
 
-.cross-card:hover { transform: translateY(-4px); border-color: oklch(62% 0.16 250 / .4); box-shadow: var(--shadow-tile); }
+.cross-card:hover { border-color: oklch(62% 0.16 250 / .4); box-shadow: var(--shadow-tile); }
 
 .cross-card:hover .go { gap: 10px; }
 
@@ -169,7 +169,7 @@ img { display: block; max-width: 100%; }
 .crumb:hover { color: var(--primary-bright); }
 
 .detail-card {
-    background: linear-gradient(165deg, var(--bg-raised), var(--bg-panel));
+    background: var(--bg-panel);
     border: 1px solid var(--glass-border); border-radius: var(--tile-r);
     padding: 26px 26px 24px; transition: transform .3s var(--ease), border-color .3s, box-shadow .3s; position: relative; overflow: hidden;
   }
@@ -188,7 +188,7 @@ img { display: block; max-width: 100%; }
 
 .detail-card p { font-size: 14.5px; color: var(--text-dim); line-height: 1.55; margin: 0; }
 
-.detail-card:hover { transform: translateY(-4px); border-color: oklch(62% 0.16 250 / .4); box-shadow: var(--shadow-tile), 0 0 0 1px oklch(62% 0.16 250 / .16); }
+.detail-card:hover { border-color: oklch(62% 0.16 250 / .4); box-shadow: var(--shadow-tile), 0 0 0 1px oklch(62% 0.16 250 / .16); }
 
 .fhero .meta-row { display: flex; flex-wrap: wrap; gap: 0; font-size: 13.5px; font-weight: 600; color: var(--text-dim); margin-bottom: 30px; }
 

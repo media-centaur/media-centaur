@@ -82,7 +82,7 @@
   .stance {
     background:
       radial-gradient(120% 160% at 0% 0%, var(--glass-grad-a), transparent 54%),
-      linear-gradient(180deg, var(--bg-raised), var(--bg-panel));
+      var(--bg-panel);
     border: 1px solid var(--glass-border); border-radius: 18px; padding: 38px 40px;
   }
   .stance h2 { font-weight: 800; font-size: clamp(24px, 3.2vw, 34px); letter-spacing: -.025em; line-height: 1.1; margin: 0 0 14px; }
@@ -97,7 +97,7 @@
   .vs-stack { display: flex; flex-direction: column; gap: 18px; }
   .vs-card {
     display: grid; grid-template-columns: minmax(0,1.4fr) minmax(0,1fr); gap: 0;
-    background: linear-gradient(165deg, var(--bg-raised), var(--bg-panel));
+    background: var(--bg-panel);
     border: 1px solid var(--glass-border); border-radius: 16px; overflow: hidden;
     transition: border-color .3s, box-shadow .3s;
   }
@@ -128,7 +128,7 @@
   /* ============ COMPARISON TABLE (glass, not default <table>) ============ */
   .ctable {
     border: 1px solid var(--glass-border); border-radius: 16px; overflow: hidden;
-    background: linear-gradient(180deg, var(--bg-raised), var(--bg-panel));
+    background: var(--bg-panel);
     box-shadow: var(--shadow);
   }
   .ctable-scroll { overflow-x: auto; scrollbar-width: thin; }
@@ -188,7 +188,7 @@
   .install-card {
     background:
       radial-gradient(110% 170% at 0% 0%, var(--glass-grad-a), transparent 56%),
-      linear-gradient(180deg, var(--bg-raised), var(--bg-panel));
+      var(--bg-panel);
     border: 1px solid var(--glass-border); border-radius: 20px;
     padding: 44px; box-shadow: var(--shadow);
   }
@@ -318,7 +318,7 @@
       Back to home
     </a>
     <span class="rail-tag">Compare</span>
-    <h1>Where Media Centaur <span class="az">fits.</span></h1>
+    <h1>How Media Centaur compares</h1>
     <p class="lede">It's <b>not trying to be Plex.</b> Here's the shape of the trade — laid out honestly, so you
       can tell in a minute whether it's the right tool for the way you watch.</p>
     <p class="sub">No trash-talk. The alternatives below are genuinely good software; they're just solving a
@@ -330,7 +330,7 @@
 <section class="section-pad" style="padding-bottom:36px;">
   <div class="wrap">
     <div class="stance">
-      <h2>The core distinction: <span class="az">local-first and single-user.</span></h2>
+      <h2>The difference: it runs on the machine that plays</h2>
       <p>Media Centaur is a <b>local-first, single-user media center that owns the whole pipeline</b> — it
         identifies your files, fetches metadata and artwork, tracks releases, optionally acquires what's
         missing, and plays it back locally through <span class="az">mpv</span>. It does <b>not</b> stream to
@@ -345,8 +345,7 @@
 <section class="section-pad" style="padding-top:8px;">
   <div class="wrap">
     <div class="sec-head">
-      <span class="rail-tag">Head to head</span>
-      <h2>Three honest <span class="az">comparisons.</span></h2>
+<h2>Three comparisons</h2>
       <p>Each comes with a "choose them if…" so you can self-select without me overselling.</p>
     </div>
 
@@ -430,8 +429,7 @@
 <section class="section-pad" style="padding-top:8px;">
   <div class="wrap">
     <div class="sec-head">
-      <span class="rail-tag">At a glance</span>
-      <h2>The honest <span class="az">scorecard.</span></h2>
+<h2>Feature by feature</h2>
       <p>Answered straight — including where Media Centaur deliberately does less.</p>
     </div>
 
@@ -530,8 +528,7 @@
 <!-- ============ WARM CLOSE ============ -->
 <section class="warm">
   <div class="warm-inner">
-    <span class="rail-tag">No hard feelings</span>
-    <h2>If you want to stream to every screen in the house, <span class="az">Jellyfin is genuinely great</span> — go use it.</h2>
+<h2>If you want to stream to every screen in the house, Jellyfin is genuinely great — go use it.</h2>
     <p>Seriously. Media Centaur is built for one person watching at a desk or a TV at the machine, and it's
       unapologetic about that. If that's not your shape, the tools below will serve you <b>better than we
       would</b> — and that's the honest answer.</p>
@@ -548,7 +545,7 @@
 <section class="section-pad" style="padding-top:8px;">
   <div class="wrap">
     <div class="install-card">
-      <h3>Still your shape? <span class="az">Install in one line.</span></h3>
+      <h3>Still your shape? Install in one line.</h3>
       <p class="note">Downloads the latest release, verifies its checksum, installs atomically, and sets up a
         systemd user unit (launchd on macOS). <b>Single-user, local-first, mpv-backed.</b></p>
       <div class="cmd">
@@ -577,8 +574,7 @@
           <span class="word">Media Centaur</span>
         </div>
         <p style="color:var(--text-faint); font-size:14px; margin:16px 0 0; max-width:320px;">
-          A self-hosted media center. Library, metadata, release tracking, and mpv playback — one app,
-          fast at your desk and made for your couch.
+          A self-hosted media center: library, metadata, release tracking and mpv playback in one app.
         </p>
       </div>
       <div class="foot-links">
