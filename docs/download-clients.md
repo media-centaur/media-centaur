@@ -37,8 +37,8 @@ Media Centaur exposes no setup API and never runs docker
 ([ADR-052](../decisions/architecture/2026-05-31-052-download-stack-control-plane.md),
 amended 2026-11-19).
 
-1. **Stack side** — at the end of every `./setup` run (install,
-   `--reconfigure`, `./update`, `./restore`) `prowlarr-stack` writes the
+1. **Stack side** — on every `./setup` run (install, a changed answer,
+   `./update`, `./restore`) `prowlarr-stack` writes the
    **wiring file**, `${XDG_STATE_HOME:-~/.local/state}/prowlarr-stack/wiring.json`,
    directory 700 and file 600: the Prowlarr address and key, both protocol
    slots with their credentials, and the completed directory, with
@@ -95,8 +95,9 @@ below are the places to update.** A new field the app must read is a new
 format number; the app refuses a format it does not know.
 
 `test/media_centaur/downloads/wiring_stack_agreement_test.exs` holds the two
-sides together: it runs the stack's own `write_wiring` and feeds the file to
-`Downloads.Wiring`. It needs a `prowlarr-stack` checkout beside this
+sides together: it feeds `Downloads.Wiring` the stack's sample file,
+`internal/stack/testdata/wiring.json`, which the stack's own tests hold equal to
+what its setup writes. It needs a `prowlarr-stack` checkout beside this
 repository, or at `PROWLARR_STACK_DIR`; CI checks out the stack's `main`. A
 format change therefore lands in the stack first, and this repository's CI is
 red until the reader follows.

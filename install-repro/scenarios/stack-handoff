@@ -4,7 +4,8 @@
 # connections, accepting saves them, and each connection test passes with
 # no value typed or pasted. Linux only: the stack runs on Docker.
 #
-# MC_STACK_SRC is a checkout of prowlarr-stack at the ref under test.
+# MC_STACK_SRC is a checkout of prowlarr-stack at the ref under test, with its
+# program built (scripts/build).
 set -euo pipefail
 . "$(dirname "$0")/lib"
 require_tag
@@ -25,12 +26,10 @@ step "install the stack"
 cp -R "$MC_STACK_SRC" "$STACK_DIR"
 rm -rf "$STACK_DIR/.git"
 storage="$HOME/stack-storage"
-mkdir -p "$storage/downloads" "$storage/completed"
 ( umask 077
   cat > "$STACK_DIR/.env" <<ENV
 DOWNLOADS_DIR=$storage/downloads
 COMPLETED_DIR=$storage/completed
-ALLOW_NON_MOUNTPOINT=1
 ENV
 )
 ( cd "$STACK_DIR" && ./setup --non-interactive ) 2>&1 | tee "$SCENARIO_LOG_DIR/stack-setup.log"

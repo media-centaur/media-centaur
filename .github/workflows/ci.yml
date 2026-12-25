@@ -44,8 +44,8 @@ jobs:
       - name: Install dependencies
         run: mix deps.get
 
-      # The stack's own writer produces the wiring file that
-      # wiring_stack_agreement_test.exs feeds to Downloads.Wiring.
+      # Holds the sample wiring file that wiring_stack_agreement_test.exs
+      # feeds to Downloads.Wiring.
       - name: Check out prowlarr-stack
         uses: actions/checkout@v7
         with:

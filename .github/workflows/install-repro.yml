@@ -188,8 +188,13 @@ jobs:
           ref: ${{ inputs.stack_ref }}
           path: prowlarr-stack-src
 
-      - name: Install what the stack's setup needs
-        run: sudo apt-get update && sudo apt-get install -y sqlite3
+      # A release carries the stack's program; a checkout builds it.
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: prowlarr-stack-src/go.mod
+          cache: false
+      - name: Build the stack's program
+        run: prowlarr-stack-src/scripts/build
 
       - name: Fetch the branch build
         if: needs.resolve.outputs.source == 'branch'

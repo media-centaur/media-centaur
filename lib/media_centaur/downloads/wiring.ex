@@ -4,7 +4,7 @@ defmodule MediaCentaur.Downloads.Wiring do
   the host reaches Prowlarr and each download client, and with what
   credential (ADR-052, amended 2026-11-19).
 
-  The stack writes it as one JSON document at the end of every `./setup`
+  The stack writes it as one JSON document on every `./setup`
   run, to `${XDG_STATE_HOME:-~/.local/state}/prowlarr-stack/wiring.json`,
   readable only by its user. Format 1:
 
