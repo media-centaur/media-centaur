@@ -41,7 +41,6 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.StartFromPickTest do
       assert pursuit.origin == "manual"
       assert pursuit.state == "active"
       unit = MediaCentaur.Acquisition.Pursuits.Units.single!(pursuit.id)
-      assert unit.attempt_count == 1
       refute is_nil(unit.current_target_id)
       assert unit.tried_release_guids == ["abc-123"]
 

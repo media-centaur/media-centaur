@@ -12,29 +12,34 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.PickTarget do
   hands it to Prowlarr (campaign durable-work, G1). Nothing here makes an
   HTTP request.
 
+  ## What the pick covers
+
+  The lead unit and, for a series, every other unfinished episode the picked
+  release contains: a season pack brings them all, so whatever they were
+  waiting on is no longer needed.
+
   ## Side effects
 
-  Inside one Repo transaction, on the units the pick covers — the
-  awaiting-or-lead unit (`Units.lead/1`), plus, when the picked release
-  is a pack on a TV pursuit, every other live unit of the pursuit whose
-  episode the pack contains (a season pack picked for one episode lands
-  the pursuit's other episodes of that season too, so their own targets
-  stop searching for what is already on its way):
+  Inside one Repo transaction:
 
-  1. For each covered unit: mark its previous `current_target` as
-     `failed` (reason `"replaced_by_pick"`) if it isn't already terminal,
-     and clear `unit.awaiting_decision_at`.
-  2. Write the picked release as a `grabbing` target covering those
-     units, with its grab job (`Targets.start_grabbing/4`, which also
-     points each unit at it and records the pick as the unit's attempt,
-     so a later `ChangeTarget` won't re-suggest the release).
-  3. Record `user_decision_recorded` + `fallback_initiated` events.
+  1. Write the picked release as a `grabbing` target covering those units,
+     with its grab job (`Targets.start_grabbing/4`, which also points each
+     unit at it and records the release as tried, so it is not suggested
+     again).
+  2. Every unit that was asked about (`Units.pick_scope/1`) stops waiting for
+     a pick. One the release does not contain keeps the release or search it
+     has, and searches again when it has neither (`CloseDecision`).
+  3. A target nothing waits on any more ends as `cancelled`
+     (`"replaced_by_pick"`). A pack that other episodes still need goes on.
+  4. Record `user_decision_recorded` + `fallback_initiated` events.
+
+  After the transaction the ended targets' downloads are removed from the
+  client.
   """
 
-  alias MediaCentaur.Acquisition.CancelReasons
-  alias MediaCentaur.Acquisition.StoredFacts
-
-  alias MediaCentaur.Acquisition.Pursuits.Commands.{Helpers, Runner}
+  alias MediaCentaur.Acquisition
+  alias MediaCentaur.Acquisition.{CancelReasons, StoredFacts, Target, TargetEvents, TargetStatus}
+  alias MediaCentaur.Acquisition.Pursuits.Commands.{ClientCleanup, CloseDecision, Runner}
   alias MediaCentaur.Acquisition.Pursuits.Events
   alias MediaCentaur.Acquisition.Pursuits.Events.{FallbackInitiated, UserDecisionRecorded}
   alias MediaCentaur.Acquisition.Pursuits.{Pursuit, Unit, Units, UnitState}
@@ -58,38 +63,52 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.PickTarget do
       "pursuit target picked — #{pursuit.title} — #{label}"
     end
 
-    Runner.run(id, log_label, fn pursuit ->
-      # Awaiting-or-lead: a pick from the decision card lands on the
-      # unit that asked for it (Units.lead_of/1 prefers the awaiting
-      # unit); per-unit drill-down lands with Phase 1c.
-      unit = Units.lead(pursuit.id)
-      previous_guid = List.last(unit.tried_release_guids || [])
-      now = DateTime.utc_now(:second)
+    outcome =
+      Runner.run(id, log_label, fn pursuit ->
+        lead = Units.lead(pursuit.id)
+        asked = Units.pick_scope(pursuit)
+        covered = covered_units(pursuit, lead, result)
 
-      with {:ok, units} <- release_units(covered_units(pursuit, unit, result)),
-           {:ok, _grabbing} <- Targets.start_grabbing(pursuit, result, units, origin: origin),
-           {:ok, _decision_event} <-
-             Events.record(%UserDecisionRecorded{
-               pursuit_id: pursuit.id,
-               pursuit_title: pursuit.title,
-               occurred_at: now,
-               choice: label
-             }),
-           {:ok, _fallback_event} <-
-             Events.record(%FallbackInitiated{
-               pursuit_id: pursuit.id,
-               pursuit_title: pursuit.title,
-               occurred_at: now,
-               previous_guid: previous_guid,
-               reason: "user_choice"
-             }) do
-        {:ok, pursuit}
-      end
-    end)
+        with {:ok, _grabbing} <- Targets.start_grabbing(pursuit, result, covered, origin: origin),
+             :ok <- CloseDecision.close(pursuit, Enum.uniq_by(covered ++ asked, & &1.id)),
+             ended = end_unneeded(covered),
+             {:ok, _event} <- record_events(pursuit, lead, label) do
+          {:ok, {pursuit, ended}}
+        end
+      end)
+
+    with {:ok, {pursuit, ended}} <- outcome do
+      Enum.each(ended, &Acquisition.broadcast_update(%TargetEvents.Cancelled{target: &1}))
+
+      ClientCleanup.stop_downloads(
+        pursuit.title,
+        for(%{torrent_hash: hash} when hash != nil <- ended, do: hash)
+      )
+
+      {:ok, pursuit}
+    end
   end
 
-  # The lead unit always; on a TV pursuit, every other live unit whose
-  # episode the picked release's scope contains as well.
+  defp record_events(pursuit, lead, label) do
+    now = DateTime.utc_now(:second)
+
+    with {:ok, _event} <-
+           Events.record(%UserDecisionRecorded{
+             pursuit_id: pursuit.id,
+             pursuit_title: pursuit.title,
+             occurred_at: now,
+             choice: label
+           }) do
+      Events.record(%FallbackInitiated{
+        pursuit_id: pursuit.id,
+        pursuit_title: pursuit.title,
+        occurred_at: now,
+        previous_guid: List.last(lead.tried_release_guids || []),
+        reason: "user_choice"
+      })
+    end
+  end
+
   defp covered_units(%Pursuit{recipe_type: "tmdb", tmdb_type: "tv"} = pursuit, %Unit{} = lead, result) do
     scope = ReleaseCoverage.classify(result.title, StoredFacts.season_count(pursuit.tmdb_id))
 
@@ -107,17 +126,14 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.PickTarget do
 
   defp covered_units(%Pursuit{}, %Unit{} = lead, _result), do: [lead]
 
-  # Frees each covered unit for the pick: its previous target closed as
-  # replaced, its pending decision answered.
-  defp release_units(units) do
-    Enum.reduce_while(units, {:ok, []}, fn unit, {:ok, released} ->
-      with {:ok, _previous_target} <-
-             Helpers.fail_current_target(unit, CancelReasons.replaced_by_pick()),
-           {:ok, resumed} <- Repo.update(Unit.clear_awaiting_decision_changeset(unit)) do
-        {:cont, {:ok, released ++ [resumed]}}
-      else
-        {:error, _reason} = error -> {:halt, error}
-      end
-    end)
+  # `units` as they were before the pick: what they pointed at then.
+  defp end_unneeded(units) do
+    units
+    |> Enum.map(& &1.current_target_id)
+    |> Enum.uniq()
+    |> Enum.reject(&(is_nil(&1) or Units.waiting_on(&1) != []))
+    |> Enum.map(&Repo.get!(Target, &1))
+    |> Enum.filter(&TargetStatus.cancellable?(&1.status))
+    |> Enum.map(&Repo.update!(Target.cancelled_changeset(&1, CancelReasons.replaced_by_pick())))
   end
 end

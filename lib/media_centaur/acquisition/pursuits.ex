@@ -600,7 +600,7 @@ defmodule MediaCentaur.Acquisition.Pursuits do
       indexer: release_value(target.release, :indexer_name),
       started_at: target.inserted_at,
       ended_at: target.cancelled_at || target.acquired_at,
-      detail: target.cancelled_detail,
+      detail: target.failure_reason,
       outcome: attempt_outcome(unit, target)
     }
   end
@@ -609,25 +609,12 @@ defmodule MediaCentaur.Acquisition.Pursuits do
   defp attempt_outcome(_unit, %Target{status: "succeeded"}), do: :landed
   defp attempt_outcome(_unit, %Target{status: "failed"}), do: :failed
 
-  defp attempt_outcome(_unit, %Target{status: "cancelled", cancelled_reason: reason}) do
-    cond do
-      reason == CancelReasons.pursuit_cancelled() ->
-        :abandoned
+  defp attempt_outcome(_unit, %Target{status: "cancelled", cancelled_reason: reason}),
+    do: if(reason == CancelReasons.pursuit_cancelled(), do: :abandoned, else: :stopped)
 
-      reason in [
-        CancelReasons.download_failed(),
-        CancelReasons.zero_seeders(),
-        CancelReasons.exhausted(),
-        CancelReasons.grab_refused()
-      ] ->
-        :failed
-
-      true ->
-        :stopped
-    end
-  end
-
-  defp attempt_outcome(_unit, _target), do: :trying
+  # Still downloading, for the units that did not move to another release.
+  defp attempt_outcome(%Unit{current_target_id: id}, %Target{id: id}), do: :trying
+  defp attempt_outcome(_unit, _target), do: :stopped
 
   # The indexer's release map, when the target kept one (string or atom keys).
   defp release_value(%{} = release, key),
@@ -639,6 +626,10 @@ defmodule MediaCentaur.Acquisition.Pursuits do
   defp unit_state_to_atom("satisfied"), do: :satisfied
   defp unit_state_to_atom("exhausted"), do: :exhausted
   defp unit_state_to_atom("cancelled"), do: :cancelled
+
+  @doc "What withdrawing the open question leads to (`Units.withdrawal/1`)."
+  @spec withdrawal(Pursuit.t()) :: :keep | :search | nil
+  defdelegate withdrawal(pursuit), to: Units
 
   @doc """
   The prompt of the pursuit's most recent `user_decision_requested`

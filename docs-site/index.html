@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Media Centaur — Your library. Your machine. Your couch.</title>
-<meta name="description" content="Point it at your video directories. Media Centaur identifies your movies and TV shows via TMDB, downloads artwork, tracks your progress, and plays everything locally through mpv — fast at your desk, made for your couch." />
+<meta name="description" content="Point it at your video directories. Media Centaur identifies your movies and TV shows, adds the artwork, tracks your progress, and picks up where you left off — fast at your desk, made for your couch." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,600&display=swap" rel="stylesheet" />
@@ -149,17 +149,6 @@
     background: linear-gradient(to top, oklch(14% 0.015 264 / .55), transparent 42%);
     pointer-events:none;
   }
-  .stage-chip {
-    position: absolute; right: 16px; top: 14px; z-index: 3;
-    display: inline-flex; align-items: center; gap: 7px;
-    padding: 6px 12px; border-radius: 999px;
-    background: var(--glass-nav-bg);
-    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-    border: 1px solid var(--glass-border);
-    font-size: 12px; font-weight: 600; color: var(--text-dim); letter-spacing: .01em;
-  }
-  .stage-chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success);
-    box-shadow: 0 0 0 3px oklch(72% 0.13 158 / .2); }
   .reveal { opacity: 0; transform: translateY(20px); animation: rise .85s var(--ease) forwards; }
   .reveal.d1 { animation-delay: .1s; }
   .reveal.d2 { animation-delay: .2s; }
@@ -202,55 +191,23 @@
   .intro-block { max-width: 780px; padding: 0 var(--pad); margin: 0 auto; }
   .intro-block h2 {
     font-weight: 800; font-size: clamp(30px, 4vw, 46px); line-height: 1.05; letter-spacing: -.03em;
-    margin: 0 0 18px;
+    margin: 0 0 18px; text-wrap: balance;
   }
   .intro-block h2 .az { color: var(--primary-bright); }
   .intro-block p { font-size: 17px; color: var(--text-dim); line-height: 1.6; margin: 0; }
+  .intro-block p + p { margin-top: 14px; }
+  .intro-block p a { color: var(--primary-bright); }
   .intro-block p b { color: var(--text); font-weight: 600; }
-  /* Six fixed capability cards: a centered, scannable grid (not a carousel) so
-     all six are visible at once and the block aligns to the page's --maxw column
-     instead of bleeding edge-to-edge on ultrawide. */
-  .cap-grid {
+  /* Capabilities: a plain two-column list, one row per feature page. */
+  .cap-list {
     max-width: 1180px; margin: 0 auto; padding: 8px var(--pad) 28px;
-    display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;
+    display: grid; grid-template-columns: repeat(2, 1fr); column-gap: 56px;
   }
-  /* Align the section header to the grid's narrower column (not the page --maxw). */
-  #capabilities .rail-head { max-width: 1180px; }
-  .cap-grid .cap-tile { width: auto; min-width: 0; }
-  @media (max-width: 920px) { .cap-grid { grid-template-columns: repeat(2, 1fr); } }
-  @media (max-width: 600px) { .cap-grid { grid-template-columns: 1fr; } }
-  .cap-tile {
-    width: 348px; min-height: 168px;
-    background:
-      radial-gradient(130% 150% at 100% 0%, var(--glass-grad-a), transparent 54%),
-      linear-gradient(165deg, var(--bg-raised), var(--bg-panel));
-    border: 1px solid var(--glass-border);
-    border-radius: var(--tile-r);
-    padding: 22px 22px 18px;
-    display: flex; flex-direction: column;
-    transition: transform .3s var(--ease), border-color .3s, box-shadow .3s;
-    position: relative; overflow: hidden;
-  }
-  .cap-tile:hover { transform: translateY(-6px); border-color: oklch(62% 0.16 250 / .45);
-    box-shadow: var(--shadow-tile), 0 0 0 1px oklch(62% 0.16 250 / .2); }
-  .cap-ico {
-    width: 38px; height: 38px; border-radius: 10px;
-    display: inline-flex; align-items: center; justify-content: center;
-    background: oklch(62% 0.16 250 / .14); color: var(--primary-bright);
-    border: 1px solid oklch(62% 0.16 250 / .2);
-    margin-bottom: 16px;
-  }
-  .cap-ico svg { width: 19px; height: 19px; }
-  .cap-tile h3 { font-size: 18px; font-weight: 700; letter-spacing: -.01em; margin: 0 0 6px; }
-  .cap-tile p { font-size: 13.5px; color: var(--text-dim); line-height: 1.5; margin: 0 0 16px; }
-  .cap-more {
-    margin-top: auto; font-size: 13.5px; font-weight: 600; color: var(--primary-bright);
-    display: inline-flex; align-items: center; gap: 6px;
-    transition: gap .2s var(--ease);
-  }
-  .cap-tile:hover .cap-more { gap: 10px; }
-  .cap-more svg { width: 14px; height: 14px; }
-
+  @media (max-width: 760px) { .cap-list { grid-template-columns: 1fr; } }
+  .cap-row { display: block; padding: 20px 0; border-top: 1px solid var(--glass-border); }
+  .cap-row h3 { font-size: 18px; font-weight: 700; letter-spacing: -.01em; margin: 0 0 5px; transition: color .2s; }
+  .cap-row p { font-size: 15px; color: var(--text-dim); line-height: 1.5; margin: 0; }
+  .cap-row:hover h3 { color: var(--primary-bright); }
   /* ============ PRIVACY PILLAR — dedicated band ============ */
   .privacy {
     position: relative; overflow: hidden;
@@ -266,7 +223,6 @@
     border-bottom: 1px solid var(--glass-border);
   }
   .privacy-inner { position: relative; z-index: 1; max-width: 940px; margin: 0 auto; padding: 0 var(--pad); }
-  .privacy .rail-tag { color: var(--primary-bright); }
   .privacy h2 {
     font-weight: 800; font-size: clamp(34px, 5vw, 60px); line-height: 1.04; letter-spacing: -.035em;
     margin: 0 0 22px; max-width: 760px;
@@ -274,16 +230,6 @@
   .privacy h2 .az { color: var(--primary-bright); }
   .privacy .lede { font-size: 18px; color: var(--text-dim); line-height: 1.6; max-width: 600px; margin: 0 0 36px; }
   .privacy .lede b { color: var(--text); font-weight: 600; }
-  .privacy-points { display: flex; gap: 14px; flex-wrap: wrap; }
-  .pp {
-    display: inline-flex; align-items: center; gap: 10px;
-    padding: 11px 17px; border-radius: 11px;
-    background: var(--glass-bg);
-    border: 1px solid var(--glass-border-2);
-    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-    font-size: 14.5px; font-weight: 600; color: var(--text);
-  }
-  .pp svg { width: 17px; height: 17px; color: var(--primary-bright); }
   .shot-tile {
     width: 460px; border-radius: var(--tile-r);
     overflow: hidden; position: relative;
@@ -307,14 +253,23 @@
 
   /* ============ MPV SPOTLIGHT ============ */
   .spotlight { position: relative; min-height: 60vh; display: flex; align-items: center; overflow: hidden; margin: 30px 0; }
-  .spot-bg { position: absolute; inset: 0; background-size: cover; background-position: center 38%; transform: scale(1.04); filter: saturate(.95); }
+  /* The artwork shows only to the right of the text column: the scrim is
+     solid under the words, so nothing in the picture sits behind them. */
+  .spot-bg { position: absolute; inset: 0; background-size: cover; background-position: right top; filter: blur(2px) saturate(.9); }
   .spot-scrim { position: absolute; inset: 0;
-    background: linear-gradient(100deg, oklch(13% 0.015 264 / .98) 0%, oklch(13% 0.015 264 / .95) 48%, oklch(13% 0.015 264 / .55) 100%); }
+    background: linear-gradient(90deg, oklch(13% 0.015 264) 0%, oklch(13% 0.015 264) 72%, oklch(13% 0.015 264 / .5) 100%); }
+  @media (max-width: 1100px) { .spot-scrim { background: oklch(13% 0.015 264 / .96); } }
   .spot-content { position: relative; z-index: 3; max-width: 640px; padding: 70px 0; }
-  .spot-content .rail-tag { color: var(--primary-bright); }
   .spot-content h2 { font-weight: 800; font-size: clamp(36px, 5.5vw, 62px); line-height: 1.0; letter-spacing: -.035em; margin: 0 0 22px; }
   .spot-content p { font-size: 17.5px; line-height: 1.62; color: var(--text-dim); margin: 0; }
   .spot-content p b { color: var(--primary-bright); font-weight: 600; }
+  .play-list { margin: 26px 0 0; border-top: 1px solid var(--glass-border-2); }
+  .play-list > div { display: grid; grid-template-columns: 230px 1fr; gap: 20px; padding: 14px 0; border-bottom: 1px solid var(--glass-border-2); }
+  .play-list dt { font-weight: 700; font-size: 15.5px; }
+  .play-list dd { margin: 0; font-size: 15px; color: var(--text-dim); line-height: 1.5; }
+  .play-list .tag { display: block; font-weight: 500; font-size: 12.5px; color: var(--text-faint); }
+  .play-link { margin-left: 18px; font-size: 14.5px; font-weight: 600; color: var(--primary-bright); }
+  @media (max-width: 600px) { .play-list > div { grid-template-columns: 1fr; gap: 4px; } .play-link { display: block; margin: 16px 0 0; } }
 
   /* ============ NON-GOALS ============ */
   .ng-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px;
@@ -337,7 +292,7 @@
   .install-card {
     background:
       radial-gradient(110% 170% at 0% 0%, var(--glass-grad-a), transparent 56%),
-      linear-gradient(180deg, var(--bg-raised), var(--bg-panel));
+      var(--bg-panel);
     border: 1px solid var(--glass-border); border-radius: 20px;
     padding: 44px; box-shadow: var(--shadow);
   }
@@ -375,7 +330,6 @@
     .nav-links { display: none; }
     .nav-toggle { display: inline-flex; }
     .shot-tile { width: 330px; }
-    .cap-tile { width: 280px; }
     .install-card { padding: 28px; }
     .chev { display: none; }
     .section-pad { padding: 60px 0; }
@@ -388,12 +342,9 @@
     .hero { padding-top: calc(var(--nav-h) + 26px); }
     .logline { font-size: 16px; }
     .cta-row .btn { flex: 1 1 auto; justify-content: center; }
-    .cap-tile { width: 84vw; max-width: 320px; }
     .shot-tile { width: 84vw; max-width: 360px; }
     .section-pad { padding: 48px 0; }
     .privacy { padding: 52px 0; }
-    .privacy-points { gap: 10px; }
-    .pp { width: 100%; }
     .install-card { padding: 22px; }
     .mobile-menu { right: 14px; left: 14px; }
   }
@@ -412,7 +363,7 @@
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
 <link rel="manifest" href="assets/site.webmanifest" />
 <meta property="og:title" content="Media Centaur — Your library. Your machine. Your couch." />
-<meta property="og:description" content="Point it at your video directories. Media Centaur identifies your movies and TV shows via TMDB, downloads artwork, tracks your progress, and plays everything locally through mpv — fast at your desk, made for your couch." />
+<meta property="og:description" content="Point it at your video directories. Media Centaur identifies your movies and TV shows, adds the artwork, tracks your progress, and picks up where you left off — fast at your desk, made for your couch." />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://media-centaur.net/" />
 <meta property="og:image" content="https://media-centaur.net/assets/og-card.png" />
@@ -421,7 +372,7 @@
 <meta property="og:image:alt" content="Media Centaur — an open-source media center. Your library. Your machine. Your couch." />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="Media Centaur — Your library. Your machine. Your couch." />
-<meta name="twitter:description" content="Point it at your video directories. Media Centaur identifies your movies and TV shows via TMDB, downloads artwork, tracks your progress, and plays everything locally through mpv — fast at your desk, made for your couch." />
+<meta name="twitter:description" content="Point it at your video directories. Media Centaur identifies your movies and TV shows, adds the artwork, tracks your progress, and picks up where you left off — fast at your desk, made for your couch." />
 <meta name="twitter:image" content="https://media-centaur.net/assets/og-card.png" />
 </head>
 <body>
@@ -468,11 +419,11 @@
         <span class="hl">MIT</span><span>Linux &amp; Apple&nbsp;Silicon</span><span class="hl">Real-time</span>
       </div>
       <p class="logline reveal d3">
-        Point it at your video directories. Media Centaur identifies your movies and TV shows via <span class="az">TMDB</span>,
-        downloads artwork, tracks your progress, and plays everything locally through <b>mpv</b> — in a real-time
-        browser UI that's <b>fast at your desk</b> and <b>made for your couch.</b>
+        Point it at your video directories. Media Centaur identifies your movies and TV shows, adds the
+        artwork, tracks your progress, and picks up where you left off, at your desk or on the couch. Use a
+        keyboard and mouse, a remote or a gamepad.
       </p>
-      <p class="sub-line reveal d4">Zero-config SQLite. No Docker. No transcoding server. No accounts. No cloud.</p>
+      <p class="sub-line reveal d4">Your library stays yours: no account, no cloud.</p>
       <div class="cta-row reveal d5">
         <a class="btn btn-primary" href="#install">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
@@ -492,7 +443,6 @@
         <source src="assets/hero-demo.mp4" type="video/mp4" />
       </video>
       <div class="stage-scrim"></div>
-      <span class="stage-chip"><span class="dot"></span>Live preview</span>
     </div>
   </div>
 </header>
@@ -500,45 +450,34 @@
 <!-- ============ WHAT IT DOES — intro ============ -->
 <section class="section-pad" id="features" style="padding-bottom:34px;">
   <div class="intro-block">
-    <span class="rail-tag" style="display:inline-flex;margin-bottom:18px;">What it does</span>
-    <h2>Everything the <span class="az">*ARR</span> stack does, in one app — plus the player.</h2>
-    <p>Most self-hosted media setups are four services in a trench coat. <b>Media Centaur is one Elixir app</b>
-      that does the library management, the metadata, the review workflow, and the playback — and hands the
-      actual decoding off to mpv.</p>
+    <h2>Library management, integrated with playback</h2>
+    <p>Media Centaur watches your media folders, identifies what's in them, fetches the metadata and artwork, and
+      asks you about uncertain matches. Playback comes with progress monitoring and completion tracking:
+      every title resumes where you stopped, and finished ones are marked watched.</p>
+    <p>You can also search for something new to watch, download it, and have new episodes arrive as they air. A
+      turn-key <a href="https://github.com/media-centaur/prowlarr-stack">Prowlarr stack</a> is optionally provided.</p>
   </div>
 </section>
 
 <!-- ============ CAPABILITY SUMMARY RAIL ============ -->
 <section class="rail-section" id="capabilities">
-  <div class="rail-head">
-    <span class="rail-label">Six things, one binary</span>
-    <span class="rail-sub">Scannable summaries — open any one for the full story</span>
-  </div>
-  <div class="cap-grid" id="cap-rail"><!-- populated by JS --></div>
+  <div class="cap-list" id="cap-rail"><!-- populated by JS --></div>
 </section>
 
 <!-- ============ PRIVACY PILLAR ============ -->
 <section class="privacy" id="privacy">
   <div class="privacy-inner">
-    <span class="rail-tag">Ownership</span>
-    <h2>Your library. Your machine. <span class="az">Nothing phones home.</span></h2>
-    <p class="lede">No cloud. No accounts. <b>One library, on your machine.</b> Media Centaur runs entirely on your
-      own hardware — the metadata it fetches comes from TMDB and stops there. Everything else stays on disk,
-      in a plain SQLite file you can read, back up, and move.</p>
-    <div class="privacy-points">
-      <span class="pp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7l7-4z" stroke-linejoin="round"/></svg> No cloud services</span>
-      <span class="pp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6" stroke-linecap="round"/></svg> No accounts</span>
-      <span class="pp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3" stroke-linecap="round"/></svg> Nothing phones home</span>
-      <span class="pp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h10" stroke-linecap="round"/></svg> Plain SQLite, yours to keep</span>
-    </div>
+    <h2>Everything stays on your machine</h2>
+    <p class="lede">There is no cloud service and no account. Media Centaur runs on your own hardware and fetches
+      metadata and artwork from TMDB. Your library stays on disk, in one SQLite file you can read, back up
+      and move.</p>
   </div>
 </section>
 
 <!-- ============ SCREENSHOT RAIL ============ -->
 <section class="rail-section" style="padding-top:54px;">
   <div class="rail-head">
-    <span class="rail-label">See it running.</span>
-    <span class="rail-sub">Dark-first · large artwork · keyboard-fast at the desk, gamepad-friendly on the couch</span>
+    <span class="rail-label">Screenshots</span>
   </div>
   <div class="rail-outer">
     <button class="chev left" data-target="shot-rail" aria-label="Scroll left">
@@ -553,21 +492,25 @@
 
 <!-- ============ MPV SPOTLIGHT ============ -->
 <section class="spotlight">
-  <div class="spot-bg" style="background-image:url('assets/screenshots/library-detail-tv-pioneer.png')"></div>
+  <div class="spot-bg" style="background-image:url('assets/screenshots/library-grid.png')"></div>
   <div class="spot-scrim"></div>
   <div class="wrap">
     <div class="spot-content">
-      <span class="rail-tag">Why mpv</span>
-      <h2>Great software <span class="thin">delegates.</span></h2>
-      <p>Media Centaur hands playback off to <b>mpv</b> instead of bundling a player. mpv renders every
-        subtitle format correctly — ASS typesetting, SRT, PGS/SUP image subs — and plays virtually every
-        container and codec at full fidelity. It also exposes a Lua scripting surface and a stable JSON IPC
-        socket, both of which Media Centaur uses.</p>
+      <h2>Play on this computer, your TV or your phone</h2>
+      <p>Every device plays the original file with mpv. Nothing is transcoded, so each one gets every
+        subtitle format (ASS typesetting, SRT, PGS/SUP image subtitles) and virtually every container and
+        codec at full fidelity. Progress is shared: stop on one device and resume on another.</p>
+      <dl class="play-list">
+        <div><dt>Host Computer</dt><dd>Uses mpv for high-quality local playback.</dd></div>
+        <div><dt>Google TV <span class="tag">experimental</span></dt><dd>The Media Centaur app, with an interface built for the TV.</dd></div>
+        <div><dt>Android phone or tablet <span class="tag">experimental</span></dt><dd>The same lightweight app, with an interface built for mobile.</dd></div>
+      </dl>
       <div style="margin-top:28px;">
         <a class="btn btn-ghost" href="feature-playback.html">
           Explore playback
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
+        <a class="play-link" href="https://github.com/media-centaur/media-centaur/wiki/Android-TV-App">Install the TV and phone app</a>
       </div>
     </div>
   </div>
@@ -576,14 +519,13 @@
 <!-- ============ NON-GOALS ============ -->
 <section class="section-pad" id="docs">
   <div class="wrap">
-    <span class="rail-tag" style="display:inline-flex;margin-bottom:16px;">Honest scope</span>
-    <h2 class="section-title">What it's <span class="az">not.</span></h2>
-    <p class="section-lede">Media Centaur is opinionated about what it isn't. If you need one of these, a different tool will serve you better.</p>
+    <h2 class="section-title">What it does not do</h2>
+    <p class="section-lede">If you need one of these, a different tool will serve you better.</p>
     <div class="ng-grid">
       <div class="ng-item">
         <span class="x"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/></svg></span>
         <h4>A streaming server</h4>
-        <p>No Chromecast, AirPlay, or DLNA, and no mobile app — it doesn't stream to other devices. Jellyfin exists for that.</p>
+        <p>No Chromecast, AirPlay or DLNA, and nothing outside your home network. Other devices play through the Media Centaur app; for anything else, Jellyfin does that.</p>
       </div>
       <div class="ng-item">
         <span class="x"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/></svg></span>
@@ -593,7 +535,7 @@
       <div class="ng-item">
         <span class="x"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"/></svg></span>
         <h4>Accounts</h4>
-        <p>No logins, no permissions, no access control. The people who share the install pick a profile on the screen and keep their own progress and history — one library for all of them.</p>
+        <p>No logins, no permissions, no access control. The people who share the install pick a profile on the screen and keep their own progress and history in one shared library.</p>
       </div>
     </div>
   </div>
@@ -603,7 +545,7 @@
 <section class="section-pad" id="install" style="padding-top:0;">
   <div class="wrap">
     <div class="install-card">
-      <h3>One line. <span class="az">Linux or Apple Silicon.</span></h3>
+      <h3>Install with one command</h3>
       <p class="note">Downloads the latest release, verifies its checksum, installs atomically, and sets up a systemd
         user unit (launchd on macOS). <b>Linux x86_64 is the primary, fully-supported platform; macOS Apple Silicon is experimental.</b></p>
       <div class="cmd">
@@ -631,8 +573,7 @@
           <span class="word">Media Centaur</span>
         </div>
         <p style="color:var(--text-faint); font-size:14px; margin:16px 0 0; max-width:320px;">
-          A self-hosted media center. Library, metadata, release tracking, and mpv playback — one Elixir app,
-          fast at your desk and made for your couch.
+          A self-hosted media center: library management, metadata and release tracking, integrated with playback.
         </p>
       </div>
       <div class="foot-links">
@@ -690,44 +631,30 @@
 
   const CDN = "assets/screenshots/";
 
-  // ---- capability summaries (one-liners; each links to a feature detail page) ----
-  const ICON = {
-    library: '<path d="M4 19V6a2 2 0 012-2h3l2 2h7a2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2z" stroke-linejoin="round"/>',
-    play:    '<circle cx="12" cy="12" r="9"/><path d="M10 9l5 3-5 3z" fill="currentColor" stroke="none"/>',
-    track:   '<path d="M4 17l5-5 4 4 7-8" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 8h6v6" stroke-linecap="round" stroke-linejoin="round"/>',
-    acquire: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4" stroke-linecap="round"/>',
-    input:   '<rect x="3" y="8" width="18" height="9" rx="4"/><path d="M8 12h2M9 11v2" stroke-linecap="round"/><circle cx="16" cy="12" r="1" fill="currentColor" stroke="none"/>',
-    realtime:'<path d="M13 3L4 14h6l-1 7 9-11h-6l1-7z" stroke-linejoin="round"/>'
-  };
+  // ---- capabilities (each links to its feature page) ----
   const caps = [
-    ["library",  "Library management", "Watches your directories, identifies titles via TMDB, downloads artwork; low-confidence matches wait for review.", "feature-library-management.html"],
-    ["play",     "Playback",           "Launches mpv locally, resumes where you left off, auto-advances, world-class subtitles.", "feature-playback.html"],
-    ["track",    "Release tracking",   "Monitors TMDB daily for upcoming movies and new seasons of the shows you own.", "feature-release-tracking.html"],
-    ["acquire",  "Optional acquisition","Search and queue downloads via Prowlarr. Entirely optional; bring your own indexers.", "feature-acquisition.html"],
-    ["input",    "Input, your way",    "Keyboard and mouse at the desk, gamepad or remote on the couch. Large artwork, dark-first.", "feature-input.html"],
-    ["realtime", "Real-time",          "Every change appears instantly via Phoenix LiveView. No polling, no refresh button.", "feature-real-time.html"],
+    ["Library management", "Your movies and shows, identified and organised with full artwork. You settle any uncertain match.", "feature-library-management.html"],
+    ["Playback",           "Resumes where you stopped, marks what you've finished, moves on to the next episode, renders every subtitle format.", "feature-playback.html"],
+    ["Release tracking",   "See upcoming movies and new seasons of the shows you own.", "feature-release-tracking.html"],
+    ["Downloads",          "Find a movie or a season and download it, or have new episodes arrive as they air. Optional.", "feature-acquisition.html"],
+    ["Keyboard, remote and gamepad", "Every page works from a keyboard at the desk and from a remote or gamepad on the couch.", "feature-input.html"],
+    ["Real-time",          "Every change appears on screen as it happens.", "feature-real-time.html"],
   ];
-  document.getElementById('cap-rail').innerHTML = caps.map(([ic, title, desc, href]) => `
-    <a class="cap-tile" href="${href}">
-      <span class="cap-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">${ICON[ic]}</svg></span>
+  document.getElementById('cap-rail').innerHTML = caps.map(([title, desc, href]) => `
+    <a class="cap-row" href="${href}">
       <h3>${title}</h3>
       <p>${desc}</p>
-      <span class="cap-more">Learn more
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </span>
     </a>`).join('');
 
   // ---- screenshot rail ----
   const shots = [
-    ["library-grid.png",             "Library",            "Poster wall · every title at a glance"],
-    ["library-detail-tv.png",        "Series detail",      "Seasons · episodes · progress"],
-    ["home-coming-up.png",           "Coming up",          "Up next, surfaced on the home screen"],
-    ["history-heatmap.png",          "Watch history",      "A year of viewing, at a glance"],
-    ["upcoming-calendar.png",        "Discovery",          "New releases, friends' reviews and your watchlist by release stage"],
-    ["review-queue.png",             "Review queue",       "Low-confidence matches, before they land"],
-    ["library-detail-tv-pioneer.png","Series spotlight",   "Backdrop-led detail view"],
-    ["download-activity.png",        "Download activity",  "Optional Prowlarr-driven grabs"],
-    ["settings-overview.png",        "Settings",           "Zero-config defaults, tunable"],
+    ["library-grid.png",         "Library",           "Poster wall · every title at a glance"],
+    ["library-detail-tv.png",    "Series detail",     "Seasons · episodes · progress"],
+    ["library-detail-movie.png", "Movie detail",      "Resume where you left off"],
+    ["home-coming-up.png",       "Coming up",         "Next episodes, surfaced on the home screen"],
+    ["watchlist.png",            "Watchlist",         "Caught up through · next date · auto-grab"],
+    ["download-activity.png",    "Download activity", "Optional Prowlarr-driven grabs"],
+    ["status-connections.png",   "Status",            "Every request to TMDB, Prowlarr and your download client"],
   ];
   document.getElementById('shot-rail').innerHTML = shots.map(([file, title, meta]) => `
     <figure class="shot-tile">

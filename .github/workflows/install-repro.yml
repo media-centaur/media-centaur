@@ -83,7 +83,7 @@ jobs:
         env:
           REQUESTED: ${{ inputs.platform || 'all' }}
         run: |
-          macos='{"platform":"macos","runner":"macos-15","platform_tag":"darwin-arm64"}'
+          macos='{"platform":"macos","runner":"macos-26","platform_tag":"darwin-arm64"}'
           linux='{"platform":"linux","runner":"ubuntu-24.04","platform_tag":"linux-x86_64"}'
           case "$REQUESTED" in
             all) platforms="[$macos,$linux]"; build='["macos","linux"]' ;;
@@ -110,7 +110,7 @@ jobs:
     name: Install lifecycle — ${{ matrix.platform }} (${{ needs.resolve.outputs.tag }})
     needs: [resolve, build]
     # build is skipped for source released.
-    if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.build.result != 'failure' }}
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix:
@@ -171,7 +171,7 @@ jobs:
     name: Stack handoff — linux (${{ needs.resolve.outputs.tag }}, prowlarr-stack ${{ inputs.stack_ref }})
     needs: [resolve, build]
     # The stack runs on Docker, so Linux only. build is skipped for source released.
-    if: ${{ !cancelled() && inputs.stack_ref != '' && inputs.platform != 'macos' && needs.resolve.result == 'success' && needs.build.result != 'failure' }}
+    if: ${{ !cancelled() && inputs.stack_ref != '' && inputs.platform != 'macos' && needs.resolve.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: ubuntu-24.04
     env:
       MC_TAG: ${{ needs.resolve.outputs.tag }}
@@ -188,8 +188,13 @@ jobs:
           ref: ${{ inputs.stack_ref }}
           path: prowlarr-stack-src
 
-      - name: Install what the stack's setup needs
-        run: sudo apt-get update && sudo apt-get install -y sqlite3
+      # A release carries the stack's program; a checkout builds it.
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: prowlarr-stack-src/go.mod
+          cache: false
+      - name: Build the stack's program
+        run: prowlarr-stack-src/scripts/build
 
       - name: Fetch the branch build
         if: needs.resolve.outputs.source == 'branch'

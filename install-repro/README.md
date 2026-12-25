@@ -47,7 +47,7 @@ update handoff logs, service-manager state) as an artifact.
 
 | Platform | Runner | Service manager |
 |---|---|---|
-| macOS | `macos-14` (Apple Silicon) | an Aqua `gui/501` launchd domain |
+| macOS | `macos-26` (Apple Silicon) | an Aqua `gui/501` launchd domain |
 | Linux | `ubuntu-24.04` | a lingering systemd user manager for `runner` |
 
 ## Running it

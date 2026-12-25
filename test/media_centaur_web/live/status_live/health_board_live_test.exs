@@ -150,8 +150,11 @@ defmodule MediaCentaurWeb.StatusLive.HealthBoardLiveTest do
 
   test "dismissing all clears every incident in the subsystem", %{conn: conn} do
     # The all-clear is only offered to a subsystem that actually runs; the
-    # test env has no media directories, which would leave pipeline dormant.
+    # test env has no media directories and no TMDB key, which would leave
+    # pipeline dormant.
     Config.put_media_dirs([%{"dir" => System.tmp_dir!()}])
+    Config.update(:tmdb_api_key, "k")
+    MediaCentaur.Capabilities.save_test_result(:tmdb, :ok)
 
     {:ok, view, _html} = live(conn, ~p"/status?subsystem=pipeline")
     inject_bucket(view, "fp-dismiss-all")
@@ -194,8 +197,21 @@ defmodule MediaCentaurWeb.StatusLive.HealthBoardLiveTest do
       refute has_element?(view, "#health-drill-in", "No issues")
     end
 
-    test "configuring the prerequisite takes the subsystem out of dormancy", %{conn: conn} do
+    test "media import with a directory and no tested TMDB key says files wait for the key", %{
+      conn: conn
+    } do
       Config.put_media_dirs([%{"dir" => System.tmp_dir!()}])
+
+      {:ok, view, _html} = live(conn, ~p"/status?subsystem=pipeline")
+
+      assert has_element?(view, "#health-drill-in", "Not configured")
+      assert has_element?(view, "#health-drill-in", "imported once its test passes")
+    end
+
+    test "configuring the prerequisites takes the subsystem out of dormancy", %{conn: conn} do
+      Config.put_media_dirs([%{"dir" => System.tmp_dir!()}])
+      Config.update(:tmdb_api_key, "k")
+      MediaCentaur.Capabilities.save_test_result(:tmdb, :ok)
 
       {:ok, view, _html} = live(conn, ~p"/status?subsystem=pipeline")
 

@@ -1,5 +1,5 @@
 defmodule MediaCentaur.Acquisition.Pursuits.Events.AutoCancelled do
-  @moduledoc "Recorded when Commands.AutoCancel cancels the active grab without user input."
+  @moduledoc "Recorded once per release that failed (`Commands.FailTarget`), however many units it covered."
 
   # `target_id` names the release abandoned (nil on rows from before it
   # was recorded). `detail` is the download client's own failure message (SABnzbd's

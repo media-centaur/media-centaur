@@ -22,16 +22,16 @@ defmodule MediaCentaur.Acquisition.CancelReasons do
   | `pursuit_cancelled`      | `Commands.Cancel` — in-flight targets closed     |
   | `pursuit_satisfied`      | `Commands.Satisfy` — losing targets closed       |
   | `replaced_by_pick`       | `Commands.PickTarget` — user picked another      |
-  | `replaced_by_user_pivot` | `Commands.ChangeTarget` — user pivoted           |
   | `orphan_target`          | `Jobs.PursueTarget` — no owning pursuit          |
   | `exhausted`              | `Jobs.PursueTarget` — attempt budget spent       |
-  | `download_failed`        | `Commands.AutoCancel` — `Policy` rule 3          |
-  | `zero_seeders`           | `Commands.AutoCancel` — `Policy` rule 4          |
-  | `grab_refused`           | `Jobs.GrabTarget` — Prowlarr refused the release |
+  | `download_failed`        | `Commands.FailTarget` — `Policy` rule 2          |
+  | `zero_seeders`           | `Commands.FailTarget` — `Policy` rule 3          |
+  | `grab_refused`           | `Commands.FailTarget` — Prowlarr refused it      |
 
-  **Historical values.** Rows written before 2026-09-17 may carry reasons no
-  longer declared here — `superseded_by_plans` (legacy seeker, system-cancelled
-  at the ADR-056 cutover) and `user_cancelled` (showcase seed data). They are
+  **Historical values.** Old rows may carry reasons no longer declared here —
+  `superseded_by_plans` (legacy seeker, system-cancelled at the ADR-056
+  cutover), `user_cancelled` (showcase seed data) and `replaced_by_user_pivot`
+  (a command removed 2026-12-25). They are
   deliberately absent: nothing can write them again. `TimelineEntry`
   underscore-strips any unrecognised reason, so old rows still read cleanly.
   """
@@ -42,7 +42,6 @@ defmodule MediaCentaur.Acquisition.CancelReasons do
   @pursuit_cancelled "pursuit_cancelled"
   @pursuit_satisfied "pursuit_satisfied"
   @replaced_by_pick "replaced_by_pick"
-  @replaced_by_user_pivot "replaced_by_user_pivot"
   @orphan_target "orphan_target"
   @exhausted "exhausted"
   @download_failed "download_failed"
@@ -56,7 +55,6 @@ defmodule MediaCentaur.Acquisition.CancelReasons do
     @pursuit_cancelled,
     @pursuit_satisfied,
     @replaced_by_pick,
-    @replaced_by_user_pivot,
     @orphan_target,
     @exhausted,
     @download_failed,
@@ -84,9 +82,6 @@ defmodule MediaCentaur.Acquisition.CancelReasons do
   @spec replaced_by_pick() :: t()
   def replaced_by_pick, do: @replaced_by_pick
 
-  @spec replaced_by_user_pivot() :: t()
-  def replaced_by_user_pivot, do: @replaced_by_user_pivot
-
   @spec orphan_target() :: t()
   def orphan_target, do: @orphan_target
 
@@ -103,15 +98,16 @@ defmodule MediaCentaur.Acquisition.CancelReasons do
   def zero_seeders, do: @zero_seeders
 
   @doc """
-  The stored reason for a `Pursuits.Policy` auto-cancel decision.
+  The stored reason for a failed release (`Commands.FailTarget`).
 
-  `Policy` decides in atoms and this column stores strings. Mapping them
-  here — rather than `Atom.to_string/1` at the write site — is what keeps a
-  new `Policy` decision from silently minting a reason outside this set.
+  Callers decide in atoms and this column stores strings. Mapping them here,
+  rather than with `Atom.to_string/1` at the write site, keeps a new kind of
+  failure from silently minting a reason outside this set.
   """
-  @spec from_policy(:download_failed | :zero_seeders) :: t()
-  def from_policy(:download_failed), do: @download_failed
-  def from_policy(:zero_seeders), do: @zero_seeders
+  @spec for_failure(:download_failed | :zero_seeders | :grab_refused) :: t()
+  def for_failure(:download_failed), do: @download_failed
+  def for_failure(:zero_seeders), do: @zero_seeders
+  def for_failure(:grab_refused), do: @grab_refused
 
   # `all/0` and `valid?/1` have no production caller and are kept deliberately:
   # they are the surface `CancelReasonsTest` asserts the vocabulary through,

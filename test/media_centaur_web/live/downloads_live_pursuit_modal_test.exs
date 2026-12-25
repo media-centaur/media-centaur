@@ -422,6 +422,20 @@ defmodule MediaCentaurWeb.DownloadsLivePursuitModalTest do
       unit = Units.single!(pursuit.id)
       assert %DateTime{} = unit.awaiting_decision_at
     end
+
+    test "the question can be withdrawn, and the download goes on", %{conn: conn} do
+      {pursuit, _target} =
+        create_pursuit_with_target(%{state: "active", title: "Sample Movie", status: "acquired"})
+
+      {:ok, view, _html} = live_async!(conn, "/downloads?selected=#{pursuit.id}")
+      render_click(view, "request_decision", %{})
+      render_async(view)
+
+      view |> element("#pursuit-modal button", "Keep this release") |> render_click()
+
+      refute Units.single!(pursuit.id).awaiting_decision_at
+      refute has_element?(view, "[data-nav-zone='pursuit_decision']")
+    end
   end
 
   describe "composite drill-down — the unit board (ADR-055)" do

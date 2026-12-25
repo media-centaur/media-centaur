@@ -2,7 +2,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.ClientCleanup do
   @moduledoc """
   Post-transaction removal of abandoned downloads from the download
   client — the shared tail of every command that withdraws intent from
-  a release (`Cancel`, `AutoCancel`, `ChangeTarget`).
+  a release (`Cancel`, `FailTarget`).
 
   Removal tracks intent, never lifecycle (campaign
   pursuit-identity-and-lifecycle): when MC stops wanting a release,

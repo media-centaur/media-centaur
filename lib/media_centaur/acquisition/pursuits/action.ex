@@ -5,9 +5,11 @@ defmodule MediaCentaur.Acquisition.Pursuits.Action do
   The Watcher dispatches each variant to a single command:
 
       :no_action                       -> (skip)
-      {:auto_cancel, reason, next}     -> Commands.AutoCancel
+      {:fail_target, reason}           -> Commands.FailTarget
       {:request_decision, prompt}      -> Commands.RequestDecision
-      {:exhaust, reason}               -> Commands.Exhaust
+
+  Both are about the unit's current target, so the Watcher dispatches each once
+  for all the units that share the target.
 
   ## Variant ↔ Policy ↔ Watcher contract
 
@@ -22,19 +24,8 @@ defmodule MediaCentaur.Acquisition.Pursuits.Action do
   dispatcher must handle.
   """
 
-  @type cancel_reason :: :zero_seeders | :download_failed
-  @type exhaust_reason :: :max_attempts
-
-  @typedoc """
-  What follows the dead release's cancellation: `:pivot` searches for the
-  next release; `:give_up` exhausts the unit, because this failure spent
-  its last attempt.
-  """
-  @type next :: :pivot | :give_up
-
   @type t ::
           :no_action
-          | {:auto_cancel, cancel_reason(), next()}
+          | {:fail_target, :download_failed | :zero_seeders}
           | {:request_decision, prompt :: String.t()}
-          | {:exhaust, exhaust_reason()}
 end

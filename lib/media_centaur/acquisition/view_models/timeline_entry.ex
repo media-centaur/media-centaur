@@ -100,6 +100,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.TimelineEntry do
   defp summary_for("user_decision_requested", _), do: "Waiting for you to pick a release"
   defp summary_for("user_decision_recorded", %{"choice" => c}), do: "You picked — #{c}"
   defp summary_for("user_decision_recorded", _), do: "You picked a release"
+  defp summary_for("user_decision_withdrawn", _), do: "You decided not to pick a release"
   defp summary_for("identity_mismatch", _), do: "File sent to Review — it didn't match"
   defp summary_for("identity_verified", _), do: "File landed and matched"
   defp summary_for("pursuit_satisfied", _), do: "Everything landed"

@@ -192,7 +192,7 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PursuitActivity do
             base(
               current_action: %CurrentAction{
                 verb: "Gave up",
-                description: "Exhausted after 4 attempts.",
+                description: "Gave up after 4 releases.",
                 severity: :error
               },
               next_step: %NextStep{description: "Search again looks for releases not tried yet."},
@@ -273,10 +273,7 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PursuitActivity do
               },
               download: progress(:error, client: "SABnzbd", protocol: :usenet),
               downloads: downloads(:error, client: "SABnzbd", protocol: :usenet),
-              next_step: %NextStep{
-                description:
-                  "A different release will be tried automatically — open SABnzbd for the job log."
-              },
+              next_step: %NextStep{description: "A different release will be tried automatically."},
               available_actions: [:cancel, :request_decision]
             ),
           client_url: "http://localhost:8085",
@@ -324,7 +321,7 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PursuitActivity do
               state: :exhausted,
               current_action: %CurrentAction{
                 verb: "Gave up",
-                description: "Exhausted after 12 attempts.",
+                description: "Gave up after 12 releases.",
                 severity: :error
               },
               next_step: %NextStep{description: "Start a new pursuit if you still want this."},

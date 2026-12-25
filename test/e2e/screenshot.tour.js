@@ -3,9 +3,10 @@
 //
 // Manually invoked via scripts/screenshot-tour. NOT regenerated on every
 // deploy; run when the catalog or UI changes warrant refreshed marketing
-// imagery. The runner script injects NOSFERATU_ID / PIONEER_ONE_ID env
-// vars (freshly queried from priv/showcase/media-centaur.db) so this
-// file never needs updating after a reseed.
+// imagery. The runner script injects the detail stops' entity ids
+// (MOVIE_ID, TV_ID, PIONEER_ONE_ID, freshly queried from
+// priv/showcase/media-centaur.db) so this file never needs updating
+// after a reseed.
 const { test, expect } = require("@playwright/test")
 const path = require("node:path")
 
@@ -15,15 +16,22 @@ const REPO_ROOT = path.resolve(__dirname, "..", "..")
 const OUT_BASE = path.join(REPO_ROOT, "docs-site", "assets", "screenshots")
 
 // Injected by scripts/screenshot-tour via sqlite3 lookup before each run.
-const NOSFERATU_ID = process.env.NOSFERATU_ID || ""
+const MOVIE_ID = process.env.MOVIE_ID || ""
+const TV_ID = process.env.TV_ID || ""
 const PIONEER_ONE_ID = process.env.PIONEER_ONE_ID || ""
-const BEVERLY_HILLBILLIES_ID = process.env.BEVERLY_HILLBILLIES_ID || ""
+
+// A title's detail opens over its page from `?entity=<uuid>`, which the
+// page turns into the title's own address (`TitleDetailHost`).
+const DETAIL_OPEN = "#detail-modal[data-state='open']"
 
 /**
  * @typedef {object} Stop
  * @property {string} name       Output filename (no extension).
  * @property {string} url        Path or full URL to navigate to.
  * @property {string} [waitFor]  Optional selector to wait for before capturing.
+ * @property {boolean} [required] The stop fails when `waitFor` never appears.
+ *   For a stop whose subject is that element: without it, a detail stop
+ *   whose title did not open captures the page behind and passes.
  * @property {number} [settleMs] Extra pause (ms) after navigation/mount.
  * @property {(page: import("@playwright/test").Page) => Promise<void>} [action]
  *   Optional per-stop action that runs after waitFor and before the
@@ -60,27 +68,37 @@ const TOUR = [
   { name: "library-grid", url: "/library", settleMs: 400 },
   {
     name: "library-detail-movie",
-    url: `/library?selected=${NOSFERATU_ID}`,
-    waitFor: "#detail-modal[data-state='open']",
+    url: `/library?entity=${MOVIE_ID}`,
+    waitFor: DETAIL_OPEN,
+    required: true,
+    settleMs: 800,
   },
   {
     name: "library-detail-tv",
-    url: `/library?selected=${BEVERLY_HILLBILLIES_ID}`,
-    waitFor: "#detail-modal[data-state='open']",
+    url: `/library?entity=${TV_ID}`,
+    waitFor: DETAIL_OPEN,
+    required: true,
+    settleMs: 800,
   },
   {
     name: "library-detail-tv-pioneer",
-    url: `/library?selected=${PIONEER_ONE_ID}`,
-    waitFor: "#detail-modal[data-state='open']",
+    url: `/library?entity=${PIONEER_ONE_ID}`,
+    waitFor: DETAIL_OPEN,
+    required: true,
+    settleMs: 800,
   },
 
-  // ─── Search ───────────────────────────────────────────────────────
-  // The page for titles you do not own yet: the search box over the hero
-  // over the shelves. New Releases is a stored TMDB membership the daily
-  // refresh writes, so the showcase seed must hold members for the shelf
-  // to show (see lib/media_centaur/showcase.ex); the watchlist shelves
-  // draw the seeded listed titles.
-  { name: "upcoming-calendar", url: "/search", settleMs: 600 },
+  // ─── Watchlist ───────────────────────────────────────────────────────
+  // Release tracking as a page: each listed title with how far the
+  // library is caught up, the next date, and whether it is grabbed
+  // automatically. The seed lists the tracked titles
+  // (lib/media_centaur/showcase.ex).
+  { name: "watchlist", url: "/watchlist", settleMs: 500 },
+
+  // No Search stop: its hero and New Releases shelf draw a stored TMDB
+  // membership of current releases, which the showcase cannot hold (every
+  // title it shows is public domain or Creative Commons), so the page
+  // there is the search box over one watchlist shelf.
 
   // ─── Review ──────────────────────────────────────────────────────────
   { name: "review-queue", url: "/review" },
@@ -130,7 +148,7 @@ const TOUR = [
   },
   {
     name: "download-search",
-    url: "/downloads",
+    url: "/downloads?zone=release-search",
     action: async (page) => {
       // Type a public-domain title into the search input and submit.
       // In showcase mode, Prowlarr is stubbed (see
@@ -170,31 +188,10 @@ const TOUR = [
   { name: "settings-overview", url: "/settings" },
   { name: "settings-library", url: "/settings?section=library", settleMs: 300 },
   { name: "settings-tmdb", url: "/settings?section=tmdb", settleMs: 300 },
-  {
-    name: "settings-download-clients",
-    url: "/settings?section=acquisition",
-    action: async (page) => {
-      // Align the torrent-client card to the top of the viewport.
-      // scrollIntoViewIfNeeded is a no-op when the card is already
-      // visible, which made this shot identical to settings-prowlarr.
-      await page
-        .locator("#connection-download_client")
-        .evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }))
-        .catch(() => {})
-    },
-    settleMs: 300,
-  },
-  {
-    name: "settings-prowlarr",
-    url: "/settings?section=acquisition",
-    action: async (page) => {
-      await page
-        .locator("#connection-prowlarr")
-        .scrollIntoViewIfNeeded({ timeout: 5_000 })
-        .catch(() => {})
-    },
-    settleMs: 300,
-  },
+  // One stop for the Acquisition section: Prowlarr and the download
+  // clients sit in one screenful, so a stop for each wrote the same shot
+  // twice.
+  { name: "settings-download-clients", url: "/settings?section=acquisition", settleMs: 300 },
 
   // ─── A11y / input system ────────────────────────────────────────────
   {
@@ -290,7 +287,9 @@ for (const stop of TOUR) {
     await page.goto(stop.url, { waitUntil: "domcontentloaded" })
     await waitForLiveView(page)
 
-    if (stop.waitFor) {
+    if (stop.waitFor && stop.required) {
+      await page.waitForSelector(stop.waitFor, { timeout: 10_000 })
+    } else if (stop.waitFor) {
       await page
         .waitForSelector(stop.waitFor, { timeout: 5_000 })
         .catch(() => {

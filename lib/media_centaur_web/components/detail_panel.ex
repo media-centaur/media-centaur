@@ -70,7 +70,8 @@ defmodule MediaCentaurWeb.Components.DetailPanel do
 
   Nav: the backdrop is the `detail` overlay; the action row is the
   `detail_actions` toolbar, an open glass menu the `detail_menu` tree
-  nested inside it (BACK closes it), and the body the second region
+  nested inside it (BACK closes it), a film's Letterboxd ratings the
+  `detail_letterboxd` stop under the row, and the body the region
   below — `detail_list`, `detail_cast`, `manage_tools` + `manage_list`,
   `detail_tracking` — as the sub-view dictates (UIDR-019).
   """
@@ -93,6 +94,7 @@ defmodule MediaCentaurWeb.Components.DetailPanel do
   alias MediaCentaurWeb.Components.Detail.Credits
   alias MediaCentaurWeb.Components.Detail.ExtrasSection
   alias MediaCentaurWeb.Components.Detail.FinishPrompt
+  alias MediaCentaurWeb.Components.Detail.LetterboxdRatings
   alias MediaCentaurWeb.Components.Detail.Logic
   alias MediaCentaurWeb.Components.Detail.ManagePanel
   alias MediaCentaurWeb.Components.Detail.MetadataRow
@@ -137,12 +139,16 @@ defmodule MediaCentaurWeb.Components.DetailPanel do
 
   attr :today, Date, required: true, doc: "the host's date — for the download and tracking rules."
   attr :spoiler_free, :boolean, default: false
-  attr :letterboxd_links, :boolean, default: true
   attr :tmdb_ready, :boolean, default: true
 
   attr :review?, :boolean,
     default: false,
     doc: "whether the Review control is offered — the host passes `:social in @features` (ADR-081)."
+
+  attr :letterboxd?, :boolean,
+    default: false,
+    doc:
+      "whether a film's Letterboxd ratings are drawn — the host passes `:letterboxd in @features` (ADR-081)."
 
   attr :finished_id, :string,
     default: nil,
@@ -196,6 +202,7 @@ defmodule MediaCentaurWeb.Components.DetailPanel do
       |> assign(:backdrop_url, backdrop_url(detail))
       |> assign(:body?, body?)
       |> assign(:ref, ref)
+      |> assign(:letterboxd_id, assigns.letterboxd? && film_id(detail.ref))
       |> assign(:files, files)
       |> assign(:files_status, files_status)
       |> assign(:finish, Logic.finish_prompt(detail, assigns.finished_id, assigns.today))
@@ -310,7 +317,6 @@ defmodule MediaCentaurWeb.Components.DetailPanel do
               <ViewControls.view_controls
                 detail={@detail}
                 view={@view}
-                letterboxd_links={@letterboxd_links}
                 review?={@review?}
               />
               <%!-- Member watched toggle: acting on the *selected*
@@ -334,23 +340,43 @@ defmodule MediaCentaurWeb.Components.DetailPanel do
               </span>
               <.activity_delete detail={@detail} />
             </div>
-            <div :if={@prose?}>
-              <.note_line note={@note} />
-              <p
-                :if={@description}
-                class="text-[15px] leading-relaxed text-base-content/75 line-clamp-6"
-              >
-                {@description}
-              </p>
-              <%!-- Cast-view only: the filter lives here, in the pinned
-                    orientation block, rather than in the scrolling sheet —
-                    it fills the slack under the synopsis and stays reachable
-                    however deep the grid is scrolled. cast_panel renders its
-                    own inline fallback when this band doesn't exist. --%>
-              <CastPanel.cast_filter_form
-                :if={@cast_filter_in_header?}
-                filter={@state.cast_filter}
-                class="mt-4 flex justify-end"
+            <%!-- The prose with a film's Letterboxd ratings at its right,
+                  or under it on an upright phone. Beside them the column
+                  is narrower, so the synopsis gets two more lines to hold
+                  the same words. --%>
+            <div
+              :if={@prose? || @letterboxd_id}
+              class="flex items-start gap-6 max-compact:flex-col max-compact:gap-4"
+            >
+              <div :if={@prose?} class="min-w-0 flex-1">
+                <.note_line note={@note} />
+                <p
+                  :if={@description}
+                  class={[
+                    "text-[15px] leading-relaxed text-base-content/75",
+                    if(@letterboxd_id,
+                      do: "line-clamp-8 max-compact:line-clamp-6",
+                      else: "line-clamp-6"
+                    )
+                  ]}
+                >
+                  {@description}
+                </p>
+                <%!-- Cast-view only: the filter lives here, in the pinned
+                      orientation block, rather than in the scrolling sheet —
+                      it fills the slack under the synopsis and stays reachable
+                      however deep the grid is scrolled. cast_panel renders its
+                      own inline fallback when this band doesn't exist. --%>
+                <CastPanel.cast_filter_form
+                  :if={@cast_filter_in_header?}
+                  filter={@state.cast_filter}
+                  class="mt-4 flex justify-end"
+                />
+              </div>
+              <LetterboxdRatings.letterboxd_ratings
+                :if={@letterboxd_id}
+                tmdb_id={@letterboxd_id}
+                class="mt-1 max-compact:w-full"
               />
             </div>
           </div>
@@ -433,6 +459,10 @@ defmodule MediaCentaurWeb.Components.DetailPanel do
   end
 
   # --- Derivations (kept out of the render function for its own sake) ---
+
+  # Letterboxd covers films only.
+  defp film_id({tmdb_id, :movie}), do: tmdb_id
+  defp film_id(_ref), do: nil
 
   # What the library half unpacks to, or the same keys as nil.
   defp library_facts(nil),

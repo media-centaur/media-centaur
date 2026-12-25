@@ -36,7 +36,7 @@ defmodule MediaCentaurWeb.StatusLive.HealthBoardTest do
     end
 
     test "visible/2 drops the tiles whose feature is off and keeps the order" do
-      board = HealthBoard.build_board([], MapSet.new())
+      board = HealthBoard.build_board([], %{})
       assert Enum.map(board, & &1.component) == HealthBoard.board_subsystems()
 
       visible = HealthBoard.visible(board, MapSet.new())
@@ -177,7 +177,7 @@ defmodule MediaCentaurWeb.StatusLive.HealthBoardTest do
         }
       ]
 
-      views = HealthBoard.build_board(buckets, MapSet.new())
+      views = HealthBoard.build_board(buckets, %{})
 
       assert length(views) == 10
       assert Enum.map(views, & &1.component) == HealthBoard.board_subsystems()
@@ -188,7 +188,7 @@ defmodule MediaCentaurWeb.StatusLive.HealthBoardTest do
     end
 
     test "an otherwise-healthy subsystem whose prerequisite is unconfigured reads dormant" do
-      views = HealthBoard.build_board([], MapSet.new([:tmdb, :acquisition]))
+      views = HealthBoard.build_board([], %{tmdb: :tmdb, acquisition: :acquisition})
 
       assert %SubsystemView{state: :dormant} = Enum.find(views, &(&1.component == :tmdb))
       assert %SubsystemView{state: :dormant} = Enum.find(views, &(&1.component == :acquisition))
@@ -198,7 +198,7 @@ defmodule MediaCentaurWeb.StatusLive.HealthBoardTest do
     test "a real error outranks dormancy — an unconfigured subsystem that failed still reads error" do
       buckets = [severity_bucket(:error, :tmdb)]
 
-      views = HealthBoard.build_board(buckets, MapSet.new([:tmdb]))
+      views = HealthBoard.build_board(buckets, %{tmdb: :tmdb})
 
       assert %SubsystemView{state: :error, error_count: 1} =
                Enum.find(views, &(&1.component == :tmdb))
@@ -206,46 +206,45 @@ defmodule MediaCentaurWeb.StatusLive.HealthBoardTest do
   end
 
   describe "dormant_components/1" do
-    test "media directories gate the two subsystems that read them" do
-      dormant =
-        HealthBoard.dormant_components(%{media_dirs: false, tmdb: true, acquisition: true, social: true})
+    @configured %{media_dirs: true, tmdb: true, tmdb_ready: true, acquisition: true, social: true}
 
-      assert :watcher in dormant
-      assert :pipeline in dormant
-      refute :tmdb in dormant
+    test "media directories gate the two subsystems that read them" do
+      dormant = HealthBoard.dormant_components(%{@configured | media_dirs: false})
+
+      assert dormant == %{watcher: :media_dirs, pipeline: :media_dirs}
+    end
+
+    test "media import also needs a tested TMDB key" do
+      assert HealthBoard.dormant_components(%{@configured | tmdb_ready: false}) ==
+               %{pipeline: :tmdb_ready}
     end
 
     test "each remaining prerequisite gates its own subsystem" do
       dormant =
-        HealthBoard.dormant_components(%{
-          media_dirs: true,
-          tmdb: false,
-          acquisition: false,
-          social: false
-        })
+        HealthBoard.dormant_components(%{@configured | tmdb: false, acquisition: false, social: false})
 
-      assert Enum.sort(dormant) == [:acquisition, :social, :tmdb]
+      assert dormant == %{tmdb: :tmdb, acquisition: :acquisition, social: :social}
     end
 
     test "a fully configured install has no dormant subsystems" do
-      assert Enum.empty?(
-               HealthBoard.dormant_components(%{
-                 media_dirs: true,
-                 tmdb: true,
-                 acquisition: true,
-                 social: true
-               })
-             )
+      assert HealthBoard.dormant_components(@configured) == %{}
     end
   end
 
   describe "dormant_remedy/1" do
-    test "every subsystem that can go dormant names the one action that starts it" do
-      for component <- [:watcher, :pipeline, :tmdb, :acquisition, :social] do
-        remedy = HealthBoard.dormant_remedy(component)
+    test "every missing prerequisite names the one action that supplies it" do
+      for prerequisite <- [:media_dirs, :tmdb, :tmdb_ready, :acquisition, :social] do
+        remedy = HealthBoard.dormant_remedy(prerequisite)
         assert is_binary(remedy) and remedy != ""
         assert remedy =~ "Settings"
       end
+    end
+
+    test "a dormant tile carries what it is missing" do
+      views = HealthBoard.build_board([], %{pipeline: :tmdb_ready})
+
+      assert %MediaCentaurWeb.StatusLive.SubsystemView{state: :dormant, missing: :tmdb_ready} =
+               Enum.find(views, &(&1.component == :pipeline))
     end
   end
 

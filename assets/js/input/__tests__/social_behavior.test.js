@@ -122,7 +122,7 @@ describe("social behavior", () => {
     expect(inputConfig.overlays.detail.entry.slice(0, 3)).toEqual(["detail_finish", "detail_actions", "detail_menu"])
     expect(inputConfig.overlays.detail.layout.detail_menu).toEqual({
       up: ["detail_actions"],
-      down: ["detail_rail", "manage_tools", "manage_list", "detail_list", "detail_cast", "detail_tracking"],
+      down: ["detail_letterboxd", "detail_rail", "manage_tools", "manage_list", "detail_list", "detail_cast", "detail_tracking"],
       back: ["detail_actions"],
     })
     expect(inputConfig.overlays.detail.layout.detail_tracking.back).toEqual(["detail_actions"])

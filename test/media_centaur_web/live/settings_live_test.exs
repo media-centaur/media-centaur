@@ -9,7 +9,6 @@ defmodule MediaCentaurWeb.SettingsLiveTest do
   alias MediaCentaur.Settings.Preferences.{
     AutoPlayNextEpisode,
     FinishPrompt,
-    LetterboxdLinks,
     LibraryCardInfo,
     UIScale,
     WatchlistAutoRemove
@@ -200,29 +199,6 @@ defmodule MediaCentaurWeb.SettingsLiveTest do
   end
 
   describe "preference toggles" do
-    test "the Letterboxd links row renders checked by default", %{conn: conn} do
-      {:ok, view, _html} = live_async!(conn, ~p"/settings?section=preferences")
-
-      assert has_element?(view, "span", "Letterboxd links")
-
-      assert has_element?(
-               view,
-               "div[phx-click=toggle_letterboxd_links] input[type=checkbox][checked]"
-             )
-    end
-
-    test "toggling Letterboxd links persists the flag", %{conn: conn} do
-      {:ok, view, _html} = live_async!(conn, ~p"/settings?section=preferences")
-
-      assert LetterboxdLinks.enabled?() == true
-
-      view |> element("div[phx-click=toggle_letterboxd_links]") |> render_click()
-      assert LetterboxdLinks.enabled?() == false
-
-      view |> element("div[phx-click=toggle_letterboxd_links]") |> render_click()
-      assert LetterboxdLinks.enabled?() == true
-    end
-
     test "Feature flags lists one row per registry feature; a row toggles the flag", %{conn: conn} do
       {:ok, view, html} = live_async!(conn, ~p"/settings?section=features")
 
@@ -609,65 +585,6 @@ defmodule MediaCentaurWeb.SettingsLiveTest do
 
       assert has_element?(view, "#ignore-rules-path")
       assert has_element?(view, "#ignore-rules-name")
-    end
-  end
-
-  describe "save_tmdb retry hook" do
-    # Saving a new TMDB key should re-emit `:file_detected` for any
-    # `Library.FilePresence` row that has no library link yet — recovery
-    # from the silent-drop bug where a transient TMDB auth failure left
-    # files stranded between watcher detection and pipeline ingestion.
-    alias MediaCentaur.Library.FilePresence
-    alias MediaCentaur.Topics
-
-    test "re-emits file_detected for stranded files when key is updated", %{conn: conn} do
-      # `rescan_unlinked/0` only re-emits presence rows that still exist on
-      # disk (a deleted title leaves the same presence-without-link shape,
-      # with nothing to recover) — the fixture needs a real file, not just a
-      # stamped path.
-      media_dir =
-        Path.join(System.tmp_dir!(), "settings_live_test_#{System.unique_integer([:positive])}")
-
-      File.mkdir_p!(media_dir)
-      on_exit(fn -> File.rm_rf!(media_dir) end)
-
-      stranded_path = Path.join(media_dir, "save-tmdb-stranded.mkv")
-      File.write!(stranded_path, "stranded")
-      FilePresence.stamp(stranded_path, media_dir)
-
-      Phoenix.PubSub.subscribe(MediaCentaur.PubSub, Topics.pipeline_input())
-
-      {:ok, view, _html} = live_async!(conn, ~p"/settings?section=tmdb")
-      open_tmdb_form(view)
-
-      view
-      |> form("#connection-tmdb-form", %{"tmdb_api_key" => "freshly-rotated-key-123"})
-      |> render_submit(%{"_action" => "save"})
-
-      assert_receive {:file_detected, %{path: ^stranded_path, media_dir: ^media_dir}}, 1_500
-    end
-
-    test "no re-emit when the key field is left blank (no value change)", %{conn: conn} do
-      stranded_path = "/tmp/test/save-tmdb-noop.mkv"
-      media_dir = "/tmp/test"
-      FilePresence.stamp(stranded_path, media_dir)
-
-      Phoenix.PubSub.subscribe(MediaCentaur.PubSub, Topics.pipeline_input())
-
-      {:ok, view, _html} = live_async!(conn, ~p"/settings?section=tmdb")
-      open_tmdb_form(view)
-
-      view
-      |> form("#connection-tmdb-form", %{"tmdb_api_key" => ""})
-      |> render_submit(%{"_action" => "save"})
-
-      refute_receive {:file_detected, _}, 500
-    end
-
-    # The row's form opens with Set up while no key is stored, Edit once one is.
-    defp open_tmdb_form(view) do
-      button = if has_element?(view, "#connection-tmdb-setup"), do: "setup", else: "edit"
-      view |> element("#connection-tmdb-#{button}") |> render_click()
     end
   end
 

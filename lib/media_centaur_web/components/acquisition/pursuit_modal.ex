@@ -45,6 +45,10 @@ defmodule MediaCentaurWeb.Components.Acquisition.PursuitModal do
     default: nil,
     doc: "%DecisionCard{} | nil — only present when the pursuit is awaiting a decision."
 
+  attr :withdrawal, :atom,
+    default: nil,
+    doc: "`:keep | :search | nil` — the decision card's way out without picking."
+
   attr :unit_board, :any,
     default: nil,
     doc:
@@ -134,6 +138,7 @@ defmodule MediaCentaurWeb.Components.Acquisition.PursuitModal do
           <DecisionCard.decision_card
             :if={@decision_card}
             vm={@decision_card}
+            withdrawal={@withdrawal}
             on_cancel={@on_cancel}
             cancel_armed={@cancel_armed}
           />

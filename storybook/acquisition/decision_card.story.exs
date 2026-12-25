@@ -61,6 +61,27 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.DecisionCard do
           on_cancel: "noop"
         }
       },
+      %VariationGroup{
+        id: :withdrawal,
+        description: "The way out without picking: keep the release in hand, or let the search go on",
+        variations:
+          for withdrawal <- [:keep, :search] do
+            %Variation{
+              id: withdrawal,
+              attributes: %{
+                vm: %DecisionCard{
+                  pursuit_id: "story-withdraw-#{withdrawal}",
+                  prompt: "Pick a release below.",
+                  alternatives: [],
+                  loading?: false,
+                  search_queries: ["Sample Movie 2010"]
+                },
+                withdrawal: withdrawal,
+                on_cancel: "noop"
+              }
+            }
+          end
+      },
       %Variation{
         id: :none_usable,
         description: "The search found releases and none can be offered — the card says why",

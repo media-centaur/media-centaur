@@ -161,6 +161,7 @@ defmodule MediaCentaurWeb.StatusLive do
     %{
       media_dirs: Config.media_dirs_entries() != [],
       tmdb: Capabilities.configured?(:tmdb),
+      tmdb_ready: Capabilities.tmdb_ready?(),
       acquisition:
         Capabilities.configured?(:prowlarr) or Capabilities.configured?(:download_client) or
           Capabilities.configured?(:usenet_download_client),

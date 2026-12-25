@@ -83,7 +83,6 @@ defmodule MediaCentaurWeb.SocialLive do
   use MediaCentaurWeb.Live.TitleDetailHost
   use MediaCentaurWeb.Live.PlanHost
   use MediaCentaurWeb.Live.SpoilerFreeAware
-  use MediaCentaurWeb.Live.LetterboxdLinksAware
 
   import MediaCentaurWeb.Components.TabStrip, only: [tab_strip: 1]
 
@@ -626,7 +625,7 @@ defmodule MediaCentaurWeb.SocialLive do
           today={@today}
           review?={:social in @features}
           spoiler_free={@spoiler_free}
-          letterboxd_links={@letterboxd_links}
+          letterboxd?={:letterboxd in @features}
           tmdb_ready={@tmdb_ready}
           finished_id={@finished_id}
         />

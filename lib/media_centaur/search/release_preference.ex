@@ -26,12 +26,12 @@ defmodule MediaCentaur.Search.ReleasePreference do
 
   ## Not the picker's order
 
-  The swap picker (`Acquisition.Plans.Alternatives`) deliberately sorts
-  differently: it floats suspicious releases last and ranks the
-  below-floor resolutions (720p, DVD) that this module's two-tier
-  `Quality.rank/1` collapses to zero. Those are presentation concerns a
-  human chooser needs and an automatic pick must never have, so the two
-  orders are genuinely different rather than duplicates.
+  A list a person chooses from is sorted by `Search.PickerOrder`: it puts
+  suspicious releases last and ranks the below-floor resolutions (720p,
+  DVD) that this module's two-tier `Quality.rank/1` collapses to zero.
+  Those are presentation concerns a human chooser needs and an automatic
+  pick must never have, so the two orders are genuinely different rather
+  than duplicates. Popularity is the part they share.
 
   Pure module — no I/O, no DB.
   """
@@ -78,7 +78,9 @@ defmodule MediaCentaur.Search.ReleasePreference do
       else: incumbent
   end
 
-  defp popularity(%SearchResult{seeders: seeders}) when is_integer(seeders), do: seeders
-  defp popularity(%SearchResult{grabs: grabs}) when is_integer(grabs), do: grabs
-  defp popularity(%SearchResult{}), do: 0
+  @doc "How often a release is taken: its seeders, or its grabs where there is no swarm."
+  @spec popularity(SearchResult.t()) :: non_neg_integer()
+  def popularity(%SearchResult{seeders: seeders}) when is_integer(seeders), do: seeders
+  def popularity(%SearchResult{grabs: grabs}) when is_integer(grabs), do: grabs
+  def popularity(%SearchResult{}), do: 0
 end

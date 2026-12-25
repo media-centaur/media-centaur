@@ -24,12 +24,13 @@ watches**, or files download but never reach your library.
 
 | Method | How | What you get |
 |---|---|---|
-| **prowlarr-stack** (recommended) | `curl -fsSL https://raw.githubusercontent.com/media-centaur/prowlarr-stack/main/install.sh \| sh` | Prowlarr + qBittorrent + FlareSolverr + a VPN gateway, auto-configured, installed to `~/prowlarr-stack` |
+| **prowlarr-stack** (recommended) | `curl -fsSL https://raw.githubusercontent.com/media-centaur/prowlarr-stack/main/install.sh \| sh` | Prowlarr, qBittorrent and SABnzbd, already connected, with torrent searches through your VPN. Linux only |
 | Docker Compose | `docker compose up -d prowlarr` | Prowlarr at `http://localhost:9696`; you run qBittorrent yourself |
 | System package | See [prowlarr.com](https://prowlarr.com/) | Distribution-specific install |
 
-The stack has its own lifecycle: `~/prowlarr-stack/update`, `./setup --reconfigure` (e.g. to
-rotate the VPN), `~/prowlarr-stack/uninstall`.
+The stack's installer asks a few questions, such as where your VPN file is and where downloads
+go. Afterwards, `~/prowlarr-stack/setup` changes your answers, `~/prowlarr-stack/update` updates
+it and `~/prowlarr-stack/uninstall` removes it.
 
 ## Configuring Prowlarr
 
@@ -37,18 +38,21 @@ rotate the VPN), `~/prowlarr-stack/uninstall`.
    private ones need credentials. (Skipped with the stack's defaults, but add your own for
    real coverage.)
 2. **Register the download client** — Prowlarr → Settings → Download Clients → Add (the stack
-   pre-registers qBittorrent).
+   has already done this).
 3. **Point the client's completed folder inside a media directory** — e.g. `/mnt/media/Downloads/complete/` where `/mnt/media` is watched.
 4. **Verify** — search an indexer in Prowlarr and grab one result; it should land in that folder.
 
 ## Connecting Media Centaur
 
-Settings → Acquisition:
+With prowlarr-stack on the same computer, under the same user, open Settings → Acquisition and
+press **Accept and test** on the **prowlarr-stack** card. It saves and tests every connection.
+
+Otherwise, in Settings → Acquisition:
 
 1. **Prowlarr** — enter the **URL** (e.g. `http://localhost:9696`) and **API key** (Prowlarr →
    Settings → General → Security → API Key), then **Test connection**. It must pass for
    Downloads' features and grab buttons to appear.
-2. **Download client** — choose the **Type** (qBittorrent today), enter its **URL** (e.g.
+2. **Download client** — choose the **Type** (qBittorrent for torrents, SABnzbd for Usenet), enter its **URL** (e.g.
    `http://localhost:8080`) and credentials, then **Test connection**. Or press **Detect from
    Prowlarr** to auto-fill from Prowlarr's own client config.
 
@@ -57,12 +61,13 @@ Saving any field clears that integration's test result — re-test after a chang
 ## Download clients
 
 Grabs route through Prowlarr, so **any client Prowlarr supports works**. The in-app queue view
-and cancel button need a direct driver, and today only qBittorrent has one:
+and cancel button work with qBittorrent and SABnzbd:
 
 | Client | Grabs (via Prowlarr) | In-app queue & cancel |
 |---|---|---|
 | qBittorrent | yes | **yes** |
-| Transmission, Deluge, rTorrent, SABnzbd, NZBGet, … | yes | not yet |
+| SABnzbd | yes | **yes** |
+| Transmission, Deluge, rTorrent, NZBGet, … | yes | not yet |
 
 For qBittorrent, set its Web UI (default `http://localhost:8080`) credentials and a save path
 inside a watched media directory. The client password is **never read from the config file** —

@@ -1,80 +1,91 @@
 defmodule MediaCentaur.Acquisition.Pursuits.Policy do
   @moduledoc """
-  Pure decision function mapping a `Snapshot` to an `Action`.
+  Pure decisions about a unit: what its `Snapshot` calls for
+  (`evaluate/1`), and what follows when its release fails
+  (`after_failure/2`). No I/O, no DB access, no PubSub.
 
-  Inputs are a frozen snapshot built by `Snapshots.build/4`. There is no
-  I/O, no DB access, no PubSub. Every code path is exercised by
-  `PolicyTest` against constructed snapshots.
+  The snapshot is unit-scoped (ADR-055): the thread — decision flag, releases
+  tried — lives on the unit, and what was observed of the download lives on
+  its current target.
 
-  The snapshot is unit-scoped (ADR-055): the attempt thread — decision
-  flag, attempt count, observation windows — lives on the unit, and the
-  emitted action targets that unit.
-
-  Rules, in evaluation order:
+  ## `evaluate/1`, in order
 
   1. Pursuit or unit already terminal → `:no_action`
-  2. Unit awaiting user input (`awaiting_decision_at` set) → `:no_action`
-  3. Terminal failure — declared by the client, or found in the
-     download's own file list → `{:auto_cancel, :download_failed, next}`
-  4. Sustained zero-seeders confirmed → `{:auto_cancel, :zero_seeders, next}`
+  2. The target's release cannot become a library file
+     (`Target.failure_reason`) → `{:fail_target, :download_failed}`
+  3. Sustained zero-seeders confirmed → `{:fail_target, :zero_seeders}`
+  4. Unit awaiting user input (`awaiting_decision_at` set) → `:no_action`
   5. Sustained stall confirmed → `{:request_decision, prompt}`
-  6. Exhaustion budget reached → `{:exhaust, :max_attempts}`
-  7. Otherwise → `:no_action`
+  6. Otherwise → `:no_action`
 
-  A dead release (rules 3 and 4) is one attempt. `next` is `:pivot` —
-  search for another release — unless that attempt is the unit's last
-  (`max_attempts`), when it is `:give_up`. The budget is attempts, not
-  age: when every release of an episode fails at the client (a takedown
-  leaves them all incomplete), a pivot ahead of an age-gated exhaustion
-  rule grabbed a new release every sweep for days.
+  Rules 2 and 3 are facts about the release, so they hold whether or not a
+  unit is waiting for a pick; `after_failure/2` leaves such a unit its
+  question. They fire only while the target is live: a unit waiting for a pick
+  still points at the target that failed.
 
-  Terminal failure (rule 3) has **no observation window**: the client
-  itself declared the download unrecoverable (SABnzbd's
-  par2-unrepairable / unpack-failed), or the torrent's file list shows
-  it can never become a library file (`Acquisition.DeliveredFiles`), so
-  retrying the same release deterministically fails again — pivot
-  immediately. Stall and
-  zero-seeders rules fire only when the corresponding window has
-  elapsed (`*_window_elapsed?` derived in `Snapshots`). Until
-  observation state is populated by the Watcher, those flags are `nil`
-  (cond branches short-circuit safely on falsy).
+  Rule 2 has **no observation window**: retrying the same release fails the
+  same way. Stall and zero-seeders fire only once their window has elapsed
+  (`*_window_elapsed?`, derived in `Snapshots`).
+
+  ## The limit
+
+  A unit is given `max_attempts` releases, and gives up when the last of them
+  fails, never while it is still downloading. The limit is releases, not age:
+  when every release of an episode fails at the client, an age limit let one
+  unit try 48 of them in 13 hours.
   """
 
-  alias MediaCentaur.Acquisition.Pursuits.{Action, Snapshot, State, UnitState}
+  alias MediaCentaur.Acquisition.Pursuits.{Action, Snapshot, State, Thresholds, Unit, UnitState}
+  alias MediaCentaur.Acquisition.{Target, TargetStatus}
 
   @spec evaluate(Snapshot.t()) :: Action.t()
   def evaluate(%Snapshot{} = snapshot) do
     cond do
       State.terminal?(snapshot.pursuit.state) -> :no_action
       UnitState.terminal?(snapshot.unit.state) -> :no_action
+      release_failed?(snapshot) -> {:fail_target, :download_failed}
+      zero_seeders_confirmed?(snapshot) -> {:fail_target, :zero_seeders}
       UnitState.awaiting_decision?(snapshot.unit) -> :no_action
-      is_binary(snapshot.download_failure_message) -> dead_release(snapshot, :download_failed)
-      zero_seeders_confirmed?(snapshot) -> dead_release(snapshot, :zero_seeders)
       stall_confirmed?(snapshot) -> {:request_decision, stall_prompt(snapshot)}
-      exhaustion_reached?(snapshot) -> {:exhaust, :max_attempts}
       true -> :no_action
     end
   end
 
+  @typedoc """
+  `:replace` searches for another release; `:give_up` ends the unit, because
+  the failed release was its last; `:wait` leaves it waiting for a person's
+  pick.
+  """
+  @type next :: :replace | :give_up | :wait
+
+  @doc "What a live unit does when the release it was waiting on fails."
+  @spec after_failure(Unit.t(), Thresholds.t()) :: next()
+  def after_failure(%Unit{} = unit, %Thresholds{max_attempts: limit}) do
+    cond do
+      UnitState.awaiting_decision?(unit) -> :wait
+      Unit.releases_tried(unit) >= limit -> :give_up
+      true -> :replace
+    end
+  end
+
+  defp release_failed?(%Snapshot{current_target: %Target{failure_reason: reason} = target}),
+    do: is_binary(reason) and live?(target)
+
+  defp release_failed?(%Snapshot{}), do: false
+
   defp zero_seeders_confirmed?(%Snapshot{
+         current_target: %Target{} = target,
          zero_seeders_observed?: true,
          zero_seeders_window_elapsed?: true
-       }), do: true
+       }), do: live?(target)
 
-  defp zero_seeders_confirmed?(_), do: false
+  defp zero_seeders_confirmed?(%Snapshot{}), do: false
+
+  defp live?(%Target{status: status}), do: TargetStatus.cancellable?(status)
 
   defp stall_confirmed?(%Snapshot{stall_observed?: true, stall_window_elapsed?: true}), do: true
-  defp stall_confirmed?(_), do: false
+  defp stall_confirmed?(%Snapshot{}), do: false
 
   defp stall_prompt(%Snapshot{thresholds: %{stall_window_hours: hours}}),
     do: "Download stalled for #{hours}+ hours — pick an alternative release."
-
-  defp dead_release(%Snapshot{unit: unit, thresholds: thresholds}, reason) do
-    next = if unit.attempt_count + 1 >= thresholds.max_attempts, do: :give_up, else: :pivot
-    {:auto_cancel, reason, next}
-  end
-
-  defp exhaustion_reached?(%Snapshot{unit: unit, thresholds: thresholds}) do
-    unit.attempt_count >= thresholds.max_attempts
-  end
 end

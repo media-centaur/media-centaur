@@ -38,9 +38,8 @@ defmodule MediaCentaur.Acquisition.TargetStatus do
   `acquired` sits in `:terminal_success` because the search half of the
   worker's job has succeeded — Prowlarr accepted the release and the
   download client has it. The pursuit is now waiting for the file to
-  land; if it doesn't, the user can `ChangeTarget` (which moves the
-  target to `:failed` and starts a new one), so the row is still
-  considered rearmable.
+  land; if the download fails, `FailTarget` moves the target to
+  `:failed`, so the row is still considered rearmable.
 
   `succeeded` is the *file-landed* terminal — no further attempts are
   ever made.
@@ -59,6 +58,9 @@ defmodule MediaCentaur.Acquisition.TargetStatus do
   # `:terminal_failure` rows (already gone). Wider than `in_flight`
   # because zero-seeders fires on `acquired` torrents.
   @cancellable_strings ~w(seeking grabbing acquired)
+  # A release has been chosen and its download is on its way.
+  @release_in_hand_strings ~w(grabbing acquired)
+
   @terminal_strings @terminal_success_strings ++ @terminal_failure_strings
   @all_strings @in_flight_strings ++ @terminal_strings
 
@@ -100,6 +102,10 @@ defmodule MediaCentaur.Acquisition.TargetStatus do
   """
   @spec cancellable() :: [String.t()]
   def cancellable, do: @cancellable_strings
+
+  @doc "True while a chosen release is being grabbed or downloaded; a search has none."
+  @spec release_in_hand?(String.t() | atom()) :: boolean()
+  def release_in_hand?(status), do: normalize(status) in @release_in_hand_strings
 
   @spec in_flight?(String.t() | atom()) :: boolean()
   def in_flight?(status), do: normalize(status) in @in_flight_strings

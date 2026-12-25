@@ -75,7 +75,6 @@ defmodule MediaCentaur.Acquisition.Jobs.GrabTargetTest do
       # Choosing the release is each unit's attempt, and marks it tried.
       for unit <- units do
         reloaded = Repo.reload!(unit)
-        assert reloaded.attempt_count == 1
         assert reloaded.tried_release_guids == ["chosen-1"]
       end
 

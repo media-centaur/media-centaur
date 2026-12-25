@@ -238,6 +238,15 @@ describe("Detail overlay cast region (real config)", () => {
     expect(graph.detail_tracking_menu.back).toBe("detail_tracking")
   })
 
+  test("a film's Letterboxd ratings are a stop between the action row and what is below, both ways", () => {
+    const graph = openDetail({ detail_actions: 3, detail_letterboxd: 1, detail_cast: 24, grid: 12, sidebar: 7 })
+    expect(graph.detail_actions.down).toBe("detail_letterboxd")
+    expect(graph.detail_letterboxd.down).toBe("detail_cast")
+    expect(graph.detail_cast.up).toBe("detail_letterboxd")
+    expect(graph.detail_letterboxd.up).toBe("detail_actions")
+    expect(graph.detail_letterboxd.back).toBe("detail_actions")
+  })
+
   test("the cast filter sits between the action row and the cast grid", () => {
     expect(inputConfig.instanceTypes.detail_cast_filter).toBe(Context.TOOLBAR)
     expect(inputConfig.contextSelectors.detail_cast_filter).toBe("[data-nav-zone='detail_cast_filter'] [data-nav-item]")

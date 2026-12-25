@@ -7,9 +7,9 @@
 
 # Media Centaur
 
-**Library management and playback for your personal movie and TV collection, in one self-hosted Linux app.**
+**Library management and playback for your personal movie and TV collection, in one self-hosted app for Linux and macOS.**
 
-![License: MIT](https://img.shields.io/badge/license-MIT-blue) ![Platform: Linux](https://img.shields.io/badge/platform-Linux-informational)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue) ![Platform: Linux | macOS](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-informational)
 
 Point it at your video directories. It identifies your movies and TV shows via TMDB, downloads artwork, tracks your progress, and plays everything locally through mpv — all from a real-time browser UI that's fast at your desk and made for your couch.
 
@@ -26,16 +26,14 @@ Zero-config SQLite. No Docker. No transcoding server. No accounts. No cloud.
 
 <div align="center">
 
-<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/home.png"><img src="docs-site/assets/screenshots/home.png" alt="Home — cinematic landing page with Continue Watching, Recently Added, and Coming Up" width="48%"></a>
-<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/library-grid.png"><img src="docs-site/assets/screenshots/library-grid.png" alt="Library grid" width="48%"></a>
+<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/home.png"><img src="docs-site/assets/screenshots/home.png" alt="Home — the featured title over Continue Watching and Recently Added" width="48%"></a>
+<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/library-grid.png"><img src="docs-site/assets/screenshots/library-grid.png" alt="Library — every movie and show as a poster wall" width="48%"></a>
 
-<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/library-detail-movie.png"><img src="docs-site/assets/screenshots/library-detail-movie.png" alt="Movie detail" width="48%"></a>
-<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/home-coming-up.png"><img src="docs-site/assets/screenshots/home-coming-up.png" alt="Coming Up — release cards with live grab-status badges" width="48%"></a>
+<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/library-detail-tv.png"><img src="docs-site/assets/screenshots/library-detail-tv.png" alt="Series detail — seasons, episodes and watch progress" width="48%"></a>
+<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/home-coming-up.png"><img src="docs-site/assets/screenshots/home-coming-up.png" alt="Coming Up on Home — the next episodes of the shows you follow" width="48%"></a>
 
-<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/upcoming-calendar.png"><img src="docs-site/assets/screenshots/upcoming-calendar.png" alt="Upcoming — calendar of tracked releases plus active-shows panel" width="48%"></a>
-<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/history-heatmap.png"><img src="docs-site/assets/screenshots/history-heatmap.png" alt="Watch history — stats and 52-week activity heatmap" width="48%"></a>
-
-<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/download-activity.png"><img src="docs-site/assets/screenshots/download-activity.png" alt="Downloads — Activity tab showing the full grab lifecycle" width="48%"></a>
+<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/watchlist.png"><img src="docs-site/assets/screenshots/watchlist.png" alt="Watchlist — how far each title is caught up, the next date, and auto-grab" width="48%"></a>
+<a href="https://cdn.jsdelivr.net/gh/media-centaur/media-centaur-assets@main/screenshots/download-activity.png"><img src="docs-site/assets/screenshots/download-activity.png" alt="Downloads — what is being searched for, grabbed and downloading" width="48%"></a>
 
 </div>
 
@@ -50,7 +48,7 @@ Zero-config SQLite. No Docker. No transcoding server. No accounts. No cloud.
 - **Social** — a Feed of your friends' reviews and watchlists, and the Friends roster: each install has a Nostr identity, friends are followed keys, and a friend's review is one click from your acquisition path. You host your own private server ([social-relay](https://github.com/media-centaur/social-relay)); no data collection.
 - **Apps** — a launcher for Steam games and other local applications from the same couch UI.
 - **Couch-first UI** — keyboard *and* gamepad navigation, large artwork, dark-first. Built to drive a TV from across the room.
-- **Real-time** — every change (new file, metadata fetched, playback started) appears instantly via Phoenix LiveView. No polling, no refresh.
+- **Real-time** — every change (new file, metadata fetched, playback started) appears instantly. No polling, no refresh.
 
 ## Non-goals
 
@@ -74,7 +72,7 @@ Full installation guide and recovery playbook: **[Wiki → Installation](https:/
 
 ### macOS (Apple Silicon, experimental)
 
-The same one-line installer works on Apple Silicon; autostart runs via launchd and in-app updates work as on Linux. Linux is the primary platform. Install steps and current status: **[Wiki → macOS](https://github.com/media-centaur/media-centaur/wiki/macOS)**. Report problems with a [`[macOS]` issue](https://github.com/media-centaur/media-centaur/issues/new?labels=macos).
+The same one-line installer works on Apple Silicon with macOS 15 or later; autostart runs via launchd and in-app updates work as on Linux. Linux is the primary platform. Install steps and current status: **[Wiki → macOS](https://github.com/media-centaur/media-centaur/wiki/macOS)**. Report problems with a [`[macOS]` issue](https://github.com/media-centaur/media-centaur/issues/new?labels=macos).
 
 ## Requirements
 

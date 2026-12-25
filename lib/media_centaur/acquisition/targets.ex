@@ -3,10 +3,8 @@ defmodule MediaCentaur.Acquisition.Targets do
   Target-row query + lifecycle operations sitting *between* the typed
   command surface (`Pursuits.Commands.*`) and the facade.
 
-  `cancel_target/2` flips a single target row in place — distinct from
-  `Pursuits.Commands.ChangeTarget`, which pivots the *pursuit* to a
-  freshly-inserted target row. It is reached through
-  `cancel_active_targets_for/3`.
+  `cancel_target/2` flips a single target row in place. It is reached
+  through `cancel_active_targets_for/3`.
 
   **`list_auto_targets/1` and `rearm_target/1` have no caller in the app.**
   Both were shaped for a per-target admin table with row-level
@@ -91,9 +89,8 @@ defmodule MediaCentaur.Acquisition.Targets do
   Writes a target in `"grabbing"` for `release`, chosen for `units` of
   `pursuit`: the target, a coverage row and the pointer for each unit, and
   the `Jobs.GrabTarget` job that hands the release to Prowlarr — in one
-  transaction, joining the caller's (ADR-077, rule 1). Choosing the
-  release is the unit's attempt: each unit records it and the release's
-  guid as tried. The caller has already closed each unit's previous target
+  transaction, joining the caller's (ADR-077, rule 1). Each unit
+  records the release as tried, which is what counts it. The caller has already closed each unit's previous target
   and records its own events.
   Option `origin:` defaults to the pursuit's.
   """
@@ -120,24 +117,22 @@ defmodule MediaCentaur.Acquisition.Targets do
 
   @doc """
   Gives each of `units` a new seeking target of its own, with its search
-  (`start_seeking/1`), coverage and pointer, in one transaction — the
-  fallback when a chosen release could not be grabbed.
+  (`start_seeking/1`), coverage and pointer, in one transaction: the
+  replacement for a release that failed. Returns the new targets.
   """
-  @spec seek_again(Pursuit.t(), [Unit.t()]) :: :ok | {:error, term()}
+  @spec seek_again(Pursuit.t(), [Unit.t()]) :: {:ok, [Target.t()]} | {:error, term()}
   def seek_again(%Pursuit{} = pursuit, units) do
-    result =
-      Repo.transaction(fn ->
-        Enum.each(units, fn unit ->
-          {:ok, target} =
-            %{pursuit_id: pursuit.id, title: pursuit.title, origin: pursuit.origin}
-            |> Target.create_changeset()
-            |> start_seeking()
+    Repo.transaction(fn ->
+      Enum.map(units, fn unit ->
+        {:ok, target} =
+          %{pursuit_id: pursuit.id, title: pursuit.title, origin: pursuit.origin}
+          |> Target.create_changeset()
+          |> start_seeking()
 
-          :ok = cover(target, [unit], nil)
-        end)
+        :ok = cover(target, [unit], nil)
+        target
       end)
-
-    with {:ok, _} <- result, do: :ok
+    end)
   end
 
   @doc """
@@ -160,9 +155,9 @@ defmodule MediaCentaur.Acquisition.Targets do
   end
 
   # Coverage and the unit's pointer; with a chosen release's guid, the
-  # unit's attempt too.
+  # release on the unit's list of those tried.
   defp record_choice(unit, nil), do: {:ok, unit}
-  defp record_choice(unit, guid), do: Repo.update(Unit.record_attempt_changeset(unit, guid))
+  defp record_choice(unit, guid), do: Repo.update(Unit.record_release_changeset(unit, guid))
 
   defp cover(%Target{} = target, units, chosen_guid) do
     Enum.reduce_while(units, :ok, fn unit, :ok ->
@@ -202,10 +197,7 @@ defmodule MediaCentaur.Acquisition.Targets do
   `PursueTarget` Oban job. Resets `attempt_count` to 0 so the snooze
   schedule starts fresh. Broadcasts `%TargetEvents.Armed{}`.
 
-  No-op for already-active targets (returns the target as-is). Use
-  `Pursuits.Commands.ChangeTarget` when the pursuit's `current_target_id`
-  should pivot to a freshly-inserted row — `rearm_target/1` flips this
-  row in place.
+  No-op for already-active targets (returns the target as-is).
   """
   @spec rearm_target(Ecto.UUID.t()) :: {:ok, Target.t()} | {:error, :not_found}
   def rearm_target(target_id) do

@@ -158,11 +158,11 @@ defmodule MediaCentaur.Acquisition.ViewModels.UnitBoard do
 
     @doc """
     The word with the thread's cost: "Landed · 28th release", "In progress ·
-    3rd release", "Gave up · 4 releases failed", "Cancelled · 48 releases
+    3rd release", "Needs a pick · 1 release failed", "Gave up · 4 releases failed", "Cancelled · 48 releases
     failed"; the bare word when there is nothing to add.
     """
     @spec outcome_line(t()) :: String.t()
-    def outcome_line(%__MODULE__{awaiting_decision?: true} = row), do: word(row)
+    def outcome_line(%__MODULE__{awaiting_decision?: true} = row), do: with_failures(row)
 
     def outcome_line(%__MODULE__{state: :satisfied, attempt_count: count} = row) when count > 1,
       do: "#{word(row)} · #{ordinal(count)} release"
@@ -259,14 +259,22 @@ defmodule MediaCentaur.Acquisition.ViewModels.UnitBoard do
     @moduledoc """
     The board folded into the counts the Activity card speaks: how many
     units were wanted and how many landed, are trying, need a pick, gave
-    up or were cancelled; `releases_tried` is the number of targets across
-    the units, nil when the caller has only the units (the Downloads list
-    rows, which read no targets).
+    up or were cancelled. `releases_tried` is the number of targets across
+    the units, and `last_failure` why the latest failed release failed; both
+    are nil when the caller has only the units (the Downloads list rows,
+    which read no targets).
     """
 
     alias MediaCentaur.Acquisition.ViewModels.UnitBoard.Row
 
-    defstruct wanted: 0, landed: 0, trying: 0, awaiting: 0, gave_up: 0, cancelled: 0, releases_tried: nil
+    defstruct wanted: 0,
+              landed: 0,
+              trying: 0,
+              awaiting: 0,
+              gave_up: 0,
+              cancelled: 0,
+              releases_tried: nil,
+              last_failure: nil
 
     @type t :: %__MODULE__{
             wanted: non_neg_integer(),
@@ -275,18 +283,32 @@ defmodule MediaCentaur.Acquisition.ViewModels.UnitBoard do
             awaiting: non_neg_integer(),
             gave_up: non_neg_integer(),
             cancelled: non_neg_integer(),
-            releases_tried: non_neg_integer() | nil
+            releases_tried: non_neg_integer() | nil,
+            last_failure: String.t() | nil
           }
 
     @spec from_rows([Row.t()]) :: t()
     def from_rows(rows) when is_list(rows) do
-      releases_tried =
+      attempts =
         rows
         |> Enum.flat_map(& &1.attempts)
         |> Enum.uniq_by(&(&1.target_id || make_ref()))
-        |> length()
 
-      %{from_states(Enum.map(rows, &{&1.state, &1.awaiting_decision?})) | releases_tried: releases_tried}
+      %{
+        from_states(Enum.map(rows, &{&1.state, &1.awaiting_decision?}))
+        | releases_tried: length(attempts),
+          last_failure: last_failure(attempts)
+      }
+    end
+
+    defp last_failure(attempts) do
+      attempts
+      |> Enum.filter(&(&1.outcome == :failed and is_binary(&1.detail) and not is_nil(&1.ended_at)))
+      |> Enum.max_by(& &1.ended_at, DateTime, fn -> nil end)
+      |> case do
+        nil -> nil
+        attempt -> attempt.detail
+      end
     end
 
     @doc "From `{state, awaiting?}` pairs — the units alone, no targets."

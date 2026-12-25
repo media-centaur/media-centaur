@@ -2,7 +2,7 @@ defmodule MediaCentaur.Acquisition.DropPlannerTest do
   use MediaCentaur.DataCase, async: false
 
   alias MediaCentaur.Acquisition.{DropPlanner, Plans}
-  alias MediaCentaur.Acquisition.Pursuits.Commands.{AutoCancel, Cancel}
+  alias MediaCentaur.Acquisition.Pursuits.Commands.{Cancel, FailTarget}
   alias MediaCentaur.Acquisition.Pursuits.{Pursuit, Units}
   alias MediaCentaur.Acquisition.Reactor.Handlers
   alias MediaCentaur.Capabilities
@@ -562,7 +562,9 @@ defmodule MediaCentaur.Acquisition.DropPlannerTest do
       # cancels the dead release and re-arms a seeking target (the
       # worker snoozes against the now-empty stub).
       Req.Test.stub(:prowlarr, fn conn -> Req.Test.json(conn, []) end)
-      {:ok, _pivoted} = AutoCancel.execute(%{pursuit_id: pursuit.id, reason: :zero_seeders})
+
+      {:ok, _pivoted} =
+        FailTarget.execute(%{target_id: pursuit_unit(pursuit).current_target_id, reason: :zero_seeders})
 
       create_intent_for(item, :follow)
       Handlers.tracking_sweep_completed()
@@ -588,7 +590,9 @@ defmodule MediaCentaur.Acquisition.DropPlannerTest do
       pursuit = sole_pursuit()
 
       Req.Test.stub(:prowlarr, fn conn -> Req.Test.json(conn, []) end)
-      {:ok, _pivoted} = AutoCancel.execute(%{pursuit_id: pursuit.id, reason: :zero_seeders})
+
+      {:ok, _pivoted} =
+        FailTarget.execute(%{target_id: pursuit_unit(pursuit).current_target_id, reason: :zero_seeders})
 
       # The item goes; nothing hears its `item_removed` (no Reactor here).
       {:ok, _deleted} = ReleaseTracking.delete_item(item)

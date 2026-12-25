@@ -80,6 +80,29 @@ defmodule MediaCentaurWeb.LibraryHelpers do
   # --- Empty-state classification ---
 
   @doc """
+  Why the library has no titles, for Home and the Library grid (UIDR-034).
+  The reasons take different actions, so a page diagnoses before it
+  renders, and never asserts a cause it has not computed.
+
+    * `:no_media_dirs` — nothing to scan; the fix is in Settings.
+    * `:tmdb_not_ready` — directories are set, but no TMDB key is stored
+      with a passing test, so the files in them wait
+      (`Pipeline.Discovery.Producer`); the fix is in Settings.
+    * `:importing` — files are in flight; the fix is to wait.
+    * `:nothing_imported` — directories are set and idle but produced
+      nothing; the fix is a scan.
+  """
+  @spec empty_library_reason(%{
+          :media_dirs_configured? => boolean(),
+          :tmdb_ready? => boolean(),
+          :pipeline_queue_depth => non_neg_integer()
+        }) :: :no_media_dirs | :tmdb_not_ready | :importing | :nothing_imported
+  def empty_library_reason(%{media_dirs_configured?: false}), do: :no_media_dirs
+  def empty_library_reason(%{tmdb_ready?: false}), do: :tmdb_not_ready
+  def empty_library_reason(%{pipeline_queue_depth: depth}) when depth > 0, do: :importing
+  def empty_library_reason(_state), do: :nothing_imported
+
+  @doc """
   Classifies which empty state the library grid should present when no
   cards are visible.
 

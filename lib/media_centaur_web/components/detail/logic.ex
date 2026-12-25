@@ -351,15 +351,6 @@ defmodule MediaCentaurWeb.Components.Detail.Logic do
   end
 
   @doc """
-  The film's Letterboxd page, via Letterboxd's stable
-  `letterboxd.com/tmdb/<id>` redirect — no slug resolution or API
-  involved. `nil` without a TMDB id.
-  """
-  @spec letterboxd_url(String.t() | nil) :: String.t() | nil
-  def letterboxd_url(nil), do: nil
-  def letterboxd_url(tmdb_id), do: "https://letterboxd.com/tmdb/#{tmdb_id}"
-
-  @doc """
   The one honest primary action for a title detail, from its facts
   (UIDR-043): files win — an owned title plays, `{:play, props}` with the
   play card's label and target and the subject's watched fraction and

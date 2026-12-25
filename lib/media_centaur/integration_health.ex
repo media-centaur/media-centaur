@@ -27,9 +27,14 @@ defmodule MediaCentaur.IntegrationHealth do
       (`Capabilities.save_integration/2`), so the row reads `:unknown`
       afterwards; the boot-time config load leaves it in place, so the
       row keeps its last result. A verify in flight keeps its `:pending`
-      through a re-seed. The verify itself is the caller's explicit act
-      (`verify/1`, from the setup tour or Settings), so a multi-field
-      save cannot race a probe against half-written credentials.
+      through a re-seed. No test starts here: `save/2` starts one after
+      the last field is written, so a multi-field save cannot race a
+      probe against half-written credentials.
+    * On `save/2`: store a connection form through
+      `Capabilities.save_integration/2`, then test what is stored. It is
+      the one way the app saves a connection's values (the setup tour,
+      Settings, the stack's wiring), so stored values carry a test of
+      those values.
     * On `verify/1`: spawn the test on `Task.Supervisor`, set
       `test_state: :pending`, broadcast the change. The result arrives
       via `handle_info({:test_result, id, ...})`, is written here,
@@ -45,7 +50,8 @@ defmodule MediaCentaur.IntegrationHealth do
 
   ## Write API (serialise through GenServer)
 
-      IntegrationHealth.verify(:tmdb)        # :ok — kicks async test
+      IntegrationHealth.save(:tmdb, form)    # stores the form, then tests
+      IntegrationHealth.verify(:tmdb)        # :ok — tests what is stored
 
   ## PubSub
 
@@ -146,6 +152,22 @@ defmodule MediaCentaur.IntegrationHealth do
   end
 
   @doc """
+  Saves an integration's connection form (`Capabilities.save_integration/2`:
+  absent and blank fields are left as they were), then tests the stored
+  values as `verify/1` does. Returns whether any stored value changed.
+
+  The test runs whether or not anything changed, so pressing Save on a
+  failed connection tries it again. An integration left without its
+  values is not tested.
+  """
+  @spec save(Status.id(), %{optional(String.t()) => term()}) :: boolean()
+  def save(id, params) when id in @integrations and is_map(params) do
+    changed? = Capabilities.save_integration(id, params)
+    if Capabilities.configured?(id), do: verify(id)
+    changed?
+  end
+
+  @doc """
   Kicks an async test for `id`. Immediately marks `test_state: :pending`
   and broadcasts the change. The eventual `:ok | :error` result also
   broadcasts when it lands.
@@ -198,9 +220,9 @@ defmodule MediaCentaur.IntegrationHealth do
         # a person's save has already cleared it (so this reads :unknown),
         # while the boot-time config load has not (so the last result
         # stays). We deliberately do NOT auto-kick a verify here: writes
-        # arrive in bursts (the tour saving URL + key in one submit) and a
-        # per-key cascade races on stale config, so verification is always
-        # explicit via `verify/1`.
+        # arrive in bursts (a form saving URL + key in one submit) and a
+        # per-key cascade races on stale config, so `save/2` starts the
+        # test once, after the last field.
         reseed(id)
         {:noreply, state}
     end

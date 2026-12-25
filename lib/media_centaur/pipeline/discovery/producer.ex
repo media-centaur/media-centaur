@@ -7,11 +7,30 @@ defmodule MediaCentaur.Pipeline.Discovery.Producer do
   to Broadway processors on demand.
 
   On startup, sends itself `:recover` to trigger the watcher rescan (ADR-023).
+
+  ## Files wait for TMDB
+
+  Discovery's search needs TMDB, so a detected file is queued only while
+  TMDB is available (`IntegrationAvailability.available?(:tmdb)`: a key is
+  stored, its last connection test passed, and no request has seen TMDB
+  rejecting or failing since). A file detected at any other time is not
+  queued and makes no request. It needs no record of its own: the watcher
+  wrote its presence row before announcing it, and a presence row with no
+  library link is what `Watcher.Rescan.rescan_unlinked/0` announces again.
+
+  That re-announcement runs when TMDB becomes available, on either of the
+  two events that can make it so: the TMDB connection test passing
+  (`IntegrationHealth`), and TMDB answering again after an outage
+  (`IntegrationAvailability`). Each is acted on only if TMDB is available
+  once it has arrived. A file already queued when TMDB goes down fails in
+  the processor and is announced again the same way.
   """
   use GenStage
   @behaviour Broadway.Acknowledger
   require MediaCentaur.Log, as: Log
 
+  alias MediaCentaur.IntegrationAvailability
+  alias MediaCentaur.IntegrationHealth
   alias MediaCentaur.Pipeline.Discovery.InflightSet
   alias MediaCentaur.Pipeline.Payload
   alias MediaCentaur.Pipeline.ProducerQueue
@@ -21,8 +40,10 @@ defmodule MediaCentaur.Pipeline.Discovery.Producer do
   @impl true
   def init(_opts) do
     MediaCentaur.Topics.subscribe(MediaCentaur.Topics.pipeline_input())
+    IntegrationAvailability.subscribe()
+    IntegrationHealth.subscribe()
     send(self(), :recover)
-    {:producer, %{queue: :queue.new(), demand: 0}}
+    {:producer, %{queue: :queue.new(), demand: 0, holding?: false}}
   end
 
   @doc """
@@ -46,17 +67,36 @@ defmodule MediaCentaur.Pipeline.Discovery.Producer do
 
   @impl true
   def handle_info({:file_detected, %{path: path, media_dir: media_dir}}, state) do
-    if InflightSet.claim(path) do
-      payload = build_payload(%{path: path, media_dir: media_dir})
-      Log.info(:pipeline, "queued #{Path.basename(path)} — file detected")
-      state = %{state | queue: :queue.in(payload, state.queue)}
-      {messages, state} = dispatch(state)
-      emit_queue_depth(state.queue)
-      {:noreply, messages, state}
-    else
-      Log.info(:pipeline, "deduped #{Path.basename(path)} — already in flight")
-      {:noreply, [], state}
+    cond do
+      not IntegrationAvailability.available?(:tmdb) ->
+        {:noreply, [], hold(state)}
+
+      InflightSet.claim(path) ->
+        payload = build_payload(%{path: path, media_dir: media_dir})
+        Log.info(:pipeline, "queued #{Path.basename(path)} — file detected")
+        state = %{state | queue: :queue.in(payload, state.queue), holding?: false}
+        {messages, state} = dispatch(state)
+        emit_queue_depth(state.queue)
+        {:noreply, messages, state}
+
+      true ->
+        Log.info(:pipeline, "deduped #{Path.basename(path)} — already in flight")
+        {:noreply, [], state}
     end
+  end
+
+  # The two events that can make TMDB available (moduledoc).
+  def handle_info(
+        {:integration_health_changed, %IntegrationHealth.Status{id: :tmdb, test_state: :ok}},
+        state
+      ) do
+    announce_waiting_files("the TMDB connection test passed")
+    {:noreply, [], state}
+  end
+
+  def handle_info({:integration_availability_changed, :tmdb, :up}, state) do
+    announce_waiting_files("TMDB is answering again")
+    {:noreply, [], state}
   end
 
   # Startup recovery (ADR-023), in two named operations. The
@@ -116,6 +156,28 @@ defmodule MediaCentaur.Pipeline.Discovery.Producer do
       file_path: path,
       media_directory: media_dir
     }
+  end
+
+  # One line for a run of waiting files, not one a file: a fresh install
+  # can detect a whole library before a key exists.
+  defp hold(%{holding?: true} = state), do: state
+
+  defp hold(state) do
+    Log.info(:pipeline, "new files wait — TMDB is not available; they are searched when it is")
+    %{state | holding?: true}
+  end
+
+  defp announce_waiting_files(cause) do
+    if IntegrationAvailability.available?(:tmdb) do
+      Log.info(:pipeline, "announcing waiting files — #{cause}")
+
+      Task.Supervisor.start_child(
+        MediaCentaur.TaskSupervisor,
+        &MediaCentaur.Watcher.Rescan.rescan_unlinked/0
+      )
+    end
+
+    :ok
   end
 
   defp dispatch(%{demand: 0} = state), do: {[], state}

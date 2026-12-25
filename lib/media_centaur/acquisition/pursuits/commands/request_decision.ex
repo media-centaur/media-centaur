@@ -1,29 +1,29 @@
 defmodule MediaCentaur.Acquisition.Pursuits.Commands.RequestDecision do
-  @moduledoc "Sets a unit's awaiting-decision flag and records the prompt."
+  @moduledoc "Marks units as waiting for a person to pick a release, and records the prompt."
 
   alias MediaCentaur.Acquisition.Pursuits.Commands.Runner
   alias MediaCentaur.Acquisition.Pursuits.Events
   alias MediaCentaur.Acquisition.Pursuits.Events.UserDecisionRequested
-  alias MediaCentaur.Acquisition.Pursuits.{Pursuit, Unit, Units}
+  alias MediaCentaur.Acquisition.Pursuits.{Pursuit, Unit, Units, UnitState}
   alias MediaCentaur.Repo
 
   @doc """
-  Sets `awaiting_decision_at` on the pursuit's unit and records a
+  Sets `awaiting_decision_at` on the units asked about and records one
   `user_decision_requested` event with the prompt. Lifecycle states are
-  unchanged — the unit is still `active`, just blocked on user input.
+  unchanged — a unit is still `active`, just blocked on user input.
   Alternatives are fetched just-in-time when the user opens the
   decision card.
 
-  Accepts an optional `:unit_id` (the unit-board drill-down passes
-  one). Without it, the request acts on the lead unit — the same
-  thread the modal displays (`Units.lead_of/1`), so the pursuit-level
-  button works on multi-unit composites too.
+  Who is asked about:
 
-  Idempotent: re-issuing the command on a unit that already has
-  `awaiting_decision_at` set is a no-op and returns `{:ok, pursuit}`.
-  This lets the `PursueTarget` worker call this safely on every wake
-  without having to itself track whether the unit is already awaiting
-  a user pick.
+    * `:unit_id` — that unit (the unit board's button, a search that ran
+      out).
+    * `:target_id` — every unit waiting on that release (a stall).
+    * neither — the whole download (`Units.pick_scope/1`).
+
+  Idempotent: units already waiting are left as they are, and with none
+  left to ask about nothing is recorded, so a caller need not track
+  whether it asked before.
   """
   @spec execute(map()) ::
           {:ok, Pursuit.t()} | {:error, :not_found | Ecto.Changeset.t()}
@@ -32,30 +32,37 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.RequestDecision do
     now = DateTime.utc_now(:second)
 
     Runner.run(id, label, fn pursuit ->
-      case resolve_unit(pursuit, args) do
-        %Unit{awaiting_decision_at: %DateTime{}} ->
-          {:ok, pursuit}
-
-        %Unit{} = unit ->
-          with {:ok, _updated} <-
-                 Repo.update(Unit.set_awaiting_decision_changeset(unit, now)),
-               {:ok, _event} <-
-                 Events.record(%UserDecisionRequested{
-                   pursuit_id: pursuit.id,
-                   pursuit_title: pursuit.title,
-                   occurred_at: now,
-                   prompt: prompt
-                 }) do
-            {:ok, pursuit}
-          end
+      pursuit
+      |> asked_about(args)
+      |> Enum.reject(&UnitState.awaiting_decision?/1)
+      |> case do
+        [] -> {:ok, pursuit}
+        units -> ask(pursuit, units, prompt, now)
       end
     end)
   end
 
-  defp resolve_unit(_pursuit, %{unit_id: unit_id}) when is_binary(unit_id) do
-    {:ok, unit} = Units.fetch(unit_id)
-    unit
+  defp ask(pursuit, units, prompt, now) do
+    Enum.each(units, &Repo.update!(Unit.set_awaiting_decision_changeset(&1, now)))
+
+    with {:ok, _event} <-
+           Events.record(%UserDecisionRequested{
+             pursuit_id: pursuit.id,
+             pursuit_title: pursuit.title,
+             occurred_at: now,
+             prompt: prompt
+           }) do
+      {:ok, pursuit}
+    end
   end
 
-  defp resolve_unit(pursuit, _args), do: Units.lead(pursuit.id)
+  defp asked_about(_pursuit, %{unit_id: unit_id}) when is_binary(unit_id) do
+    {:ok, unit} = Units.fetch(unit_id)
+    [unit]
+  end
+
+  defp asked_about(_pursuit, %{target_id: target_id}) when is_binary(target_id),
+    do: Units.waiting_on(target_id)
+
+  defp asked_about(pursuit, _args), do: Units.pick_scope(pursuit)
 end

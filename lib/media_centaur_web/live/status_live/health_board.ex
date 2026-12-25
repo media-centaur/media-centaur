@@ -80,15 +80,17 @@ defmodule MediaCentaurWeb.StatusLive.HealthBoard do
     system: "Runtime health, plus anything not owned by another subsystem."
   }
 
-  # Which configurable prerequisite each subsystem needs before it can do any
-  # work at all. A subsystem absent from this map always runs (`:library`,
-  # `:system`), so it is never dormant.
+  # Which configurable prerequisites each subsystem needs before it can do
+  # any work at all, in the order a person supplies them. A subsystem absent
+  # from this map always runs (`:library`, `:system`), so it is never
+  # dormant. Media import needs a tested TMDB key as well as a directory:
+  # Discovery queues a file only while TMDB is available.
   @prerequisite %{
-    watcher: :media_dirs,
-    pipeline: :media_dirs,
-    tmdb: :tmdb,
-    acquisition: :acquisition,
-    social: :social
+    watcher: [:media_dirs],
+    pipeline: [:media_dirs, :tmdb_ready],
+    tmdb: [:tmdb],
+    acquisition: [:acquisition],
+    social: [:social]
   }
 
   # The feature a subsystem belongs to (ADR-081). A subsystem absent from
@@ -99,12 +101,13 @@ defmodule MediaCentaurWeb.StatusLive.HealthBoard do
     acquisition: :acquisition
   }
 
-  # The one action that takes a dormant subsystem out of dormancy. Named for
-  # the destination the reader has to reach, not for the mechanism.
+  # The one action that supplies a missing prerequisite. Named for the
+  # destination the reader has to reach, not for the mechanism.
   @remedies %{
-    watcher: "Add a media directory under Settings → Library.",
-    pipeline: "Add a media directory under Settings → Library.",
+    media_dirs: "Add a media directory under Settings → Library.",
     tmdb: "Add a TMDB API key under Settings → TMDB.",
+    tmdb_ready:
+      "Save a TMDB API key under Settings → TMDB. Files in your media directories are imported once its test passes.",
     acquisition: "Connect Prowlarr and a download client under Settings → Acquisition.",
     social: "Add a relay under Settings → Social."
   }
@@ -139,11 +142,11 @@ defmodule MediaCentaurWeb.StatusLive.HealthBoard do
   @doc """
   Builds the ordered list of subsystem tile view-models from all buckets.
 
-  `dormant` is the set from `dormant_components/1`. Dormancy only ever
+  `dormant` is the map from `dormant_components/1`. Dormancy only ever
   replaces an otherwise-healthy tile: a subsystem that has actually failed
   reports the failure, configured or not.
   """
-  @spec build_board([Bucket.t()], MapSet.t(atom())) :: [SubsystemView.t()]
+  @spec build_board([Bucket.t()], %{atom() => atom()}) :: [SubsystemView.t()]
   def build_board(buckets, dormant) do
     grouped = group_buckets(buckets)
 
@@ -151,11 +154,14 @@ defmodule MediaCentaurWeb.StatusLive.HealthBoard do
       %{state: state, error_count: error_count, warning_count: warning_count} =
         tile_state(grouped[component])
 
+      resolved = resolve_state(state, component, dormant)
+
       %SubsystemView{
         component: component,
         label: label(component),
         glyph: glyph(component),
-        state: resolve_state(state, component, dormant),
+        state: resolved,
+        missing: if(resolved == :dormant, do: Map.fetch!(dormant, component)),
         error_count: error_count,
         warning_count: warning_count
       }
@@ -208,22 +214,23 @@ defmodule MediaCentaurWeb.StatusLive.HealthBoard do
   def description(component), do: Map.fetch!(@descriptions, normalize(component))
 
   @doc """
-  The subsystems that cannot do any work because their prerequisite is
-  unconfigured. `flags` carries one boolean per prerequisite named in
-  `@prerequisite` — `%{media_dirs: bool, tmdb: bool, acquisition: bool, social:
-  bool}` — supplied by the caller so this module stays pure.
+  The subsystems that cannot do any work because a prerequisite is
+  missing, each with the first one it lacks. `flags` carries one boolean
+  per prerequisite named in `@prerequisite` — `%{media_dirs: bool, tmdb:
+  bool, tmdb_ready: bool, acquisition: bool, social: bool}` — supplied by
+  the caller so this module stays pure.
   """
-  @spec dormant_components(%{optional(atom()) => boolean()}) :: MapSet.t(atom())
+  @spec dormant_components(%{optional(atom()) => boolean()}) :: %{atom() => atom()}
   def dormant_components(flags) do
-    for {component, prerequisite} <- @prerequisite,
-        not Map.get(flags, prerequisite, true),
-        into: MapSet.new(),
-        do: component
+    for {component, prerequisites} <- @prerequisite,
+        missing = Enum.find(prerequisites, &(not Map.get(flags, &1, true))),
+        into: %{},
+        do: {component, missing}
   end
 
-  @doc "The one action that takes a dormant subsystem out of dormancy."
-  @spec dormant_remedy(atom()) :: String.t() | nil
-  def dormant_remedy(component), do: Map.get(@remedies, normalize(component))
+  @doc "The one action that supplies a missing prerequisite (`SubsystemView.missing`)."
+  @spec dormant_remedy(atom() | nil) :: String.t() | nil
+  def dormant_remedy(prerequisite), do: Map.get(@remedies, prerequisite)
 
   @doc "Plain-language one-line summary of a tile's state (e.g. `2 errors · 1 warning`)."
   @spec tile_summary(SubsystemView.t()) :: String.t()
@@ -278,7 +285,7 @@ defmodule MediaCentaurWeb.StatusLive.HealthBoard do
   # Dormancy is a statement about capability, not about failure, so it only
   # stands in for `:ok`. Anything that actually went wrong outranks it.
   defp resolve_state(:ok, component, dormant) do
-    if MapSet.member?(dormant, component), do: :dormant, else: :ok
+    if Map.has_key?(dormant, component), do: :dormant, else: :ok
   end
 
   defp resolve_state(state, _component, _dormant), do: state

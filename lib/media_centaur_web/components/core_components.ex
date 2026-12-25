@@ -323,7 +323,7 @@ defmodule MediaCentaurWeb.CoreComponents do
   consequence, and the `action` slot the way out. Never write "nothing here
   yet" — an empty screen already says that. Pages that can be empty for more
   than one reason diagnose the reason in a pure function first
-  (`LibraryHelpers.empty_grid_reason/2`, `HomeLive.Logic.empty_reason/1`) and
+  (`LibraryHelpers.empty_grid_reason/2`, `LibraryHelpers.empty_library_reason/1`) and
   render the matching copy; the component never guesses.
 
       <.empty_state icon="hero-film" headline="Point it at your media">

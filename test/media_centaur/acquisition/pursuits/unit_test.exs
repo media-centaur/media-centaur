@@ -21,7 +21,6 @@ defmodule MediaCentaur.Acquisition.Pursuits.UnitTest do
       assert changeset.changes.query == "Sample Show S01E03"
       assert changeset.changes.position == 2
       assert Ecto.Changeset.get_field(changeset, :state) == "active"
-      assert Ecto.Changeset.get_field(changeset, :attempt_count) == 0
       assert Ecto.Changeset.get_field(changeset, :tried_release_guids) == []
     end
 
@@ -100,30 +99,22 @@ defmodule MediaCentaur.Acquisition.Pursuits.UnitTest do
     end
   end
 
-  describe "attempt accounting" do
-    test "record_attempt_changeset bumps attempt_count and appends the guid once" do
-      unit = %Unit{attempt_count: 1, tried_release_guids: ["guid-a"]}
+  describe "the releases tried" do
+    test "a chosen release is appended, and is the unit's count" do
+      unit = %Unit{tried_release_guids: ["guid-a"]}
 
-      changeset = Unit.record_attempt_changeset(unit, "guid-b")
+      tried = unit |> Unit.record_release_changeset("guid-b") |> Ecto.Changeset.apply_changes()
 
-      assert Ecto.Changeset.get_field(changeset, :attempt_count) == 2
-      assert Ecto.Changeset.get_field(changeset, :tried_release_guids) == ["guid-a", "guid-b"]
+      assert tried.tried_release_guids == ["guid-a", "guid-b"]
+      assert Unit.releases_tried(tried) == 2
     end
 
-    test "record_attempt_changeset does not duplicate an already-tried guid" do
-      unit = %Unit{attempt_count: 1, tried_release_guids: ["guid-a"]}
+    test "a release already tried counts once" do
+      unit = %Unit{tried_release_guids: ["guid-a"]}
 
-      changeset = Unit.record_attempt_changeset(unit, "guid-a")
+      tried = unit |> Unit.record_release_changeset("guid-a") |> Ecto.Changeset.apply_changes()
 
-      assert Ecto.Changeset.get_field(changeset, :attempt_count) == 2
-      assert Ecto.Changeset.get_field(changeset, :tried_release_guids) == ["guid-a"]
-    end
-
-    test "record_attempt_changeset with nil guid bumps the count only" do
-      changeset = Unit.record_attempt_changeset(%Unit{attempt_count: 0, tried_release_guids: []}, nil)
-
-      assert Ecto.Changeset.get_field(changeset, :attempt_count) == 1
-      assert Ecto.Changeset.get_field(changeset, :tried_release_guids) == []
+      assert Unit.releases_tried(tried) == 1
     end
   end
 

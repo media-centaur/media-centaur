@@ -205,6 +205,34 @@ defmodule MediaCentaur.Acquisition.Jobs.PursueTargetTest do
     end
   end
 
+  describe "the release the search grabs" do
+    # Regression: only a failed release was recorded, so a wrong release that
+    # landed could be found and grabbed again.
+    test "is recorded as tried when it is grabbed" do
+      Req.Test.stub(:prowlarr, fn conn ->
+        case {conn.method, conn.request_path} do
+          {"GET", "/api/v1/search"} ->
+            Req.Test.json(conn, [
+              %{
+                "title" => "Sample.Movie.2005.1080p.WEB-DL.H264-GRP",
+                "guid" => "found-1",
+                "indexerId" => 1
+              }
+            ])
+
+          {"POST", "/api/v1/search"} ->
+            Req.Test.json(conn, %{})
+        end
+      end)
+
+      {pursuit, target} = create_pursuit_with_target(%{title: "Sample Movie", year: 2005})
+
+      assert {:ok, "1080p"} = PursueTarget.perform(%Oban.Job{args: %{"target_id" => target.id}})
+
+      assert pursuit_unit(pursuit).tried_release_guids == ["found-1"]
+    end
+  end
+
   describe "the attempt cap is the Settings value, not a constant" do
     # Settings → Acquisition has carried a "max attempts" stepper
     # (`AutoGrabSettings.max_attempts`, 1–50) that the worker never read:

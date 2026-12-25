@@ -62,8 +62,9 @@ defmodule MediaCentaur.Acquisition.Pursuits.Unit do
     field :episode_number, :integer
 
     field :current_target_id, Ecto.UUID
+    # Every release chosen for this unit, by a person, a plan or the search.
+    # Its length is the unit's count of releases tried (`releases_tried/1`).
     field :tried_release_guids, {:array, :string}, default: []
-    field :attempt_count, :integer, default: 0
     field :awaiting_decision_at, :utc_datetime
 
     timestamps()
@@ -116,30 +117,21 @@ defmodule MediaCentaur.Acquisition.Pursuits.Unit do
   end
 
   @doc """
-  Records a target attempt against this unit. Always bumps
-  `attempt_count`. Appends `release_guid` to `tried_release_guids` when
-  non-nil and not already present.
+  Records a release chosen for this unit. The search skips it from now on, and
+  it counts once towards the unit's limit however often it is recorded.
   """
-  def record_attempt_changeset(%__MODULE__{} = unit, release_guid) do
-    base = change(unit, attempt_count: unit.attempt_count + 1)
-
-    case release_guid do
-      nil -> base
-      guid when is_binary(guid) -> maybe_append_guid(base, unit.tried_release_guids, guid)
-    end
+  @spec record_release_changeset(t(), String.t()) :: Ecto.Changeset.t()
+  def record_release_changeset(%__MODULE__{} = unit, release_guid) when is_binary(release_guid) do
+    change(unit, tried_release_guids: Enum.uniq((unit.tried_release_guids || []) ++ [release_guid]))
   end
+
+  @doc "How many releases have been tried for this unit, the current one included."
+  @spec releases_tried(t()) :: non_neg_integer()
+  def releases_tried(%__MODULE__{tried_release_guids: guids}), do: length(guids || [])
 
   @doc "Sets `current_target_id` (nullable — `nil` clears it)."
   def set_current_target_changeset(%__MODULE__{} = unit, target_id) do
     change(unit, current_target_id: target_id)
-  end
-
-  defp maybe_append_guid(changeset, existing_guids, guid) do
-    if guid in existing_guids do
-      changeset
-    else
-      put_change(changeset, :tried_release_guids, existing_guids ++ [guid])
-    end
   end
 
   defp change_state(%__MODULE__{state: current} = unit, new_state, from: allowed_from) do

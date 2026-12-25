@@ -16,6 +16,9 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_ROOT"
 
+# Showcase config override + isolated build root (see scripts/showcase-env).
+. "$REPO_ROOT/scripts/showcase-env"
+
 SHOWCASE_PORT=4003
 SHOWCASE_DB="priv/showcase/media-centaur.db"
 LOG_FILE="$(mktemp -t showcase-server.XXXXXX.log)"
@@ -50,8 +53,7 @@ if ss -tlnH 2>/dev/null | awk -v p=":$SHOWCASE_PORT" '$4 ~ p {found=1} END {exit
   echo "reusing existing showcase server on :$SHOWCASE_PORT"
 else
   echo "starting showcase server (logs → $LOG_FILE)"
-  MEDIA_CENTAUR_CONFIG_OVERRIDE="defaults/media-centaur-showcase.toml" \
-    nohup mise exec -- mix phx.server > "$LOG_FILE" 2>&1 &
+  nohup mise exec -- mix phx.server > "$LOG_FILE" 2>&1 &
   SERVER_PID=$!
   for _ in $(seq 1 60); do
     curl --silent --fail --max-time 1 "http://127.0.0.1:$SHOWCASE_PORT" >/dev/null 2>&1 && break

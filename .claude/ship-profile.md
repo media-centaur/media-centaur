@@ -17,7 +17,12 @@ mismatch, so never tag by hand.
 
 **`scripts/ship check` runs** `scripts/preflight` — a production build. Takes minutes.
 
-**`verify` expects:** both platform tarballs + `SHA256SUMS`.
+**`verify` expects:** both platform tarballs + `SHA256SUMS`. A release is published
+only when both builds are done. When GitHub assigns no macOS runner, the build job is
+cancelled with no steps run; `.github/workflows/retry-no-runner.yml` re-runs it every
+30 minutes for 24 hours, and `verify` keeps waiting meanwhile (`scripts/run-retry-state`
+is the one classification both use). A `verify` that times out in that state is not a
+failed release: run `scripts/ship verify <version>` again later.
 
 ## Judgment gates
 
@@ -29,6 +34,15 @@ mismatch, so never tag by hand.
   Overridable when the argv contract (default install path, `--update` flag) is intact.
 
 Pending migrations are a hard failure, not a judgment gate.
+
+Two more hard failures, with no override:
+
+- **The `prowlarr-stack` checkout beside this repo differs from its remote** (unpushed
+  commits or uncommitted changes). `mix precommit` tests against that checkout and CI
+  against the public repo, so a difference makes the local run say nothing about CI.
+  Ship or push `prowlarr-stack` first.
+- **The latest CI run on `main` did not pass, or has not finished.** Fix `main`, or
+  re-run a job GitHub dropped, then run `check` again.
 
 ## Opt-in: multi-repo fan-out
 

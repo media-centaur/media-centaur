@@ -20,7 +20,6 @@ defmodule MediaCentaurWeb.SetupLive do
   import MediaCentaurWeb.Components.Settings, only: [settings_field: 1, settings_input: 1]
   import MediaCentaurWeb.Components.Settings.WiringProposal
 
-  alias MediaCentaur.Capabilities
   alias MediaCentaur.Downloads.Wiring
   alias MediaCentaur.Settings.Config
   alias MediaCentaur.IntegrationHealth
@@ -189,22 +188,12 @@ defmodule MediaCentaurWeb.SetupLive do
   def handle_event("setup:save_integration", params, socket) do
     id = integration_atom(params["_integration"])
 
-    # `changed?` is false on an empty resubmit (the user revisits an
-    # already-saved step and clicks Next without re-entering creds), so
-    # the gate advances on the existing `:ok` health state instead of
-    # re-running the network test.
-    changed? = if id, do: Capabilities.save_integration(id, params), else: false
+    # The owner stores the form and tests what is stored. `changed?` is
+    # false on an empty resubmit (the user revisits an already-saved step
+    # and clicks Next without re-entering creds).
+    changed? = if id, do: IntegrationHealth.save(id, params), else: false
 
     socket = refresh_probes(socket)
-
-    # Kick a fresh verify only when config actually changed AND the step
-    # is a known integration. This is the single explicit verify trigger
-    # — IntegrationHealth no longer auto-kicks on each `:config_updated`
-    # broadcast, which avoided a per-field race where (e.g.) saving
-    # `prowlarr_api_key` before `prowlarr_url` fired a verify against
-    # stale URL and got stuck at `:error` until the user clicked Next
-    # again. See `IntegrationHealth.handle_info({:config_updated, ...})`.
-    if changed? and id, do: IntegrationHealth.verify(id)
 
     step = socket.assigns.current_step
     probe = current_probe(socket.assigns.probes, step)
@@ -235,15 +224,13 @@ defmodule MediaCentaurWeb.SetupLive do
 
   # ---------------------------------------------------------------------------
   # The stack's wiring (`Downloads.Wiring`), offered on the Prowlarr step.
-  # Accept saves Prowlarr and both clients through the form's writer and
-  # verifies each; the step then advances on Prowlarr's `:ok` like a save.
+  # Accept saves Prowlarr and both clients through the form's writer,
+  # which tests each; the step then advances on Prowlarr's `:ok` like a save.
   # ---------------------------------------------------------------------------
 
   def handle_event("accept_wiring", %{"digest" => digest}, socket) do
-    case Wiring.accept(digest) do
-      {:ok, subjects} ->
-        Enum.each(subjects, &IntegrationHealth.verify/1)
-
+    case Wiring.accept(digest, &IntegrationHealth.save/2) do
+      {:ok, _subjects} ->
         {:noreply,
          socket
          |> refresh_probes()

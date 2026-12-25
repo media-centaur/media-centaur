@@ -149,8 +149,8 @@ defmodule MediaCentaur.Capabilities do
   fields are written, since the old result no longer describes these
   settings: `IntegrationHealth` re-reads the persisted test on each
   field's `{:config_updated, ...}` broadcast, so clearing first is what
-  makes its row read Not tested after a save. Both the Settings page and
-  the setup tour save through here.
+  makes its row drop the old result. `IntegrationHealth.save/2` is the
+  caller: it tests the stored values after this returns.
   """
   @spec save_integration(subject(), %{optional(String.t()) => term()}) :: boolean()
   def save_integration(subject, params) when is_map(params) do
@@ -292,7 +292,7 @@ defmodule MediaCentaur.Capabilities do
       value: serialize(info)
     })
 
-    broadcast_changed()
+    announce_test_change()
     info
   end
 
@@ -304,7 +304,7 @@ defmodule MediaCentaur.Capabilities do
 
       entry ->
         Settings.delete_entry(entry)
-        broadcast_changed()
+        announce_test_change()
         :ok
     end
   end
@@ -341,7 +341,12 @@ defmodule MediaCentaur.Capabilities do
     }
   end
 
-  defp broadcast_changed do
+  # Write-through: the flags are refreshed here, not only by the worker on
+  # receipt, so a subscriber acting on this change (or on the connection
+  # test's own broadcast, which follows it) reads flags that include it.
+  # Under `:test` no worker runs and the flags are computed on every read.
+  defp announce_test_change do
+    if Cache.workers_run?(), do: refresh_cache()
     Topics.publish(Topics.capabilities_updates(), :capabilities_changed)
   end
 end

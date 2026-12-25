@@ -28,6 +28,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Events do
     TargetChanged,
     UserDecisionRecorded,
     UserDecisionRequested,
+    UserDecisionWithdrawn,
     ZeroSeedersConfirmed
   }
 
@@ -47,6 +48,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Events do
     "fallback_initiated" => FallbackInitiated,
     "user_decision_requested" => UserDecisionRequested,
     "user_decision_recorded" => UserDecisionRecorded,
+    "user_decision_withdrawn" => UserDecisionWithdrawn,
     "identity_mismatch" => IdentityMismatch,
     "identity_verified" => IdentityVerified,
     "pursuit_satisfied" => PursuitSatisfied,

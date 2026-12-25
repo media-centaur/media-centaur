@@ -17,7 +17,6 @@ defmodule MediaCentaurWeb.SettingsLive.Preferences do
   attr :show_play_button, :boolean, required: true
   attr :auto_play_next_episode, :boolean, required: true
   attr :finish_prompt, :boolean, required: true
-  attr :letterboxd_links, :boolean, required: true
 
   def render(assigns) do
     ~H"""
@@ -56,13 +55,6 @@ defmodule MediaCentaurWeb.SettingsLive.Preferences do
           description="When you finish a movie or a show, its page opens with Review and Delete"
           checked={@finish_prompt}
           event="toggle_finish_prompt"
-        />
-
-        <.settings_row
-          label="Letterboxd links"
-          description="Movie pages link to the film on Letterboxd"
-          checked={@letterboxd_links}
-          event="toggle_letterboxd_links"
         />
 
         <.settings_stepper
