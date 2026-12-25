@@ -4,6 +4,17 @@ User-facing release notes for Media Centaur. Internal refactors, test
 changes, and dependency bumps with no user impact are omitted here —
 see the git history for the full engineering trail.
 
+## v2.22.2 — 2026-12-25
+
+### Improved
+
+- **The in-app guide describes the new prowlarr-stack installer.** prowlarr-stack is the optional installer for Prowlarr and the download clients. The Setup chapter used to describe the old installer; it now says what the new one asks and how to change your answers afterwards. If you don't use it, nothing changes for you.
+- **On macOS 14 or older, installing or updating Media Centaur stops with a message that it needs macOS 15.** Recent versions already needed macOS 15, but the installer failed there with an unclear error.
+
+### Fixed
+
+- **The in-app guide wrongly said that the Downloads page can't show or cancel SABnzbd downloads. It now says that it can.**
+
 ## v2.22.1 — 2026-12-23
 
 ### Improved
