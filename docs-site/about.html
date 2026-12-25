@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Why I'm building this — Media Centaur</title>
-<meta name="description" content="A founder's note on Media Centaur: one app for the whole self-hosted media pipeline — find, identify, track, optionally grab, and play — pleasant from a desk and a couch. Local-first, single-user, MIT." />
+<meta name="description" content="A founder's note on Media Centaur: library management, integrated with playback — pleasant from a desk and a couch. Local-first, single-user, MIT." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,600&display=swap" rel="stylesheet" />
@@ -212,7 +212,7 @@
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
 <link rel="manifest" href="assets/site.webmanifest" />
 <meta property="og:title" content="Why I'm building this — Media Centaur" />
-<meta property="og:description" content="A founder's note on Media Centaur: one app for the whole self-hosted media pipeline — find, identify, track, optionally grab, and play — pleasant from a desk and a couch. Local-first, single-user, MIT." />
+<meta property="og:description" content="A founder's note on Media Centaur: library management, integrated with playback — pleasant from a desk and a couch. Local-first, single-user, MIT." />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://media-centaur.net/about.html" />
 <meta property="og:image" content="https://media-centaur.net/assets/og-card.png" />
@@ -221,7 +221,7 @@
 <meta property="og:image:alt" content="Media Centaur — an open-source media center. Your library. Your machine. Your couch." />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="Why I'm building this — Media Centaur" />
-<meta name="twitter:description" content="A founder's note on Media Centaur: one app for the whole self-hosted media pipeline — find, identify, track, optionally grab, and play — pleasant from a desk and a couch. Local-first, single-user, MIT." />
+<meta name="twitter:description" content="A founder's note on Media Centaur: library management, integrated with playback — pleasant from a desk and a couch. Local-first, single-user, MIT." />
 <meta name="twitter:image" content="https://media-centaur.net/assets/og-card.png" />
 </head>
 <body>
@@ -267,7 +267,7 @@
     </a>
     <span class="rail-tag">A founder's note</span>
     <h1>Why I'm building this</h1>
-    <p class="lede">Self-hosting your media shouldn't mean babysitting four services. This is the short version of
+    <p class="lede">Self-hosting your media shouldn't mean babysitting a pile of services. This is the short version of
       why Media Centaur exists, and the bet it's making.</p>
   </div>
 </header>
@@ -279,8 +279,8 @@
     I'm at my desk or on the couch.</p>
 
   <h2><span class="num">01</span>The frustration</h2>
-  <p>Most self-hosted media setups are <b>four services in a trench coat</b>. Sonarr for shows, Radarr for movies,
-    Prowlarr for indexers, and a separate player to actually watch the result. Each is genuinely powerful — but
+  <p>Most self-hosted media setups are <b>several services in a trench coat</b>. Sonarr for shows, Radarr for movies,
+    and a separate player to actually watch the result. Each is genuinely powerful — but
     it's a lot to wire up, keep talking to each other, and babysit when one of them drifts out of sync.</p>
   <p>And the big media servers solve a different problem than the one I had. They're built to <b>stream to every
     device in the house</b> — phones, tablets, smart TVs, the works — transcoding on the fly to make that happen.
@@ -293,9 +293,10 @@
   </figure>
 
   <h2><span class="num">02</span>The bet</h2>
-  <p>So the bet is simple: <b>one app that does the whole pipeline</b>. Find the files, identify them against TMDB,
-    pull down artwork, track upcoming releases for the shows you own, optionally grab new ones, and play everything
-    locally. No glue between four daemons — one app, one SQLite file, one thing to run.</p>
+  <p>So the bet is simple: <b>library management, integrated with playback</b>. Find the files, identify them against TMDB,
+    pull down artwork, track upcoming releases for the shows you own, and play everything
+    locally, keeping track of your progress and what you've finished.
+    Downloading new releases is there too, if you want it.</p>
   <p>The other half of the bet is posture. It has to be <span class="az">pleasant from both a desk and a couch</span> —
     keyboard-fast when I'm working at the machine, gamepad- and remote-friendly when I've sat back ten feet away.
     Same library, same controls, two ways to lean.</p>
@@ -371,7 +372,7 @@
           <span class="word">Media Centaur</span>
         </div>
         <p style="color:var(--text-faint); font-size:14px; margin:16px 0 0; max-width:320px;">
-          A self-hosted media center: library, metadata, release tracking and mpv playback in one app.
+          A self-hosted media center: library management, metadata and release tracking, integrated with playback.
         </p>
       </div>
       <div class="foot-links">

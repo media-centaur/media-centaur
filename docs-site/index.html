@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Media Centaur — Your library. Your machine. Your couch.</title>
-<meta name="description" content="Point it at your video directories. Media Centaur identifies your movies and TV shows via TMDB, downloads artwork, tracks your progress, and plays everything locally through mpv — fast at your desk, made for your couch." />
+<meta name="description" content="Point it at your video directories. Media Centaur identifies your movies and TV shows, adds the artwork, tracks your progress, and picks up where you left off — fast at your desk, made for your couch." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,600&display=swap" rel="stylesheet" />
@@ -191,10 +191,12 @@
   .intro-block { max-width: 780px; padding: 0 var(--pad); margin: 0 auto; }
   .intro-block h2 {
     font-weight: 800; font-size: clamp(30px, 4vw, 46px); line-height: 1.05; letter-spacing: -.03em;
-    margin: 0 0 18px;
+    margin: 0 0 18px; text-wrap: balance;
   }
   .intro-block h2 .az { color: var(--primary-bright); }
   .intro-block p { font-size: 17px; color: var(--text-dim); line-height: 1.6; margin: 0; }
+  .intro-block p + p { margin-top: 14px; }
+  .intro-block p a { color: var(--primary-bright); }
   .intro-block p b { color: var(--text); font-weight: 600; }
   /* Capabilities: a plain two-column list, one row per feature page. */
   .cap-list {
@@ -361,7 +363,7 @@
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
 <link rel="manifest" href="assets/site.webmanifest" />
 <meta property="og:title" content="Media Centaur — Your library. Your machine. Your couch." />
-<meta property="og:description" content="Point it at your video directories. Media Centaur identifies your movies and TV shows via TMDB, downloads artwork, tracks your progress, and plays everything locally through mpv — fast at your desk, made for your couch." />
+<meta property="og:description" content="Point it at your video directories. Media Centaur identifies your movies and TV shows, adds the artwork, tracks your progress, and picks up where you left off — fast at your desk, made for your couch." />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://media-centaur.net/" />
 <meta property="og:image" content="https://media-centaur.net/assets/og-card.png" />
@@ -370,7 +372,7 @@
 <meta property="og:image:alt" content="Media Centaur — an open-source media center. Your library. Your machine. Your couch." />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="Media Centaur — Your library. Your machine. Your couch." />
-<meta name="twitter:description" content="Point it at your video directories. Media Centaur identifies your movies and TV shows via TMDB, downloads artwork, tracks your progress, and plays everything locally through mpv — fast at your desk, made for your couch." />
+<meta name="twitter:description" content="Point it at your video directories. Media Centaur identifies your movies and TV shows, adds the artwork, tracks your progress, and picks up where you left off — fast at your desk, made for your couch." />
 <meta name="twitter:image" content="https://media-centaur.net/assets/og-card.png" />
 </head>
 <body>
@@ -417,11 +419,11 @@
         <span class="hl">MIT</span><span>Linux &amp; Apple&nbsp;Silicon</span><span class="hl">Real-time</span>
       </div>
       <p class="logline reveal d3">
-        Point it at your video directories. Media Centaur identifies your movies and TV shows via TMDB,
-        downloads artwork, tracks your progress, and plays everything locally through mpv. The interface runs
-        in a browser: keyboard and mouse at a desk, a remote or gamepad from the couch.
+        Point it at your video directories. Media Centaur identifies your movies and TV shows, adds the
+        artwork, tracks your progress, and picks up where you left off, at your desk or on the couch. Use a
+        keyboard and mouse, a remote or a gamepad.
       </p>
-      <p class="sub-line reveal d4">No Docker, no transcoding server, no accounts, no cloud. The database is one SQLite file.</p>
+      <p class="sub-line reveal d4">Your library stays yours: no account, no cloud.</p>
       <div class="cta-row reveal d5">
         <a class="btn btn-primary" href="#install">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
@@ -448,10 +450,12 @@
 <!-- ============ WHAT IT DOES — intro ============ -->
 <section class="section-pad" id="features" style="padding-bottom:34px;">
   <div class="intro-block">
-    <h2>The *ARR stack and the player, in one app</h2>
-    <p>A typical self-hosted setup is Sonarr, Radarr, Prowlarr and a separate player. Media Centaur is one app
-      that manages the library, fetches the metadata, lets you review uncertain matches and plays the files,
-      handing the decoding to mpv.</p>
+    <h2>Library management, integrated with playback</h2>
+    <p>Media Centaur watches your media folders, identifies what's in them, fetches the metadata and artwork, and
+      asks you about uncertain matches. Playback comes with progress monitoring and completion tracking:
+      every title resumes where you stopped, and finished ones are marked watched.</p>
+    <p>You can also search for something new to watch, download it, and have new episodes arrive as they air. A
+      turn-key <a href="https://github.com/media-centaur/prowlarr-stack">Prowlarr stack</a> is optionally provided.</p>
   </div>
 </section>
 
@@ -569,7 +573,7 @@
           <span class="word">Media Centaur</span>
         </div>
         <p style="color:var(--text-faint); font-size:14px; margin:16px 0 0; max-width:320px;">
-          A self-hosted media center: library, metadata, release tracking and mpv playback in one app.
+          A self-hosted media center: library management, metadata and release tracking, integrated with playback.
         </p>
       </div>
       <div class="foot-links">
@@ -629,12 +633,12 @@
 
   // ---- capabilities (each links to its feature page) ----
   const caps = [
-    ["Library management", "Watches your directories, identifies titles via TMDB and downloads artwork. Uncertain matches wait for review.", "feature-library-management.html"],
-    ["Playback",           "Launches mpv, resumes where you stopped, moves on to the next episode, renders every subtitle format.", "feature-playback.html"],
-    ["Release tracking",   "Checks TMDB daily for upcoming movies and new seasons of the shows you own.", "feature-release-tracking.html"],
-    ["Downloads",          "Searches and queues downloads through Prowlarr. Optional; you bring the indexers.", "feature-acquisition.html"],
+    ["Library management", "Your movies and shows, identified and organised with full artwork. You settle any uncertain match.", "feature-library-management.html"],
+    ["Playback",           "Resumes where you stopped, marks what you've finished, moves on to the next episode, renders every subtitle format.", "feature-playback.html"],
+    ["Release tracking",   "See upcoming movies and new seasons of the shows you own.", "feature-release-tracking.html"],
+    ["Downloads",          "Find a movie or a season and download it, or have new episodes arrive as they air. Optional.", "feature-acquisition.html"],
     ["Keyboard, remote and gamepad", "Every page works from a keyboard at the desk and from a remote or gamepad on the couch.", "feature-input.html"],
-    ["Real-time",          "Every change appears as it happens. No polling, no refresh button.", "feature-real-time.html"],
+    ["Real-time",          "Every change appears on screen as it happens.", "feature-real-time.html"],
   ];
   document.getElementById('cap-rail').innerHTML = caps.map(([title, desc, href]) => `
     <a class="cap-row" href="${href}">
