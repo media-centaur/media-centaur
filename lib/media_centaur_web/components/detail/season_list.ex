@@ -28,6 +28,7 @@ defmodule MediaCentaurWeb.Components.Detail.SeasonList do
   import MediaCentaurWeb.Components.Detail.PlayableRow,
     only: [blur_spoilers?: 2, row_class: 2, viewing?: 1]
 
+  alias MediaCentaur.Format
   alias MediaCentaurWeb.Components.Detail.ExtrasSection
   alias MediaCentaurWeb.Components.Detail.Logic
   alias MediaCentaurWeb.Components.Detail.PlayableRow
@@ -309,6 +310,9 @@ defmodule MediaCentaurWeb.Components.Detail.SeasonList do
   # Dense one-line row (2026-08-04 orientation design): number · title ·
   # runtime · watched toggle. Synopsis + thumbnail render only behind the
   # per-row disclosure — the list is an index, not a reading surface.
+  # The row is one playable item: when it covers an episode range, its
+  # number is the range, its name every covered episode's, and the
+  # disclosure holds each episode in turn.
   attr :id, :string, required: true, doc: "stable DOM id for the row (UIDR-012)."
 
   defp episode_row(assigns) do
@@ -318,7 +322,7 @@ defmodule MediaCentaurWeb.Components.Detail.SeasonList do
       |> assign(:season_number, assigns.item.season_number)
       |> assign(:progress, assigns.item.progress)
       |> assign(:is_resume_target, assigns.item.is_resume_target)
-      |> assign(:thumbnail, image_url(assigns.item.episode, "thumb"))
+      |> assign(:details, episode_details(assigns.item))
 
     ~H"""
     <div
@@ -336,19 +340,19 @@ defmodule MediaCentaurWeb.Components.Detail.SeasonList do
     >
       <div class="flex items-center gap-3 text-sm">
         <span class={[
-          "w-6 flex-shrink-0 text-right font-mono text-xs tabular-nums",
+          "min-w-6 flex-shrink-0 text-right font-mono text-xs tabular-nums",
           if(@is_resume_target, do: "text-primary font-semibold", else: "text-base-content/55")
         ]}>
-          {@episode.episode_number}
+          {Format.episode_numbers(@episode.episode_number, @item.episode_count)}
         </span>
         <span class={[
           "flex-1 min-w-0 truncate text-base-content/90",
           blur_spoilers?(@spoiler_free, @progress) && "spoiler-blur"
         ]}>
-          {@episode.name || "—"}
+          {EpisodeRow.Library.name(@item) || "—"}
         </span>
         <button
-          :if={@episode.description || @thumbnail}
+          :if={@details != []}
           type="button"
           phx-click="toggle_item_details"
           phx-value-item-id={@episode.id}
@@ -365,29 +369,33 @@ defmodule MediaCentaurWeb.Components.Detail.SeasonList do
         <PlayableRow.watched_toggle
           event="toggle_watched"
           progress={@progress}
-          duration_seconds={@episode.duration_seconds}
+          duration_seconds={EpisodeRow.Library.duration_seconds(@item)}
           phx-value-entity-id={@entity_id}
           phx-value-container-type="episode"
           phx-value-container-id={@episode.id}
         />
       </div>
-      <div :if={@details_open} class="mt-2 ml-9 mb-1 flex items-start gap-3">
+      <div
+        :for={detail <- @details}
+        :if={@details_open}
+        class="mt-2 ml-9 mb-1 flex items-start gap-3"
+      >
         <img
-          :if={@thumbnail && @available}
-          src={sized_image_url(@thumbnail, 240)}
+          :if={detail.thumbnail && @available}
+          src={sized_image_url(detail.thumbnail, 240)}
           class={[
             "w-28 aspect-video rounded object-cover object-top flex-shrink-0",
             blur_spoilers?(@spoiler_free, @progress) && "spoiler-blur"
           ]}
         />
         <p
-          :if={@episode.description}
+          :if={detail.description}
           class={[
             "text-xs text-base-content/55 leading-relaxed",
             blur_spoilers?(@spoiler_free, @progress) && "spoiler-blur"
           ]}
         >
-          {@episode.description}
+          {detail.description}
         </p>
       </div>
       <PlayableRow.progress_underline :if={viewing?(@progress)} progress={@progress} class="ml-9" />
@@ -526,6 +534,14 @@ defmodule MediaCentaurWeb.Components.Detail.SeasonList do
   end
 
   # --- Helpers ---
+
+  # The still and synopsis of each covered episode that has either.
+  defp episode_details(item) do
+    item
+    |> EpisodeRow.Library.episodes()
+    |> Enum.map(&%{thumbnail: image_url(&1, "thumb"), description: &1.description})
+    |> Enum.filter(&(&1.thumbnail || &1.description))
+  end
 
   # A complete season shows only the check icon — no "watched" label
   # next to it (the label renders exclusively for incomplete seasons).

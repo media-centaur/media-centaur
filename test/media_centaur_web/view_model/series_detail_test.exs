@@ -453,6 +453,62 @@ defmodule MediaCentaurWeb.ViewModel.SeriesDetailTest do
       assert %EpisodeRow.Library{progress: nil} = item3
     end
 
+    test "an item covering two episodes is one row, and the header counts both when it is watched" do
+      %{entity: tv, sixth: sixth, seventh: seventh, eighth: eighth} = two_part_series()
+
+      records =
+        for id <- [sixth.id, seventh.id],
+            do: build_progress(%{episode_id: id, completed: true, position_seconds: 0.0})
+
+      %{seasons: [season]} = SeriesDetail.build(%{entity: tv, progress_records: records}, [], nil)
+
+      assert [
+               %EpisodeRow.Library{episode: %{episode_number: 6}, later_episodes: [later]} = row,
+               %EpisodeRow.Library{episode: %{episode_number: 8}, later_episodes: []},
+               %EpisodeRow.Missing{episode_number: 9}
+             ] = season.items
+
+      assert later.id == seventh.id
+      assert row.progress.completed
+      assert season.watched_count == 2
+      assert season.total_count == 4
+
+      next = %TitleProgress{
+        state: :in_progress,
+        next: %{item_id: eighth.id, offset_seconds: 0.0, duration_seconds: nil},
+        before_next: 2,
+        total: 3
+      }
+
+      %{seasons: [season]} = SeriesDetail.build(%{entity: tv, progress_records: records}, [], next)
+      assert [false, true] = for(%EpisodeRow.Library{} = row <- season.items, do: row.is_resume_target)
+    end
+
+    test "a covered episode draws no row of its own from the calendar or the episode list" do
+      %{entity: tv, seventh: seventh} = two_part_series()
+
+      # The library row of the covered episode is not there yet; the range
+      # still says the episode is covered.
+      [season] = tv.seasons
+      episodes = Enum.reject(season.episodes, &(&1.id == seventh.id))
+      tv = %{tv | seasons: [%{season | episodes: episodes}]}
+
+      %{seasons: [season]} =
+        SeriesDetail.build(
+          %{entity: tv, progress_records: []},
+          [release_map(%{season_number: 6, episode_number: 7, air_date: ~D[2020-01-01]})],
+          nil
+        )
+
+      assert [%EpisodeRow.Library{episode_count: 2, later_episodes: []} | _rest] = season.items
+
+      assert [6, 8, 9] =
+               Enum.map(season.items, fn
+                 %EpisodeRow.Library{episode: episode} -> episode.episode_number
+                 row -> row.episode_number
+               end)
+    end
+
     test "season with no episodes and an empty episode list produces empty items" do
       season = build_season(%{season_number: 1, episode_list: past_episode_list(0), episodes: []})
       tv = build_tv_series(%{seasons: [season]})
@@ -521,7 +577,62 @@ defmodule MediaCentaurWeb.ViewModel.SeriesDetailTest do
     end
   end
 
+  describe "compose/2 over an item covering two episodes" do
+    test "reads one row from the projection, and a covered episode is present" do
+      series = create_tv_series(%{name: "Two Part Show"})
+
+      season =
+        create_season(%{
+          tv_series_id: series.id,
+          season_number: 6,
+          episode_list: [
+            %{episode_number: 6, name: "The Story (1)"},
+            %{episode_number: 7, name: "The Story (2)"}
+          ]
+        })
+
+      sixth = create_episode(%{season_id: season.id, episode_number: 6, name: "The Story (1)"})
+      item = create_range_item(sixth, 2)
+      create_linked_file(%{playable_item_id: item.id, file_path: "/media/test/S06E06-E07.mkv"})
+
+      assert {:ok, view_model} = SeriesDetail.compose(owner_profile_id(), series.id)
+
+      assert [%SeasonView{items: [%EpisodeRow.Library{} = row], total_count: 2}] = view_model.seasons
+      assert row.episode.id == sixth.id
+      assert [%{episode_number: 7, name: "The Story (2)"} = seventh] = row.later_episodes
+      assert seventh.content_url == "/media/test/S06E06-E07.mkv"
+      assert seventh.range_first_episode_id == sixth.id
+    end
+  end
+
   # --- Test helpers ---
+
+  # Season 6 of a series: one item covers episodes 6 and 7, episode 8 has
+  # its own file, and episode 9 aired without one.
+  defp two_part_series do
+    sixth = build_episode(%{episode_number: 6, name: "The Story (1)", content_url: "/s06e06-e07.mkv"})
+    range = %{range_first_episode_id: sixth.id, range_episode_count: 2}
+    sixth = struct!(sixth, range)
+
+    seventh =
+      %{episode_number: 7, name: "The Story (2)", content_url: "/s06e06-e07.mkv"}
+      |> Map.merge(range)
+      |> build_episode()
+
+    eighth = build_episode(%{episode_number: 8, name: "Eight", content_url: "/s06e08.mkv"})
+
+    episode_list =
+      for number <- 6..9, do: %{episode_number: number, name: "Listed", air_date: ~D[2020-01-01]}
+
+    season =
+      build_season(%{
+        season_number: 6,
+        episodes: [sixth, seventh, eighth],
+        episode_list: episode_list
+      })
+
+    %{entity: build_tv_series(%{seasons: [season]}), sixth: sixth, seventh: seventh, eighth: eighth}
+  end
 
   # A season TMDB says has `total` episodes, of which `present_numbers`
   # have files. Every listed episode is dated in the past, so an absent

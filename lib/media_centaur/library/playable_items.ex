@@ -93,6 +93,15 @@ defmodule MediaCentaur.Library.PlayableItems do
     do: Enum.sort_by(items, &{&1.container_id != leaf_id, &1.position})
 
   @doc """
+  The item the leaf `leaf_id` plays: the first of its items, in choice
+  order, that has a file (`file?` answers for an item). `nil` when none
+  has.
+  """
+  @spec playing([PlayableItem.t()], Ecto.UUID.t(), (PlayableItem.t() -> boolean())) ::
+          PlayableItem.t() | nil
+  def playing(items, leaf_id, file?), do: items |> in_choice_order(leaf_id) |> Enum.find(file?)
+
+  @doc """
   The ids of every episode the given items cover. Read before deleting
   an item: once it is gone, so is its coverage.
   """

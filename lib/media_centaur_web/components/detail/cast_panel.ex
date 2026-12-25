@@ -4,9 +4,10 @@ defmodule MediaCentaurWeb.Components.Detail.CastPanel do
 
   ## What leads
 
-  For a TV series the view leads with the cast of the episode Play would
-  start (the resume target, or the first present episode), under a
-  heading naming that episode (*Season 2, Episode 7*). Everyone else
+  For a TV series the view leads with the cast of what Play would start
+  (the next item, or the first present episode), under a heading naming it
+  (*Season 2, Episode 7*, or *Season 6, Episodes 6–7* for an item covering
+  both, which leads with everyone in either). Everyone else
   follows under *Other episodes*. Both sections are ordered by total
   appearances (`CastSelection.order_by_appearances/1`); the lead section
   renders in full, and the *Show more* disclosure pages only the second.
@@ -31,13 +32,15 @@ defmodule MediaCentaurWeb.Components.Detail.CastPanel do
   no description column to host it).
 
   Selection rules are pure functions in `CastSelection`; this module is
-  the markup. `lead_episode/2` is public for its unit tests (ADR-030).
+  the markup. `lead/2` is public for its unit tests (ADR-030).
   """
 
   use MediaCentaurWeb, :html
 
   import MediaCentaurWeb.LiveHelpers, only: [tmdb_cdn_url: 2]
 
+  alias MediaCentaur.Format
+  alias MediaCentaur.Library.EpisodeOrder
   alias MediaCentaurWeb.Components.Detail.{CastSelection, Credits}
   alias MediaCentaurWeb.Components.FilterField
 
@@ -55,10 +58,10 @@ defmodule MediaCentaurWeb.Components.Detail.CastPanel do
     doc:
       "how many paged cast matches to render, owned by the host (`Title.ModalState`); `nil` falls back to one page."
 
-  attr :resume_episode_key, :any,
+  attr :next_item_id, :string,
     default: nil,
     doc:
-      "`{season_number, episode_number}` of the episode Play would start, or nil — same value the episode list highlights."
+      "the id of the title progress's next item, the row the episode list highlights; nil when there is none (a complete title)."
 
   attr :filter_in_header?, :boolean,
     default: false,
@@ -71,10 +74,8 @@ defmodule MediaCentaurWeb.Components.Detail.CastPanel do
     limit = assigns.cast_limit || CastSelection.page_size()
     filtering? = CastSelection.filtering?(filter)
 
-    lead_episode =
-      if !filtering?, do: lead_episode(assigns.entity, assigns.resume_episode_key)
-
-    lead_ids = (lead_episode && lead_episode.cast_person_ids) || []
+    lead_item = if !filtering?, do: lead(assigns.entity, assigns.next_item_id)
+    lead_ids = (lead_item && lead_item.cast_person_ids) || []
 
     {lead, rest} = CastSelection.partition_by_membership(cast, lead_ids)
 
@@ -98,7 +99,7 @@ defmodule MediaCentaurWeb.Components.Detail.CastPanel do
         !assigns.filter_in_header? && CastSelection.show_filter?(cast)
       )
       |> assign(:lead, lead)
-      |> assign(:lead_episode_key, lead_episode && lead_episode.key)
+      |> assign(:lead_item, lead_item && lead_item.item)
       |> assign(:single_visible, single_visible)
       |> assign(:rest_visible, rest_visible)
       |> assign(:remaining, remaining)
@@ -115,7 +116,7 @@ defmodule MediaCentaurWeb.Components.Detail.CastPanel do
           </p>
         <% else %>
           <h3 class="text-xs font-semibold uppercase tracking-wider text-base-content/60 mb-3">
-            {episode_heading(@lead_episode_key)}
+            {item_heading(@lead_item)}
           </h3>
           <.card_grid id="cast-grid-lead" cast={@lead} />
           <div :if={@rest_visible != []} class="mt-6">
@@ -131,51 +132,40 @@ defmodule MediaCentaurWeb.Components.Detail.CastPanel do
     """
   end
 
-  defp episode_heading({season_number, episode_number}) do
-    "Season #{season_number}, Episode #{episode_number}"
+  defp item_heading(%EpisodeOrder.Item{episode_count: count} = item) do
+    noun = if count > 1, do: "Episodes", else: "Episode"
+    "Season #{item.season_number}, #{noun} #{Format.episode_numbers(item.episode_number, count)}"
   end
 
   @doc """
-  The episode Play would start, with its cast membership: the
-  resume-target episode when its key matches a loaded episode, otherwise
-  the first episode with a present file — the same episode
-  `Playback.play/2`'s resolver would pick for a fresh series. Returns
-  `%{key: {season_number, episode_number}, cast_person_ids: ids}`; the
-  key names the lead section's heading. Returns `nil` for movies and
-  series without loaded seasons or present episodes; membership ids may
-  be `[]` (pre-backfill episode) — the panel then degrades to the
-  single list.
+  What Play would start, with its cast membership: the next item when the
+  series holds it, otherwise the first item of the ordered set, the same
+  one `Playback.play/2`'s resolver would pick for a fresh series. Returns
+  `%{item: item, cast_person_ids: ids}`, the ids of everyone in any
+  episode the item covers; the item names the lead section's heading.
+  Returns `nil` for movies and series without present episodes; ids may
+  be `[]` (pre-backfill episode) — the panel then degrades to the single
+  list.
   """
-  @spec lead_episode(map(), {non_neg_integer(), non_neg_integer()} | nil) ::
-          %{key: {non_neg_integer(), non_neg_integer()}, cast_person_ids: [integer()]} | nil
-  def lead_episode(entity, resume_episode_key) do
-    episodes =
-      for season <- Map.get(entity, :seasons) || [],
-          episode <- Map.get(season, :episodes) || [],
-          do: {Map.get(season, :season_number), episode}
-
-    target =
-      find_by_key(episodes, resume_episode_key) ||
-        Enum.find(episodes, fn {_season_number, episode} -> Map.get(episode, :content_url) end)
-
-    case target do
-      {season_number, episode} ->
-        %{
-          key: {season_number, episode[:episode_number]},
-          cast_person_ids: episode[:cast_person_ids] || []
-        }
-
-      nil ->
-        nil
+  @spec lead(map(), Ecto.UUID.t() | nil) ::
+          %{item: EpisodeOrder.Item.t(), cast_person_ids: [integer()]} | nil
+  def lead(%{type: :tv_series} = entity, next_item_id) do
+    case EpisodeOrder.item_for(entity, next_item_id) || List.first(EpisodeOrder.items(entity)) do
+      nil -> nil
+      item -> %{item: item, cast_person_ids: cast_person_ids(entity, item)}
     end
   end
 
-  defp find_by_key(_episodes, nil), do: nil
+  def lead(_entity, _next_item_id), do: nil
 
-  defp find_by_key(episodes, {season_number, episode_number}) do
-    Enum.find(episodes, fn {sn, episode} ->
-      sn == season_number and episode[:episode_number] == episode_number
-    end)
+  defp cast_person_ids(entity, item) do
+    Enum.uniq(
+      for season <- entity.seasons,
+          episode <- season.episodes,
+          episode.id in item.episode_ids,
+          person_id <- episode.cast_person_ids || [],
+          do: person_id
+    )
   end
 
   # A movie's Directed by / Written by line; a series' creators are not

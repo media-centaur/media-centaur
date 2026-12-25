@@ -27,8 +27,8 @@ defmodule MediaCentaur.Library.EpisodeOrder do
     `id` is the episode it sits at, the first it covers; `episode_number`
     is that episode's number and `episode_count` how many episodes it
     reaches from there (1 for a single episode). `episode_ids` are those
-    episodes' ids in order, `name` the sitting episode's name and
-    `content_url` the file the item plays.
+    episodes' ids in order, `name` their names (`EpisodeOrder.name_of/1`)
+    and `content_url` the file the item plays.
     """
     @enforce_keys [:id, :season_number, :episode_number, :episode_count, :episode_ids, :content_url]
     defstruct [:id, :season_number, :episode_number, :episode_count, :episode_ids, :name, :content_url]
@@ -72,6 +72,20 @@ defmodule MediaCentaur.Library.EpisodeOrder do
   """
   @spec item_for(map(), Ecto.UUID.t() | nil) :: Item.t() | nil
   def item_for(entity, episode_id), do: Enum.find(every_item(entity), &(episode_id in &1.episode_ids))
+
+  @doc """
+  What a run of episodes is called: their names in order, joined with
+  ` / `. The one statement of a playable item's name, so the episode list
+  and the playback overlay call it the same. An episode with no name is
+  passed over; `nil` when none has one.
+  """
+  @spec name_of([map()]) :: String.t() | nil
+  def name_of(episodes) do
+    case for %{name: name} when is_binary(name) and name != "" <- episodes, do: name do
+      [] -> nil
+      names -> Enum.join(names, " / ")
+    end
+  end
 
   @doc "The order key of an episode: where it sits in the series, independent of its record."
   @spec order_key(integer(), integer()) :: [String.t()]
@@ -159,25 +173,21 @@ defmodule MediaCentaur.Library.EpisodeOrder do
     max(first + (Map.get(episode, :range_episode_count) || 1) - 1, episode.episode_number)
   end
 
-  defp item(season, episode, nil, _episodes), do: build_item(season, episode, 1, [episode.id])
+  defp item(season, episode, nil, _episodes), do: build_item(season, episode, 1, [episode])
 
   defp item(season, episode, last, episodes) do
-    ids =
-      for %{id: id, episode_number: number} <- episodes,
-          number in episode.episode_number..last//1,
-          do: id
-
-    build_item(season, episode, last - episode.episode_number + 1, ids)
+    covered = Enum.filter(episodes, &(&1.episode_number in episode.episode_number..last//1))
+    build_item(season, episode, last - episode.episode_number + 1, covered)
   end
 
-  defp build_item(season, episode, count, ids) do
+  defp build_item(season, episode, count, covered) do
     %Item{
       id: episode.id,
       season_number: season.season_number,
       episode_number: episode.episode_number,
       episode_count: count,
-      episode_ids: ids,
-      name: Map.get(episode, :name),
+      episode_ids: Enum.map(covered, & &1.id),
+      name: name_of(covered),
       content_url: episode.content_url
     }
   end

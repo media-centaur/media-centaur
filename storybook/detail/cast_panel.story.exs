@@ -72,6 +72,7 @@ defmodule MediaCentaurWeb.Storybook.Detail.CastPanel do
         season_number: 1,
         episodes: [
           %{
+            id: "sample-s01e01",
             episode_number: 1,
             content_url: "/tv/sample/s01e01.mkv",
             # Lead with a few members incl. a low-billed guest, so the
@@ -81,6 +82,27 @@ defmodule MediaCentaurWeb.Storybook.Detail.CastPanel do
         ]
       }
     ]
+  }
+
+  # One file holding both parts of a story: an item covering two episodes.
+  @two_part_series %{
+    @tv_series
+    | seasons: [
+        %{
+          season_number: 6,
+          episodes:
+            for {number, ids} <- [{6, [1000, 1002]}, {7, [1000, 1025]}] do
+              %{
+                id: "sample-s06e0#{number}",
+                episode_number: number,
+                content_url: "/tv/sample/s06e06-e07.mkv",
+                range_first_episode_id: "sample-s06e06",
+                range_episode_count: 2,
+                cast_person_ids: ids
+              }
+            end
+        }
+      ]
   }
 
   def variations do
@@ -101,7 +123,14 @@ defmodule MediaCentaurWeb.Storybook.Detail.CastPanel do
           "TV series with episode membership — the cast of the episode Play " <>
             "would start leads under its own episode heading (*Season 1, Episode 1*), " <>
             "the rest under *Other episodes* with the Show more disclosure.",
-        attributes: %{entity: @tv_series, resume_episode_key: {1, 1}}
+        attributes: %{entity: @tv_series, next_item_id: "sample-s01e01"}
+      },
+      %Variation{
+        id: :tv_episode_range,
+        description:
+          "Play would start one item covering two episodes — everyone in either " <>
+            "leads, under *Season 6, Episodes 6–7*.",
+        attributes: %{entity: @two_part_series, next_item_id: "sample-s06e06"}
       },
       %Variation{
         id: :tv_no_membership,
@@ -115,7 +144,7 @@ defmodule MediaCentaurWeb.Storybook.Detail.CastPanel do
         description:
           "An active filter flattens the sections into one filtered list — " <>
             "filtering searches the whole cast.",
-        attributes: %{entity: @tv_series, resume_episode_key: {1, 1}, cast_filter: "Actor 2"}
+        attributes: %{entity: @tv_series, next_item_id: "sample-s01e01", cast_filter: "Actor 2"}
       },
       %Variation{
         id: :empty_cast,

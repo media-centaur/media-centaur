@@ -11,7 +11,9 @@ defmodule MediaCentaurWeb.ViewModel.EpisodeRow do
   Three variants:
 
     * `Library` — a real `MediaCentaur.Library.Episode` we have a file
-      for. Carries its progress record, whose watched mark and viewing
+      for, with any later episodes the same file's item covers: an item
+      covering an episode range is one row, and none of the other
+      variants stands for an episode it covers. Carries its progress record, whose watched mark and viewing
       in flight the renderer reads, and a precomputed `is_resume_target`.
     * `Missing` — an episode that has aired (or carries no air date)
       that the library has no file for, and that nothing is already
@@ -40,17 +42,49 @@ defmodule MediaCentaurWeb.ViewModel.EpisodeRow do
     its two facts, the watched mark and the viewing in flight
     (`MediaCentaur.Library.ProgressRecords.watched?/1`, `viewing?/1`);
     `is_resume_target` is precomputed from the title progress.
+
+    The row is one playable item. `episode` is where the item sits, and
+    its id is what Play and the watched control are sent;
+    `episode_count` is how many episodes the item covers and
+    `later_episodes` those after the first that the library holds, in
+    order (none for a single episode).
     """
 
+    alias MediaCentaur.Library.EpisodeOrder
+
     @enforce_keys [:episode, :season_number, :is_resume_target]
-    defstruct [:episode, :season_number, :progress, :is_resume_target]
+    defstruct [
+      :episode,
+      :season_number,
+      :progress,
+      :is_resume_target,
+      episode_count: 1,
+      later_episodes: []
+    ]
 
     @type t :: %__MODULE__{
             episode: MediaCentaur.Library.Episode.t(),
+            episode_count: pos_integer(),
+            later_episodes: [MediaCentaur.Library.Episode.t()],
             season_number: non_neg_integer(),
             progress: MediaCentaur.Library.WatchProgress.t() | nil,
             is_resume_target: boolean()
           }
+
+    @doc "The episodes the row stands for that the library holds, in order."
+    @spec episodes(t()) :: [MediaCentaur.Library.Episode.t()]
+    def episodes(%__MODULE__{episode: episode, later_episodes: later}), do: [episode | later]
+
+    @doc "The row's name (`EpisodeOrder.name_of/1`), or nil."
+    @spec name(t()) :: String.t() | nil
+    def name(%__MODULE__{} = row), do: row |> episodes() |> EpisodeOrder.name_of()
+
+    @doc "The length of every covered episode together; nil when one is unknown or not held."
+    @spec duration_seconds(t()) :: non_neg_integer() | nil
+    def duration_seconds(%__MODULE__{episode_count: count} = row) do
+      durations = for %{duration_seconds: seconds} when is_integer(seconds) <- episodes(row), do: seconds
+      if length(durations) == count, do: Enum.sum(durations)
+    end
   end
 
   defmodule Missing do

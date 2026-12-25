@@ -30,8 +30,9 @@ defmodule MediaCentaur.Playback.ProgressBroadcaster do
       (`MediaCentaur.Playback.MpvSession`), which knows the item that
       ticked but not a struct.
 
-  Both resolve, by `playable_item_id`, to the freshly-loaded record from
-  `progress_records` — the version that carries the synthesised
+  Both resolve, by `playable_item_id`, to the item's freshly-loaded
+  records in `progress_records` (one under each episode it covers) — the
+  version that carries the synthesised
   `:playable_item` subscribers need to key by container id
   (`ProgressRecords.progress_container_id/1`). Subscribers (LiveViews) use
   the result to keep their in-memory per-entity `progress_records` list
@@ -40,7 +41,7 @@ defmodule MediaCentaur.Playback.ProgressBroadcaster do
 
   The argument is **required** — there is deliberately no default. A
   silent `nil` default is what let the playback path ship a payload with
-  `changed_record: nil`, defeating the modal's in-memory merge. Making it
+  nothing changed, defeating the modal's in-memory merge. Making it
   required forces every caller to consciously state what changed; pass
   `nil` explicitly only when there genuinely is no single record (e.g. a
   bulk recomputation or an end-of-playback refresh).
@@ -58,7 +59,7 @@ defmodule MediaCentaur.Playback.ProgressBroadcaster do
           entity_id: entity_id,
           profile_id: profile_id,
           title_progress: title_progress,
-          changed_record: select_changed_record(progress_records, changed),
+          changed_records: select_changed_records(progress_records, changed),
           last_activity_at: DateTime.utc_now()
         })
 
@@ -67,31 +68,28 @@ defmodule MediaCentaur.Playback.ProgressBroadcaster do
     end
   end
 
-  # Resolve the caller's `changed` hint to the matching record from the
+  # Resolve the caller's `changed` hint to the item's records in the
   # freshly loaded `progress_records` list (each at its live offset, so a
   # tick is not read from the row its debounced flush has yet to write) by
-  # `playable_item_id` — unique
-  # within one profile's rows, and the list is one profile's
-  # (`(profile_id, playable_item_id)`, ADR-078). The list version carries
+  # `playable_item_id`. The list is one profile's, which has one row per
+  # item (ADR-078), listed under every episode the item covers. The list
+  # version carries
   # the synthesised `:playable_item`
   # subscribers key by container id; the caller's own record — whether a
   # raw `ProgressRecords.fetch_for_container/3` result with
   # `:playable_item` as `%Ecto.Association.NotLoaded{}`, or an in-memory
   # row from `Library.Progress.get/2` with `id: nil` — is unsuitable to
   # pass through directly, which is why we substitute rather than echo.
-  # Returns `nil` when no single record is implicated, or when the
+  # Returns `[]` when no single item is implicated, or when the
   # implicated row isn't in the list yet (e.g. a brand-new item whose
   # first persisted row hasn't landed).
-  defp select_changed_record(_records, nil), do: nil
+  defp select_changed_records(_records, nil), do: []
 
-  defp select_changed_record(records, %{playable_item_id: playable_item_id}),
-    do: find_by_playable_item_id(records, playable_item_id)
+  defp select_changed_records(records, %{playable_item_id: playable_item_id}),
+    do: select_changed_records(records, playable_item_id)
 
-  defp select_changed_record(records, playable_item_id) when is_binary(playable_item_id),
-    do: find_by_playable_item_id(records, playable_item_id)
-
-  defp find_by_playable_item_id(records, playable_item_id),
-    do: Enum.find(records, &(&1.playable_item_id == playable_item_id))
+  defp select_changed_records(records, playable_item_id) when is_binary(playable_item_id),
+    do: Enum.filter(records, &(&1.playable_item_id == playable_item_id))
 
   # Resolves the entity via the Library Detail ETS projection (ADR-041)
   # instead of `TypeResolver.resolve_container` + a full preload tree.

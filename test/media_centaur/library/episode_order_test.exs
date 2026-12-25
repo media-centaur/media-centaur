@@ -58,7 +58,7 @@ defmodule MediaCentaur.Library.EpisodeOrderTest do
       assert EpisodeOrder.items(build_entity(%{seasons: []})) == []
     end
 
-    test "an item covering two episodes is one item, named for its first episode" do
+    test "an item covering two episodes is one item, named for both" do
       assert [_five, item, _eight] = EpisodeOrder.items(two_part_entity())
 
       assert %EpisodeOrder.Item{
@@ -67,9 +67,17 @@ defmodule MediaCentaur.Library.EpisodeOrderTest do
                episode_number: 6,
                episode_count: 2,
                episode_ids: ["e6", "e7"],
-               name: "The Story (1)",
+               name: "The Story (1) / The Story (2)",
                content_url: "/tv/sample/S06E06-E07.mkv"
              } = item
+    end
+  end
+
+  describe "name_of/1" do
+    test "is the names of the episodes in order, passing over an unnamed one" do
+      assert EpisodeOrder.name_of([%{name: "One"}]) == "One"
+      assert EpisodeOrder.name_of([%{name: "One"}, %{name: nil}, %{name: "Three"}]) == "One / Three"
+      assert EpisodeOrder.name_of([%{name: nil}]) == nil
     end
   end
 

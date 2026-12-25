@@ -131,12 +131,12 @@ Every save broadcasts to `"playback:events"`:
   entity_id: entity_id,
   profile_id: profile_id,
   title_progress: title_progress,
-  changed_record: changed_record,
+  changed_records: changed_records,
   last_activity_at: last_activity_at
 }}
 ```
 
-`title_progress` is the `Library.TitleProgress` of the profile in the title after the save, and `changed_record` the item progress record that changed, when one did (`Playback.ProgressBroadcaster`, which reads both through `ProgressRecords.title_progress/2`). The detail page broadcasts the same event after a watched control.
+`title_progress` is the `Library.TitleProgress` of the profile in the title after the save, and `changed_records` the progress records of the item that changed: one, one under each episode for an item covering several, none when no single item changed (`Playback.ProgressBroadcaster`, which reads both through `ProgressRecords.title_progress/2`). The detail page broadcasts the same event after a watched control.
 
 State changes broadcast with entity_id and profile_id:
 

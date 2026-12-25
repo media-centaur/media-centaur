@@ -103,7 +103,7 @@ defmodule MediaCentaur.WatchHistory.RecorderTest do
         {:entity_progress_updated,
          %{
            entity_id: movie.id,
-           changed_record: progress,
+           changed_records: [progress],
            title_progress: nil,
            last_activity_at: DateTime.utc_now()
          }}

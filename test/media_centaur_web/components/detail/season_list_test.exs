@@ -106,6 +106,41 @@ defmodule MediaCentaurWeb.Components.Detail.SeasonListTest do
     end
   end
 
+  describe "the row of an item covering two episodes" do
+    test "is one row with its numbers, both names and one watched control, acting on its first episode" do
+      first = build_episode(%{episode_number: 6, name: "The Story (1)", duration_seconds: 1260})
+      second = build_episode(%{episode_number: 7, name: "The Story (2)", duration_seconds: 1260})
+
+      row = %EpisodeRow.Library{
+        episode: first,
+        later_episodes: [second],
+        episode_count: 2,
+        season_number: 1,
+        is_resume_target: false
+      }
+
+      html =
+        render_component(
+          &SeasonList.season_list/1,
+          assigns(%{seasons: [%{season_view() | items: [row]}]})
+        )
+
+      document = LazyHTML.from_fragment(html)
+      drawn = LazyHTML.query(document, "[data-role='episode-row']")
+
+      assert Enum.count(drawn) == 1
+      assert LazyHTML.attribute(drawn, "phx-value-id") == [first.id]
+
+      controls = LazyHTML.query(document, "[phx-click='toggle_watched']")
+      assert LazyHTML.attribute(controls, "phx-value-container-id") == [first.id]
+
+      text = LazyHTML.text(drawn)
+      assert text =~ "6–7"
+      assert text =~ "The Story (1) / The Story (2)"
+      assert text =~ "42m"
+    end
+  end
+
   describe "the missing episode row" do
     test "carries the download event and the episode's title and date" do
       html = render_component(&SeasonList.season_list/1, assigns(%{}))

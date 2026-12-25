@@ -231,7 +231,7 @@ defmodule MediaCentaur.TestFactory do
       end
 
     # Pure-function tests use the legacy FK key as the conceptual identity
-    # of the progress record. Since `LibraryProgress.merge_progress_record/2`
+    # of the progress record. Since `LibraryProgress.merge_progress_records/2`
     # keys solely on `:playable_item_id` (Phase 2 Task C), fall back to the
     # legacy id when no `:playable_item_id` was passed so each record retains
     # a stable, unique key.

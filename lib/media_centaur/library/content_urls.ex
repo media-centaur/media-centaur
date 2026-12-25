@@ -17,7 +17,7 @@ defmodule MediaCentaur.Library.ContentUrls do
   when no WatchedFile is linked — the same shape the dropped column
   carried. A leaf's `playable_items` are the items that cover it (for an
   episode, through `Library.EpisodeCoverage`), and the one it plays is
-  the first in `PlayableItems.in_choice_order/2` with a file; an episode
+  `PlayableItems.playing/3`'s answer; an episode
   is also stamped with that item's episode range
   (`range_first_episode_id`, `range_episode_count`). The playing file is the head of the preloaded list, because
   `required_preload/0` loads the files in `Library.Files.by_playing_order/1`. Containers recurse: `:seasons → :episodes` for
@@ -83,20 +83,10 @@ defmodule MediaCentaur.Library.ContentUrls do
   defp populate_season(season), do: season
 
   defp populate_leaf(%{playable_items: playable_items} = leaf) when is_list(playable_items) do
-    # A leaf with several items (cuts of a movie, or an episode that
-    # an earlier episode's range also reaches) plays the first in
-    # choice order that has a file.
-    playing =
-      playable_items
-      |> PlayableItems.in_choice_order(leaf.id)
-      |> Enum.find(
-        &match?(
-          %PlayableItem{watched_files: [%WatchedFile{file_path: path} | _]} when is_binary(path),
-          &1
-        )
-      )
+    file? =
+      &match?(%PlayableItem{watched_files: [%WatchedFile{file_path: path} | _]} when is_binary(path), &1)
 
-    stamp(leaf, playing)
+    stamp(leaf, PlayableItems.playing(playable_items, leaf.id, file?))
   end
 
   defp populate_leaf(%{playable_items: %Ecto.Association.NotLoaded{}} = leaf) do

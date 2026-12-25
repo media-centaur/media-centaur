@@ -73,11 +73,13 @@ defmodule MediaCentaur.Library.Views.Detail do
   alias MediaCentaur.Library.MediaFileAvailability
   alias MediaCentaur.Library.CollectionArtwork
   alias MediaCentaur.Library.Episode
+  alias MediaCentaur.Library.EpisodeCoverage
   alias MediaCentaur.Library.Image
   alias MediaCentaur.Library.Images
   alias MediaCentaur.Library.Movie
   alias MediaCentaur.Library.MovieSeries
   alias MediaCentaur.Library.PlayableItem
+  alias MediaCentaur.Library.PlayableItems
   alias MediaCentaur.Library.PresentableQueries
   alias MediaCentaur.Library.Season
   alias MediaCentaur.Library.TVSeries
@@ -1186,7 +1188,7 @@ defmodule MediaCentaur.Library.Views.Detail do
   end
 
   # Every lookup the shaping pass needs, gathered in a fixed number of
-  # queries — three down the season → episode → playable-item chain, then
+  # queries — three down the season → episode → covering-item chain, then
   # one each for extras and episode stills. Bounded: the query count does
   # not grow with the size of the series, only the row count does.
   defp load_season_graph(seasons) do
@@ -1202,17 +1204,21 @@ defmodule MediaCentaur.Library.Views.Detail do
 
     episode_ids = Enum.map(episodes, & &1.id)
 
-    playable_items =
+    coverage =
       Repo.all(
-        from(p in PlayableItem,
-          where: p.container_type == :episode and p.container_id in ^episode_ids
+        from(coverage in EpisodeCoverage,
+          join: item in PlayableItem,
+          on: item.id == coverage.playable_item_id,
+          where: coverage.episode_id in ^episode_ids,
+          select: {coverage.episode_id, item}
         )
       )
 
     %{
       episodes_by_season_id: Enum.group_by(episodes, & &1.season_id),
-      playable_item_by_episode_id: Map.new(playable_items, &{&1.container_id, &1}),
-      watched_files_by_playable_item_id: build_watched_files_map(playable_items),
+      items_by_episode_id: Enum.group_by(coverage, &elem(&1, 0), &elem(&1, 1)),
+      watched_files_by_playable_item_id:
+        coverage |> Enum.map(&elem(&1, 1)) |> Enum.uniq_by(& &1.id) |> build_watched_files_map(),
       extras_by_season_id: group_season_extras(season_ids),
       images_by_episode_id: group_episode_images(episode_ids)
     }
@@ -1263,7 +1269,7 @@ defmodule MediaCentaur.Library.Views.Detail do
   end
 
   defp shape_episode(episode, season_number, graph) do
-    playable_item = Map.get(graph.playable_item_by_episode_id, episode.id)
+    playable_item = item_of(episode, graph)
     files = watched_files_for(graph, playable_item)
 
     %DetailItem.Episode{
@@ -1277,11 +1283,24 @@ defmodule MediaCentaur.Library.Views.Detail do
       duration_seconds: episode.duration_seconds,
       present?: files != [],
       content_url: files |> List.first() |> file_path(),
+      range_first_episode_id: range_first_episode_id(playable_item),
       range_episode_count: range_episode_count(playable_item),
       images: Map.get(graph.images_by_episode_id, episode.id, []),
       cast_person_ids: episode.cast_person_ids || []
     }
   end
+
+  # The item an episode plays, or the first covering it when none has a
+  # file.
+  defp item_of(episode, graph) do
+    items = Map.get(graph.items_by_episode_id, episode.id, [])
+
+    PlayableItems.playing(items, episode.id, &(watched_files_for(graph, &1) != [])) ||
+      List.first(PlayableItems.in_choice_order(items, episode.id))
+  end
+
+  defp range_first_episode_id(%{container_id: id}), do: id
+  defp range_first_episode_id(nil), do: nil
 
   defp range_episode_count(%{episode_count: count}), do: count
   defp range_episode_count(nil), do: 1

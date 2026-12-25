@@ -252,12 +252,14 @@ defmodule MediaCentaurWeb.StatusLiveTest do
          %{
            entity_id: movie_id,
            title_progress: nil,
-           changed_record: %{
-             playable_item: %{container_type: :movie, container_id: movie_id},
-             playable_item_id: Ecto.UUID.generate(),
-             position_seconds: 800.0,
-             duration_seconds: 1000.0
-           },
+           changed_records: [
+             %{
+               playable_item: %{container_type: :movie, container_id: movie_id},
+               playable_item_id: Ecto.UUID.generate(),
+               position_seconds: 800.0,
+               duration_seconds: 1000.0
+             }
+           ],
            last_activity_at: DateTime.utc_now()
          }}
       )

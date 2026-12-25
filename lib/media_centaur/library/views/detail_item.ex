@@ -224,13 +224,16 @@ defmodule MediaCentaur.Library.Views.DetailItem do
     episode metadata only. `WatchProgress` is overlaid at the consumer.
 
     `:content_url` is the file path of the first linked `WatchedFile`
-    under the episode's `PlayableItem` — needed by `TitleProgress` (an
+    under the `PlayableItem` the episode plays, which for an episode
+    inside another item's range is that item — needed by `TitleProgress` (an
     episode with a file is in the ordered set) and the episode-list
     renderer to wire the play button.
 
-    `:range_episode_count` is how many episodes that `PlayableItem`
-    covers from this one on (1 unless it covers an episode range), so the
-    ordered set holds a range once (`Library.EpisodeOrder.items/1`).
+    `:range_first_episode_id` and `:range_episode_count` are the episode
+    range that `PlayableItem` covers: its first episode, which is this one
+    unless the range started earlier, and how many. The ordered set and
+    the episode list hold a range once by them
+    (`Library.EpisodeOrder.items/1`).
 
     `:images` carries per-episode `Library.Image` rows (typically a
     `"thumb"` for the episode-row render). Defaults to `[]` so consumers
@@ -255,6 +258,7 @@ defmodule MediaCentaur.Library.Views.DetailItem do
       :duration_seconds,
       :present?,
       :content_url,
+      :range_first_episode_id,
       range_episode_count: 1,
       images: [],
       cast_person_ids: []
@@ -271,6 +275,7 @@ defmodule MediaCentaur.Library.Views.DetailItem do
             duration_seconds: integer() | nil,
             present?: boolean() | nil,
             content_url: String.t() | nil,
+            range_first_episode_id: Ecto.UUID.t() | nil,
             range_episode_count: pos_integer(),
             images: [struct()],
             cast_person_ids: [integer()]
@@ -645,7 +650,7 @@ defmodule MediaCentaur.Library.Views.DetailItem do
       date_published: episode.date_published,
       duration_seconds: episode.duration_seconds,
       content_url: episode.content_url,
-      range_first_episode_id: episode.episode_id,
+      range_first_episode_id: episode.range_first_episode_id,
       range_episode_count: episode.range_episode_count,
       images: episode.images || [],
       cast_person_ids: episode.cast_person_ids || []

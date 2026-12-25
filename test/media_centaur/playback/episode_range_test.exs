@@ -61,7 +61,12 @@ defmodule MediaCentaur.Playback.EpisodeRangeTest do
   test "Play on the series starts the item, named by its range", context do
     assert {:ok, %{entry: entry}} = Resolver.resolve(owner_profile_id(), context.series.id)
 
-    assert %Entry{season_number: 6, episode_number: 6, episode_count: 2, episode_name: "The Story (1)"} =
+    assert %Entry{
+             season_number: 6,
+             episode_number: 6,
+             episode_count: 2,
+             episode_name: "The Story (1) / The Story (2)"
+           } =
              entry
 
     assert entry.episode_id == context.sixth.id

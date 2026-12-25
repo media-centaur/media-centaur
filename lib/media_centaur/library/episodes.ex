@@ -89,7 +89,7 @@ defmodule MediaCentaur.Library.Episodes do
   The same set `EpisodeOrder.ordered_items/1` reads off an entity view,
   and by the same walk: the query reads each episode's covering items
   that have a file, the one it plays is chosen by
-  `PlayableItems.in_choice_order/2`, and `EpisodeOrder` does the rest.
+  `PlayableItems.playing/3`, and `EpisodeOrder` does the rest.
   For callers holding ids and no view: the bulk read of title progress
   (`ProgressRecords.title_progresses/2`).
   """
@@ -141,11 +141,11 @@ defmodule MediaCentaur.Library.Episodes do
               {item.id, path}
             end)
 
-          [playing | _] =
+          playing =
             episode_rows
             |> Enum.map(&elem(&1, 4))
             |> Enum.uniq_by(& &1.id)
-            |> PlayableItems.in_choice_order(episode_id)
+            |> PlayableItems.playing(episode_id, &Map.has_key?(paths, &1.id))
 
           %{
             id: episode_id,

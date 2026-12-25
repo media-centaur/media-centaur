@@ -523,7 +523,7 @@ defmodule MediaCentaurWeb.LibraryLive do
          last_played_by_id,
          %{entity_id: entity_id, profile_id: profile_id} = event
        ) do
-    case last_played_after(last_played_by_id, entity_id, event.changed_record) do
+    case last_played_after(last_played_by_id, entity_id, List.first(event.changed_records)) do
       {:ok, updated} ->
         updated
 

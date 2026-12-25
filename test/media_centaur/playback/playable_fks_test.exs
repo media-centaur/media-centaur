@@ -87,7 +87,7 @@ defmodule MediaCentaur.Playback.PlayableFksTest do
                season_number: 1,
                episode_number: 1,
                episode_count: 2,
-               episode_name: "The Story (1)"
+               episode_name: "The Story (1) / The Story (2)"
              }
     end
 
