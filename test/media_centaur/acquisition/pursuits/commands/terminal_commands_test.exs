@@ -161,16 +161,15 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.TerminalCommandsTest do
     end
   end
 
-  describe "Exhaust.execute/1" do
+  describe "Exhaust.exhaust_unit/3" do
+    defp exhaust(pursuit, reason), do: Exhaust.exhaust_unit(pursuit, Units.single!(pursuit.id), reason)
+
     test "transitions to exhausted and records the event" do
       Phoenix.PubSub.subscribe(MediaCentaur.PubSub, Topics.acquisition_updates())
       pursuit = insert_active_pursuit()
 
       assert {:ok, %Pursuit{state: "exhausted"}} =
-               Exhaust.execute(%{
-                 pursuit_id: pursuit.id,
-                 reason: :max_attempts
-               })
+               exhaust(pursuit, :max_attempts)
 
       [event] = Repo.all(Event)
       assert event.kind == "pursuit_exhausted"
@@ -183,10 +182,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.TerminalCommandsTest do
       pursuit = create_pursuit(%{awaiting_decision_at: DateTime.utc_now(:second)})
 
       assert {:ok, %Pursuit{state: "exhausted"}} =
-               Exhaust.execute(%{
-                 pursuit_id: pursuit.id,
-                 reason: :no_alternatives
-               })
+               exhaust(pursuit, :no_alternatives)
 
       unit = Units.single!(pursuit.id)
       assert unit.state == "exhausted"
@@ -197,7 +193,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.TerminalCommandsTest do
       {pursuit, seeking} = create_pursuit_with_target(%{status: "seeking"})
 
       assert {:ok, %Pursuit{state: "exhausted"}} =
-               Exhaust.execute(%{pursuit_id: pursuit.id, reason: :max_attempts})
+               exhaust(pursuit, :max_attempts)
 
       assert Repo.get!(Target, seeking.id).status == "cancelled"
       assert Repo.get!(Target, seeking.id).cancelled_reason == "pursuit_exhausted"

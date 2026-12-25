@@ -600,7 +600,7 @@ defmodule MediaCentaur.Acquisition.Pursuits do
       indexer: release_value(target.release, :indexer_name),
       started_at: target.inserted_at,
       ended_at: target.cancelled_at || target.acquired_at,
-      detail: target.cancelled_detail,
+      detail: target.failure_reason,
       outcome: attempt_outcome(unit, target)
     }
   end
@@ -609,23 +609,8 @@ defmodule MediaCentaur.Acquisition.Pursuits do
   defp attempt_outcome(_unit, %Target{status: "succeeded"}), do: :landed
   defp attempt_outcome(_unit, %Target{status: "failed"}), do: :failed
 
-  defp attempt_outcome(_unit, %Target{status: "cancelled", cancelled_reason: reason}) do
-    cond do
-      reason == CancelReasons.pursuit_cancelled() ->
-        :abandoned
-
-      reason in [
-        CancelReasons.download_failed(),
-        CancelReasons.zero_seeders(),
-        CancelReasons.exhausted(),
-        CancelReasons.grab_refused()
-      ] ->
-        :failed
-
-      true ->
-        :stopped
-    end
-  end
+  defp attempt_outcome(_unit, %Target{status: "cancelled", cancelled_reason: reason}),
+    do: if(reason == CancelReasons.pursuit_cancelled(), do: :abandoned, else: :stopped)
 
   defp attempt_outcome(_unit, _target), do: :trying
 

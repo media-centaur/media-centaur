@@ -4,17 +4,17 @@ defmodule MediaCentaur.Acquisition.Pursuits.Watcher do
 
   Each tick:
 
-    1. Reads the current download-client queue snapshot once (consistent
-       across the whole pass).
-    2. For each active unit, builds a `Snapshot` and runs `Policy`, then
-       dispatches the resulting `Action` to the corresponding command.
-    3. Reconciles pursuits whose file already landed, and prunes the corpus.
+    1. For each active unit, builds a `Snapshot` and runs `Policy`, then
+       dispatches the resulting `Action` to the corresponding command. A
+       failed release is one decision about one target, dispatched once
+       however many units share it.
+    2. Reconciles pursuits whose file already landed, and prunes the corpus.
 
   A job carrying a `pursuit_id` is the pass that one pursuit is owed
-  outside the schedule: step 2 for its units alone. `Observations`
-  enqueues it with a fact that has no window to wait out (a problem in
-  the download's file list), because the download it condemns can finish
-  before the next scheduled tick.
+  outside the schedule: step 1 for its units alone. `Observations`
+  enqueues it with a fact that has no window to wait out: the release has
+  failed, and waiting for the next scheduled tick would only delay its
+  replacement.
 
   It *decides*; it does not *observe*. Observation runs on the download
   client's clock in `Pursuits.QueueListener` — every 10–30 s rather than every
@@ -37,17 +37,15 @@ defmodule MediaCentaur.Acquisition.Pursuits.Watcher do
   alias MediaCentaur.Acquisition.Pursuits.{LibraryReconciler, Policy, Snapshots}
 
   alias MediaCentaur.Acquisition.Pursuits.Commands.{
-    AutoCancel,
-    Exhaust,
+    FailTarget,
     RequestDecision
   }
 
-  alias MediaCentaur.Downloads.QueueMonitor
   alias MediaCentaur.Features
 
   # Cron is fixed at boot, so the job asks the flag (ADR-081): while the
-  # downloads feature is off the queue is not polled, and a
-  # policy pass over a stale queue would cancel downloads that are fine.
+  # downloads feature is off the queue is not polled, and a policy pass
+  # over stale observations would cancel downloads that are fine.
   @impl Oban.Worker
   def perform(job) do
     if Features.enabled?(:acquisition), do: watch(job), else: :ok
@@ -57,7 +55,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Watcher do
   defp watch(%Oban.Job{args: %{"pursuit_id" => pursuit_id}}) do
     Pursuits.list_active_units_with_context()
     |> Enum.filter(fn {pursuit, _unit, _target} -> pursuit.id == pursuit_id end)
-    |> decide(read_queue_state())
+    |> decide()
   end
 
   defp watch(_job) do
@@ -66,7 +64,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Watcher do
     # release_title per pursuit. Reduces the per-tick DB cost to a
     # constant handful of queries regardless of how many units are in
     # flight.
-    decide(Pursuits.list_active_units_with_context(), read_queue_state())
+    decide(Pursuits.list_active_units_with_context())
 
     # Safety-net for the PubSub-driven completion path — closes
     # pursuits whose file is already in the library but never got
@@ -80,50 +78,29 @@ defmodule MediaCentaur.Acquisition.Pursuits.Watcher do
     :ok
   end
 
-  defp decide(triples, queue) do
-    Enum.each(triples, fn {pursuit, unit, current_target} ->
-      snapshot = Snapshots.build(pursuit, unit, queue, current_target)
-      dispatch(Policy.evaluate(snapshot), pursuit, unit, snapshot)
+  defp decide(triples) do
+    triples
+    |> Enum.map(fn {pursuit, unit, target} ->
+      {Policy.evaluate(Snapshots.build(pursuit, unit, target)), pursuit, unit, target}
     end)
+    |> Enum.uniq_by(&subject/1)
+    |> Enum.each(&dispatch/1)
   end
 
-  defp dispatch(:no_action, _pursuit, _unit, _snapshot), do: :ok
+  # What a decision is about: a failed release is its target's, anything else
+  # is the unit's.
+  defp subject({{:fail_target, _reason}, _pursuit, _unit, target}), do: target.id
+  defp subject({_action, _pursuit, unit, _target}), do: unit.id
 
-  defp dispatch({:auto_cancel, reason, next}, pursuit, unit, snapshot) do
-    Log.info(
-      :acquisition,
-      "pursuit watcher dispatch — auto_cancel (#{reason}, #{next}) — #{pursuit.title}"
-    )
+  defp dispatch({:no_action, _pursuit, _unit, _target}), do: :ok
 
-    # `detail` is the client's own failure message (set for
-    # :download_failed, nil otherwise) — recorded on the auto_cancelled
-    # event so the timeline can say why the client gave up.
-    AutoCancel.execute(%{
-      pursuit_id: pursuit.id,
-      unit_id: unit.id,
-      reason: reason,
-      next: next,
-      detail: snapshot.download_failure_message
-    })
+  defp dispatch({{:fail_target, reason}, pursuit, _unit, target}) do
+    Log.info(:acquisition, "pursuit watcher dispatch — fail_target (#{reason}) — #{pursuit.title}")
+    FailTarget.execute(%{target_id: target.id, reason: reason})
   end
 
-  defp dispatch({:request_decision, prompt}, pursuit, unit, _snapshot) do
-    Log.info(
-      :acquisition,
-      "pursuit watcher dispatch — request_decision — #{pursuit.title}"
-    )
-
+  defp dispatch({{:request_decision, prompt}, pursuit, unit, _target}) do
+    Log.info(:acquisition, "pursuit watcher dispatch — request_decision — #{pursuit.title}")
     RequestDecision.execute(%{pursuit_id: pursuit.id, unit_id: unit.id, prompt: prompt})
-  end
-
-  defp dispatch({:exhaust, reason}, pursuit, unit, _snapshot) do
-    Log.info(:acquisition, "pursuit watcher dispatch — exhaust (#{reason}) — #{pursuit.title}")
-    Exhaust.execute(%{pursuit_id: pursuit.id, unit_id: unit.id, reason: reason})
-  end
-
-  defp read_queue_state do
-    QueueMonitor.snapshot()
-  rescue
-    _ -> :unknown
   end
 end

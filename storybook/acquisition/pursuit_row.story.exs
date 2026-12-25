@@ -82,7 +82,7 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PursuitRow do
                 row(:exhausted, "Movie A",
                   status: %CurrentAction{
                     verb: "Gave up",
-                    description: "Exhausted after 4 attempts.",
+                    description: "Gave up after 4 releases.",
                     severity: :error
                   }
                 )
@@ -541,7 +541,7 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PursuitRow do
                 row(:exhausted, "Movie A",
                   status: %CurrentAction{
                     verb: "Gave up",
-                    description: "Exhausted after 4 attempts.",
+                    description: "Gave up after 4 releases.",
                     severity: :error
                   }
                 ),

@@ -55,3 +55,21 @@ is one grab attempt of one release — per release, never per unit.
   watcher, view models — is per unit, so watcher work scales with unit
   count (bounded: composites are user-sized).
 * `partial` is a fifth pursuit state that every state filter must know.
+
+## Amendment 2026-12-25 — a release fails once, on its target
+
+The first consequence above made every command per unit. For a failure that was
+wrong: a target is one grab of one release, so a failed ten-episode pack was
+decided on and cancelled ten times.
+
+* **`FailTarget` acts on the target.** The target ends once, with one event, and
+  each live unit still pointing at it then searches again, gives up or keeps
+  waiting for a pick (`Policy.after_failure/2`). Swaps, picks and stalls stay
+  per unit.
+* **Observations live on the target**, stall and zero-seeder timestamps included.
+  Why the release failed is one of them (`Target.failure_reason`), saved from the
+  queue snapshot that shows it, and the policy pass follows at once.
+* **`attempt_count` is gone from the unit.** `tried_release_guids` lists every
+  release chosen for it, and its length is the count.
+* **A unit gives up only when a release fails**, never while its last one is
+  still downloading.

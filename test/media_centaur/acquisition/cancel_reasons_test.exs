@@ -21,7 +21,6 @@ defmodule MediaCentaur.Acquisition.CancelReasonsTest do
     :pursuit_cancelled,
     :pursuit_satisfied,
     :replaced_by_pick,
-    :replaced_by_user_pivot,
     :orphan_target,
     :exhausted,
     :download_failed,
@@ -67,8 +66,7 @@ defmodule MediaCentaur.Acquisition.CancelReasonsTest do
       for {reason, site} <- [
             {"pursuit_cancelled", "Commands.Cancel"},
             {"pursuit_satisfied", "Commands.Satisfy"},
-            {"replaced_by_pick", "Commands.PickTarget"},
-            {"replaced_by_user_pivot", "Commands.ChangeTarget"}
+            {"replaced_by_pick", "Commands.PickTarget"}
           ] do
         assert CancelReasons.valid?(reason), "#{site} writes #{reason}, not in the set"
       end
@@ -83,11 +81,11 @@ defmodule MediaCentaur.Acquisition.CancelReasonsTest do
       end
     end
 
-    test "policy auto-cancel reasons" do
-      # Commands.AutoCancel stores the Policy decision atom.
-      for atom <- [:download_failed, :zero_seeders] do
-        assert CancelReasons.valid?(CancelReasons.from_policy(atom)),
-               "Policy emits #{atom}, not in the set"
+    test "why a release failed" do
+      # Commands.FailTarget stores its caller's atom.
+      for atom <- [:download_failed, :zero_seeders, :grab_refused] do
+        assert CancelReasons.valid?(CancelReasons.for_failure(atom)),
+               "FailTarget writes #{atom}, not in the set"
       end
     end
   end

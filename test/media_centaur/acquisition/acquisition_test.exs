@@ -467,7 +467,6 @@ defmodule MediaCentaur.AcquisitionTest do
         assert [covered] = Units.covered_by(target.id)
         assert covered.id == unit.id
         assert unit.tried_release_guids == [guid]
-        assert unit.attempt_count == 1
       end
 
       # One pursuit_started, three release_picked events.

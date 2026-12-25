@@ -36,7 +36,6 @@
         "MediaCentaur.Acquisition.Plans.PlanUnit",
         "MediaCentaur.Acquisition.Pursuits",
         "MediaCentaur.Acquisition.Pursuits.Commands.Cancel",
-        "MediaCentaur.Acquisition.Pursuits.Commands.ChangeTarget",
         "MediaCentaur.Acquisition.Pursuits.Commands.RequestDecision",
         "MediaCentaur.Acquisition.Pursuits.Events",
         "MediaCentaur.Acquisition.Pursuits.InboundListener",

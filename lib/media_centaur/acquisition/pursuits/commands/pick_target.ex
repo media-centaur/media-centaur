@@ -26,8 +26,8 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.PickTarget do
      and clear `unit.awaiting_decision_at`.
   2. Write the picked release as a `grabbing` target covering those
      units, with its grab job (`Targets.start_grabbing/4`, which also
-     points each unit at it and records the pick as the unit's attempt,
-     so a later `ChangeTarget` won't re-suggest the release).
+     points each unit at it and records the release as tried, so it is
+     not suggested again).
   3. Record `user_decision_recorded` + `fallback_initiated` events.
   """
 

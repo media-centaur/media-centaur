@@ -209,15 +209,16 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatus do
         queue_item,
         location,
         %StatusContext{} = context,
-        _fold
+        %Fold{} = fold
       ) do
     stage = Stage.of(target, queue_item, location, context)
 
     cond do
-      awaiting_decision?(unit) -> decision_action()
+      awaiting_decision?(unit) -> decision_action(target)
       held_before_the_search?(stage, context) -> held_action(context.held_integration)
       handoff_outage?(stage, target) -> outage_action(target)
       stage == :at_client -> at_client_action(queue_item)
+      stage == :seeking -> searching_action(target, fold)
       true -> stage_action(stage, target, unit)
     end
   end
@@ -236,10 +237,19 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatus do
   end
 
   defp gave_up_description(_pursuit, unit, %Fold{wanted: wanted}) when wanted <= 1,
-    do: "Gave up after #{(unit && unit.attempt_count) || 0} attempts."
+    do: "Gave up after #{releases(unit)}."
 
   defp gave_up_description(pursuit, _unit, %Fold{} = fold),
     do: "None of the #{fold.wanted} #{things(pursuit, fold.wanted)} landed." <> tried_sentence(fold)
+
+  defp releases(nil), do: "0 releases"
+
+  defp releases(%Unit{} = unit) do
+    case Unit.releases_tried(unit) do
+      1 -> "1 release"
+      n -> "#{n} releases"
+    end
+  end
 
   defp cancelled_description(_pursuit, %Fold{wanted: wanted}) when wanted <= 1,
     do: "This download was cancelled."
@@ -312,17 +322,22 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatus do
 
   defp handoff_outage?(_stage, _target), do: false
 
-  defp decision_action do
+  defp decision_action(target) do
     {
       %CurrentAction{
         verb: "Decision needed",
-        description: "Pick a release below.",
+        description: decision_description(target),
         severity: :warning
       },
       %NextStep{description: "Use the decision card below to pick or skip."},
       [:cancel]
     }
   end
+
+  defp decision_description(%Target{status: "failed", failure_reason: reason}) when is_binary(reason),
+    do: "The last release failed: #{reason}. Pick another below."
+
+  defp decision_description(_target), do: "Pick a release below."
 
   # Held before the search: no clock, because it resumes on recovery rather
   # than on a timer, and no decision to request — that would need the same
@@ -353,6 +368,18 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatus do
     }
   end
 
+  defp searching_action(%Target{} = target, %Fold{last_failure: last_failure}) do
+    {
+      %CurrentAction{
+        verb: "Searching",
+        description: after_failure(last_failure) <> searching_description(target),
+        severity: :info
+      },
+      %NextStep{description: "Trying expanded queries — will pick the best match or snooze."},
+      [:cancel, :request_decision]
+    }
+  end
+
   defp stage_action(:no_target, _target, _unit) do
     {
       %CurrentAction{
@@ -361,18 +388,6 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatus do
         severity: :warning
       },
       nil,
-      [:cancel, :request_decision]
-    }
-  end
-
-  defp stage_action(:seeking, %Target{} = target, _unit) do
-    {
-      %CurrentAction{
-        verb: "Searching",
-        description: searching_description(target),
-        severity: :info
-      },
-      %NextStep{description: "Trying expanded queries — will pick the best match or snooze."},
       [:cancel, :request_decision]
     }
   end
@@ -494,6 +509,11 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatus do
   defp searching_description(%Target{next_attempt_at: %DateTime{} = at, attempt_count: n}),
     do: "Next attempt #{Format.relative_in(at)} (attempt #{n + 1})."
 
+  # A search that replaces a failed release says so first; otherwise the page
+  # reads as if nothing had been tried.
+  defp after_failure(nil), do: ""
+  defp after_failure(reason), do: "The last release failed: #{reason}. "
+
   # No attempt number: an outage does not charge one, so counting would
   # contradict the row.
   defp outage_description(%Target{next_attempt_at: nil}),
@@ -598,10 +618,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatus do
         description: "#{qi.download_client || "Download client"}: #{message}",
         severity: :error
       },
-      %NextStep{
-        description:
-          "A different release will be tried automatically — open #{qi.download_client || "your download client"} for the job log."
-      },
+      %NextStep{description: "A different release will be tried automatically."},
       [:cancel, :request_decision]
     }
   end

@@ -138,6 +138,9 @@ defmodule MediaCentaur.Acquisition.ViewModels.UnitBoardTest do
 
       assert Row.outcome_line(row(state: :cancelled)) == "Cancelled"
 
+      waiting = row(state: :active, awaiting_decision?: true, attempts: [failed()], attempt_count: 1)
+      assert Row.outcome_line(waiting) == "Needs a pick · 1 release failed"
+
       assert Row.outcome_line(row(state: :active, awaiting_decision?: true, attempt_count: 5)) ==
                "Needs a pick"
     end
@@ -168,6 +171,23 @@ defmodule MediaCentaur.Acquisition.ViewModels.UnitBoardTest do
   end
 
   describe "fold/1" do
+    test "carries why the latest failed release failed" do
+      at = fn minute, detail ->
+        %{
+          failed(detail)
+          | target_id: detail,
+            ended_at: DateTime.new!(~D[2026-01-01], Time.new!(12, minute, 0))
+        }
+      end
+
+      stopped = %{at.(9, "Stopped by a person") | outcome: :stopped}
+
+      rows = [row(attempts: [at.(1, "First")]), row(attempts: [stopped, at.(5, "Second")])]
+
+      assert Fold.from_rows(rows).last_failure == "Second"
+      assert Fold.from_rows([row(attempts: [stopped])]).last_failure == nil
+    end
+
     test "counts the rows by word, and a pack covering three rows is one release tried" do
       pack = %Attempt{target_id: "t-pack", release_title: "Sample.Show.S04.1080p", outcome: :landed}
 

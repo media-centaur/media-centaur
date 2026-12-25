@@ -4,137 +4,62 @@ defmodule MediaCentaur.Acquisition.Pursuits.WatcherTest do
   import MediaCentaur.TestFactory
 
   alias MediaCentaur.Acquisition.Pursuits.{Event, Pursuit, Units, Watcher}
-  alias MediaCentaur.Acquisition.Target
-  alias MediaCentaur.Downloads.QueueItem
 
-  # Attempt overrides (attempt_count, inserted_at) land on the unit — the
-  # thread carrier the Policy loop reads (ADR-055). Observation windows land
-  # on the target, where `Pursuits.Observations` writes them.
   defp insert_pursuit(overrides) do
-    pursuit_overrides =
-      Map.merge(
-        %{
-          attempt_count: 0,
-          inserted_at: DateTime.utc_now(:second)
-        },
-        overrides
-      )
-
-    {pursuit, _target} = create_pursuit_with_target(Map.delete(pursuit_overrides, :inserted_at))
-
-    unit_overrides =
-      Map.take(pursuit_overrides, [:attempt_count, :inserted_at])
-
-    pursuit.id
-    |> Units.single!()
-    |> force_attrs(unit_overrides)
-
+    {pursuit, _target} = create_pursuit_with_target(overrides)
     pursuit
   end
 
-  # Names the release on the pursuit's existing current target. Inserting a
-  # second target here would discard the observation windows the fixture just
-  # set on the first one — and a pursuit does not get a new attempt merely
-  # because we name the release it is chasing.
-  defp set_current_target_release(pursuit, release_title) do
-    pursuit.id
-    |> Units.single!()
-    |> then(&Repo.get!(Target, &1.current_target_id))
-    |> force_attrs(status: "acquired", release_title: release_title)
-  end
+  @release "Sample.Show.S01E01.1080p.WEB-DL"
 
-  defp seed_queue(items) do
-    :persistent_term.put(
-      {MediaCentaur.Downloads.QueueMonitor, :state},
-      %MediaCentaur.Downloads.QueueState{
-        items: items,
-        last_successful_poll_at: DateTime.utc_now()
-      }
-    )
-  end
+  defp downloading(overrides \\ %{}),
+    do: insert_pursuit(Map.merge(%{status: "acquired", release_title: @release}, overrides))
 
-  defp queue_item(title, opts) do
-    %QueueItem{
-      id: "torrent-#{title}",
-      title: title,
-      state: Keyword.get(opts, :state, :downloading),
-      health: Keyword.get(opts, :health),
-      failure_message: Keyword.get(opts, :failure_message),
-      status: nil
-    }
+  defp events(pursuit, kind) do
+    Event
+    |> Ecto.Query.where(pursuit_id: ^pursuit.id, kind: ^kind)
+    |> Repo.all()
   end
 
   describe "perform/1" do
-    test "exhausts pursuits that meet the exhaustion criteria" do
-      # 4 attempts → Policy returns {:exhaust, :max_attempts}
-      old_pursuit =
-        insert_pursuit(%{
-          attempt_count: 4,
-          inserted_at: DateTime.add(DateTime.utc_now(:second), -7, :day)
-        })
-
-      # 0 attempts, fresh → Policy returns :no_action
-      fresh_pursuit = insert_pursuit(%{attempt_count: 0})
+    # Regression: a unit whose count had reached the limit was given up on the
+    # next tick, dropping its fourth release while it was downloading.
+    test "a fourth release that is downloading is left to finish" do
+      pursuit = downloading(%{tried_release_guids: ~w(a b c d)})
 
       assert :ok = Watcher.perform(%Oban.Job{args: %{}})
 
-      assert Repo.get!(Pursuit, old_pursuit.id).state == "exhausted"
-      assert Repo.get!(Pursuit, fresh_pursuit.id).state == "active"
-
-      old_events =
-        Event
-        |> Ecto.Query.where(pursuit_id: ^old_pursuit.id)
-        |> Repo.all()
-
-      assert Enum.any?(old_events, &(&1.kind == "pursuit_exhausted"))
+      assert Repo.get!(Pursuit, pursuit.id).state == "active"
+      assert events(pursuit, "pursuit_exhausted") == []
     end
 
     test "Downloads off: the tick judges nothing (ADR-081)" do
-      old_pursuit =
-        insert_pursuit(%{
-          attempt_count: 4,
-          inserted_at: DateTime.add(DateTime.utc_now(:second), -7, :day)
-        })
+      pursuit = downloading(%{failure_reason: "Aborted, cannot be completed"})
 
       MediaCentaur.Features.set(:acquisition, false)
 
       assert :ok = Watcher.perform(%Oban.Job{args: %{}})
-      assert Repo.get!(Pursuit, old_pursuit.id).state == "active"
+      assert events(pursuit, "auto_cancelled") == []
     end
 
     test "skips terminal-state pursuits entirely" do
-      pursuit = insert_pursuit(%{attempt_count: 4})
-
+      pursuit = downloading(%{failure_reason: "Aborted, cannot be completed"})
       force_state(pursuit, "satisfied")
 
       assert :ok = Watcher.perform(%Oban.Job{args: %{}})
 
       assert Repo.get!(Pursuit, pursuit.id).state == "satisfied"
-
-      events =
-        Event
-        |> Ecto.Query.where(pursuit_id: ^pursuit.id)
-        |> Repo.all()
-
-      assert events == []
+      assert events(pursuit, "auto_cancelled") == []
     end
 
     test "is idempotent across runs" do
-      old_pursuit =
-        insert_pursuit(%{
-          attempt_count: 4,
-          inserted_at: DateTime.add(DateTime.utc_now(:second), -7, :day)
-        })
+      pursuit =
+        downloading(%{failure_reason: "Aborted, cannot be completed", tried_release_guids: ~w(a b c d)})
 
       assert :ok = Watcher.perform(%Oban.Job{args: %{}})
       assert :ok = Watcher.perform(%Oban.Job{args: %{}})
 
-      events =
-        Event
-        |> Ecto.Query.where(pursuit_id: ^old_pursuit.id, kind: "pursuit_exhausted")
-        |> Repo.all()
-
-      assert length(events) == 1
+      assert [_one] = events(pursuit, "pursuit_exhausted")
     end
 
     test "returns :ok when there are no active pursuits" do
@@ -172,108 +97,62 @@ defmodule MediaCentaur.Acquisition.Pursuits.WatcherTest do
       assert length(satisfied_events) == 1
     end
 
-    test "queue shows persistent stall past window → pursuit awaiting_decision_at set" do
-      release = "Sample.Movie.2024.1080p.WEB-DL"
-
+    test "persistent stall past window → the unit awaits a decision" do
       pursuit =
-        insert_pursuit(%{
-          stall_first_seen_at: DateTime.add(DateTime.utc_now(:second), -25 * 3600)
-        })
-
-      set_current_target_release(pursuit, release)
-      seed_queue([queue_item(release, state: :downloading, health: :soft_stall)])
+        downloading(%{stall_first_seen_at: DateTime.add(DateTime.utc_now(:second), -25 * 3600)})
 
       assert :ok = Watcher.perform(%Oban.Job{args: %{}})
 
-      refreshed = Repo.get!(Pursuit, pursuit.id)
-      assert refreshed.state == "active"
+      assert Repo.get!(Pursuit, pursuit.id).state == "active"
       assert %DateTime{} = Units.single!(pursuit.id).awaiting_decision_at
-
-      events =
-        Event
-        |> Ecto.Query.where(pursuit_id: ^pursuit.id, kind: "user_decision_requested")
-        |> Repo.all()
-
-      assert length(events) == 1
+      assert [_one] = events(pursuit, "user_decision_requested")
     end
 
-    test "queue shows persistent zero-seeders past window → pursuit auto-pivoted" do
-      # Watcher dispatch wiring only — AutoCancelTest covers the full
-      # auto-pivot contract. Oban runs in manual mode so the
-      # freshly-enqueued PursueTarget doesn't immediately hit Prowlarr.
-      release = "Sample.Movie.2024.2160p.UHD"
-
+    # Dispatch wiring only — FailTargetTest covers what the command does.
+    test "persistent zero-seeders past window → the release fails" do
       pursuit =
-        insert_pursuit(%{
+        downloading(%{
           zero_seeders_first_seen_at: DateTime.add(DateTime.utc_now(:second), -7 * 3600),
           stall_first_seen_at: DateTime.add(DateTime.utc_now(:second), -7 * 3600)
         })
 
-      set_current_target_release(pursuit, release)
-      seed_queue([queue_item(release, state: :stalled, health: :frozen)])
+      assert :ok = Watcher.perform(%Oban.Job{args: %{}})
 
-      Oban.Testing.with_testing_mode(:manual, fn ->
-        assert :ok = Watcher.perform(%Oban.Job{args: %{}})
-      end)
-
-      events =
-        Event
-        |> Ecto.Query.where(pursuit_id: ^pursuit.id, kind: "auto_cancelled")
-        |> Repo.all()
-
-      assert length(events) == 1
+      assert [event] = events(pursuit, "auto_cancelled")
+      assert event.payload["reason"] == "zero_seeders"
       assert Repo.get!(Pursuit, pursuit.id).state == "active"
     end
 
-    test "client-reported terminal failure → auto-pivot records the client's message on the event" do
-      release = "Sample.Show.S01E01.1080p.WEB-DL"
-      pursuit = insert_pursuit(%{})
-      set_current_target_release(pursuit, release)
+    # Regression: a failed 10-episode pack was decided on, and cancelled, once
+    # per episode.
+    test "a failed pack is one failure, with the client's words" do
+      pursuit = downloading()
 
-      seed_queue([
-        queue_item(release,
-          state: :error,
-          failure_message: "Repair failed, not enough repair blocks"
-        )
-      ])
+      create_covering_target(
+        pursuit,
+        [Units.single!(pursuit.id) | Enum.map(1..2, &create_pursuit_unit(pursuit, %{position: &1}))],
+        %{status: "acquired", failure_reason: "Repair failed, not enough repair blocks"}
+      )
 
-      Oban.Testing.with_testing_mode(:manual, fn ->
-        assert :ok = Watcher.perform(%Oban.Job{args: %{}})
-      end)
+      assert :ok = Watcher.perform(%Oban.Job{args: %{"pursuit_id" => pursuit.id}})
 
-      [event] =
-        Event
-        |> Ecto.Query.where(pursuit_id: ^pursuit.id, kind: "auto_cancelled")
-        |> Repo.all()
-
+      assert [event] = events(pursuit, "auto_cancelled")
       assert event.payload["reason"] == "download_failed"
       assert event.payload["detail"] == "Repair failed, not enough repair blocks"
       assert Repo.get!(Pursuit, pursuit.id).state == "active"
     end
 
-    test "a failure that spends the last attempt gives the unit up instead of grabbing again" do
-      release = "Sample.Show.S01E01.1080p.WEB-DL"
-      pursuit = insert_pursuit(%{attempt_count: 3})
-      set_current_target_release(pursuit, release)
+    test "a pass owed to one pursuit leaves the others alone" do
+      owed = downloading()
+      other = downloading(%{tmdb_id: "999", failure_reason: "Aborted, cannot be completed"})
 
-      seed_queue([queue_item(release, state: :error, failure_message: "Aborted, cannot be completed")])
+      assert :ok = Watcher.perform(%Oban.Job{args: %{"pursuit_id" => owed.id}})
 
-      Oban.Testing.with_testing_mode(:manual, fn ->
-        assert :ok = Watcher.perform(%Oban.Job{args: %{}})
-      end)
-
-      assert Repo.get!(Pursuit, pursuit.id).state == "exhausted"
+      assert events(other, "auto_cancelled") == []
     end
 
-    test "a closed observation window is no action — the Watcher decides, it does not observe" do
-      # Closing the window on recovery is `Observations`' job, on the queue
-      # snapshot's clock; by the time the Watcher runs there is simply nothing
-      # open to act on.
-      release = "Sample.Movie.2024.1080p.WEB-DL"
-      pursuit = insert_pursuit(%{})
-
-      set_current_target_release(pursuit, release)
-      seed_queue([queue_item(release, state: :downloading, health: :healthy)])
+    test "a healthy download is no action — the Watcher decides, it does not observe" do
+      pursuit = downloading()
 
       assert :ok = Watcher.perform(%Oban.Job{args: %{}})
 

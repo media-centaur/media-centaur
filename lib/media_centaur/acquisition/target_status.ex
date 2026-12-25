@@ -38,9 +38,8 @@ defmodule MediaCentaur.Acquisition.TargetStatus do
   `acquired` sits in `:terminal_success` because the search half of the
   worker's job has succeeded — Prowlarr accepted the release and the
   download client has it. The pursuit is now waiting for the file to
-  land; if it doesn't, the user can `ChangeTarget` (which moves the
-  target to `:failed` and starts a new one), so the row is still
-  considered rearmable.
+  land; if the download fails, `FailTarget` moves the target to
+  `:failed`, so the row is still considered rearmable.
 
   `succeeded` is the *file-landed* terminal — no further attempts are
   ever made.

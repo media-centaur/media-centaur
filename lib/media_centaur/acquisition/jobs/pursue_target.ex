@@ -427,16 +427,21 @@ defmodule MediaCentaur.Acquisition.Jobs.PursueTarget do
       :ok ->
         quality_label = Quality.label(result.quality)
 
-        {:ok, updated} =
-          Repo.update(
-            Target.acquire_changeset(
-              target,
-              quality_label,
-              result.title,
-              result.guid,
-              InfoHash.resolve(result)
-            )
+        acquisition =
+          Target.acquire_changeset(
+            target,
+            quality_label,
+            result.title,
+            result.guid,
+            InfoHash.resolve(result)
           )
+
+        # The release and the unit's record of having tried it are one fact.
+        {:ok, updated} =
+          Repo.transaction(fn ->
+            {:ok, _unit} = Repo.update(Unit.record_release_changeset(unit, result.guid))
+            Repo.update!(acquisition)
+          end)
 
         broadcast(%TargetEvents.Acquired{target: updated})
 

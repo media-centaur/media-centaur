@@ -17,14 +17,12 @@ defmodule MediaCentaur.Acquisition.Target do
                 └─► cancelled
 
       seeking ─┬─► acquired  (Prowlarr accepted the release)
-               ├─► failed    (max attempts reached without success,
-               │              or the file never materialised at the
-               │              download client and the user pivoted)
+               ├─► failed    (max attempts reached without success)
                └─► cancelled (item removed, file appeared in library,
                               or user disabled)
 
       acquired ─┬─► succeeded (file landed in the library)
-                ├─► failed    (user pivots via ChangeTarget)
+                ├─► failed    (the release cannot become a library file)
                 └─► cancelled (user cancels the specific target)
 
   Terminal states: `succeeded`, `failed`, `cancelled`. The
@@ -98,9 +96,11 @@ defmodule MediaCentaur.Acquisition.Target do
     field :last_attempt_outcome, :string
     field :cancelled_at, :utc_datetime
     field :cancelled_reason, :string
-    # The download client's own words for why the release was abandoned
-    # (SABnzbd's fail message); nil when the client gave none.
-    field :cancelled_detail, :string
+    # Why this release cannot become a library file: the download client's own
+    # words (SABnzbd's fail message), or what is wrong with the torrent's file
+    # list (`Acquisition.DeliveredFiles`). Written once by
+    # `Pursuits.Observations`, on the snapshot that shows it.
+    field :failure_reason, :string
     field :origin, :string, default: "auto"
     field :prowlarr_guid, :string
     # The release chosen for a `grabbing` target (`SearchResult.to_map/1`),
@@ -133,11 +133,9 @@ defmodule MediaCentaur.Acquisition.Target do
     field :stall_first_seen_at, :utc_datetime
     field :zero_seeders_first_seen_at, :utc_datetime
 
-    # The one look at the torrent's file list (`Acquisition.DeliveredFiles`):
-    # when it was taken, and what was wrong, if anything. Write-once — a
-    # torrent's files do not change.
+    # When the torrent's file list was looked at. Write-once — a torrent's
+    # files do not change.
     field :files_checked_at, :utc_datetime
-    field :files_problem, :string
 
     timestamps()
   end
@@ -195,10 +193,25 @@ defmodule MediaCentaur.Acquisition.Target do
       ) do
     changeset
     |> put_change(:files_checked_at, now)
-    |> put_change(:files_problem, problem)
+    |> failure_changeset(problem)
   end
 
   def files_changeset(%Ecto.Changeset{} = changeset, %DateTime{}, _problem), do: changeset
+
+  @doc """
+  Records why the release cannot become a library file, on top of an
+  in-progress observation changeset. Write-once, and only for a download the
+  app is still waiting on: a target that has ended keeps the ending it had.
+  `nil` records nothing.
+  """
+  @spec failure_changeset(Ecto.Changeset.t(), String.t() | nil) :: Ecto.Changeset.t()
+  def failure_changeset(
+        %Ecto.Changeset{data: %__MODULE__{status: "acquired", failure_reason: nil}} = changeset,
+        reason
+      )
+      when is_binary(reason), do: put_change(changeset, :failure_reason, reason)
+
+  def failure_changeset(%Ecto.Changeset{} = changeset, _reason), do: changeset
 
   @doc """
   Opens, holds or clears the observation windows `Pursuits.Policy` decides on,

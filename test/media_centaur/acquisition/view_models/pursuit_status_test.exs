@@ -26,7 +26,6 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatusTest do
       id: "u-1",
       pursuit_id: "p-1",
       state: "active",
-      attempt_count: 0,
       tried_release_guids: []
     }
 
@@ -392,6 +391,33 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatusTest do
     end
   end
 
+  describe "derive/7 — after a release has failed" do
+    @reason "Aborted, cannot be completed"
+
+    test "the search for another says why the last one failed" do
+      fold = %Fold{wanted: 1, trying: 1, last_failure: @reason}
+
+      {action, _next, _actions} =
+        derive(pursuit(:active), unit(), target(:seeking), nil, :none, context(), fold)
+
+      assert action.verb == "Searching"
+      assert action.description =~ "The last release failed: #{@reason}."
+      assert action.description =~ "Looking for an acceptable release"
+    end
+
+    # Regression: a pending pick replaced the failure, so the page asked for
+    # a pick without saying that the download had failed.
+    test "a pending pick says why the release failed" do
+      failed = target(:failed, %{failure_reason: @reason})
+      waiting = unit(%{awaiting_decision_at: @now})
+
+      {action, _next, _actions} = derive(pursuit(:active), waiting, failed, nil)
+
+      assert action.verb == "Decision needed"
+      assert action.description == "The last release failed: #{@reason}. Pick another below."
+    end
+  end
+
   describe "derive/7 — location-aware post-download stage" do
     test "acquired + no queue + :in_review -> In review (no release picker)" do
       {action, next, actions} =
@@ -735,9 +761,14 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatusTest do
       assert done.description == "File landed and identity verified."
 
       {gave_up, _, _} =
-        derive(pursuit(:exhausted), unit(%{state: "exhausted", attempt_count: 4}), target(:failed), nil)
+        derive(
+          pursuit(:exhausted),
+          unit(%{state: "exhausted", tried_release_guids: ~w(a b c d)}),
+          target(:failed),
+          nil
+        )
 
-      assert gave_up.description == "Gave up after 4 attempts."
+      assert gave_up.description == "Gave up after 4 releases."
 
       {cancelled, _, _} = derive(pursuit(:cancelled), unit(%{state: "cancelled"}), nil, nil)
       assert cancelled.description == "This download was cancelled."

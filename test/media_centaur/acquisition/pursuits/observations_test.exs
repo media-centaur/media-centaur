@@ -63,7 +63,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.ObservationsTest do
       observed = Observations.observe!(pursuit, target, [torrent()], @now)
 
       assert observed.files_checked_at == @now
-      assert observed.files_problem == "The download contains no video file (1 file: .rar)."
+      assert observed.failure_reason == "The download contains no video file (1 file: .rar)."
     end
 
     test "a torrent with a video file is checked once and has no problem", %{stub_files: stub_files} do
@@ -71,7 +71,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.ObservationsTest do
       stub_files.([%{"name" => "Sample.Release.2024.1080p-GRP.mkv", "size" => 4_000_000_000}])
 
       observed = Observations.observe!(pursuit, target, [torrent()], @now)
-      assert {observed.files_checked_at, observed.files_problem} == {@now, nil}
+      assert {observed.files_checked_at, observed.failure_reason} == {@now, nil}
       assert_received {:asked, "/api/v2/torrents/files"}
 
       Observations.observe!(pursuit, observed, [torrent()], DateTime.add(@now, 30, :second))
@@ -91,7 +91,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.ObservationsTest do
       stub_files.([%{"name" => "Sample.Release.2024.1080p-GRP.mkv", "size" => 4_000_000_000}])
       known = Observations.observe!(pursuit, unknown, [torrent()], later)
 
-      assert {known.files_checked_at, known.files_problem} == {later, nil}
+      assert {known.files_checked_at, known.failure_reason} == {later, nil}
     end
 
     test "a recorded problem owes the pursuit a policy pass now, not at the next cron tick", %{
@@ -106,7 +106,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.ObservationsTest do
 
       observed = Observations.observe!(pursuit, target, [torrent()], @now)
 
-      assert observed.files_problem ==
+      assert observed.failure_reason ==
                "The download contains an executable file (Sample.Release.2024.1080p-GRP.exe)."
 
       assert_enqueued(worker: Watcher, args: %{"pursuit_id" => pursuit.id})
@@ -129,6 +129,79 @@ defmodule MediaCentaur.Acquisition.Pursuits.ObservationsTest do
 
       assert observed.files_checked_at == nil
       refute_received {:asked, _path}
+    end
+  end
+
+  describe "observe!/4 — a failure the client declares" do
+    @failed %{
+      id: "SABnzbd_nzo_1",
+      protocol: :usenet,
+      state: :error,
+      failure_message: "Aborted, cannot be completed"
+    }
+
+    # Regression: SABnzbd's failure was only read from the live queue on the
+    # 15-minute tick, so a pack that failed in two seconds sat for eight
+    # minutes reading "In progress".
+    test "is saved on the target and owes the pursuit a policy pass now" do
+      {pursuit, target} = pursuit_with_target()
+
+      observed = Observations.observe!(pursuit, target, [queue_item(@failed)], @now)
+
+      assert observed.failure_reason == "Aborted, cannot be completed"
+      assert_enqueued(worker: Watcher, args: %{"pursuit_id" => pursuit.id})
+    end
+
+    test "is saved once, however many snapshots show it" do
+      {pursuit, target} = pursuit_with_target()
+
+      observed = Observations.observe!(pursuit, target, [queue_item(@failed)], @now)
+      Observations.observe!(pursuit, observed, [queue_item(@failed)], DateTime.add(@now, 30, :second))
+
+      assert [_one] = all_enqueued(worker: Watcher)
+    end
+
+    test "an error without the client's words is ambiguous and saves nothing" do
+      {pursuit, target} = pursuit_with_target()
+
+      observed = Observations.observe!(pursuit, target, [queue_item(%{state: :error})], @now)
+
+      assert observed.failure_reason == nil
+      refute_enqueued(worker: Watcher)
+    end
+
+    test "a target that has already ended is not marked failed" do
+      {pursuit, target} = pursuit_with_target(%{status: "cancelled"})
+
+      observed = Observations.observe!(pursuit, target, [queue_item(@failed)], @now)
+
+      assert observed.failure_reason == nil
+      refute_enqueued(worker: Watcher)
+    end
+
+    # A usenet grab has no hash, so it pairs by name until its job id is
+    # known; a repost carries the same name as the job that just failed.
+    test "the failed job is not taken for a replacement of the same name" do
+      {pursuit, _failed} =
+        pursuit_with_target(%{
+          status: "failed",
+          torrent_hash: "SABnzbd_nzo_1",
+          failure_reason: "Aborted"
+        })
+
+      replacement =
+        create_covering_target(pursuit, [create_pursuit_unit(pursuit, %{position: 1})], %{
+          status: "acquired",
+          release_title: @release
+        })
+
+      new_job = queue_item(%{id: "SABnzbd_nzo_2", protocol: :usenet})
+
+      assert Observations.observe!(pursuit, replacement, [queue_item(@failed)], @now) == replacement
+
+      observed = Observations.observe!(pursuit, replacement, [queue_item(@failed), new_job], @now)
+      assert observed.torrent_hash == "SABnzbd_nzo_2"
+      assert observed.failure_reason == nil
     end
   end
 

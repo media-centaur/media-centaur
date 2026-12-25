@@ -136,6 +136,6 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PursuitGroup do
     do: "Looking for an acceptable release (attempt #{attempt})."
 
   defp description_for("Decision needed", _), do: "Pick a release below."
-  defp description_for("Gave up", _), do: "Exhausted after 4 attempts."
+  defp description_for("Gave up", _), do: "Gave up after 4 releases."
   defp description_for(_, _), do: ""
 end

@@ -45,7 +45,6 @@ defmodule MediaCentaur.Acquisition do
       Pursuits,
       Pursuits.Throughput,
       Pursuits.Commands.Cancel,
-      Pursuits.Commands.ChangeTarget,
       Pursuits.Commands.RequestDecision,
       Pursuits.Events,
       Pursuits.InboundListener,
@@ -380,7 +379,7 @@ defmodule MediaCentaur.Acquisition do
   and the user's typed query, and the release as a `grabbing` target
   (`StartFromPick`); `Jobs.GrabTarget` performs the grab. Broadcasts
   `%TargetEvents.Picked{}`. The Prowlarr GUID is recorded on the target so
-  the duplicate-guid check in `ChangeTarget` works.
+  the search does not choose it again.
 
   Returns `{:error, :not_configured}` when Prowlarr is not configured. A
   release Prowlarr then refuses is reported on the pursuit, which searches

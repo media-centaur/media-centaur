@@ -1321,7 +1321,6 @@ defmodule MediaCentaur.TestFactory do
     :episode_number,
     :awaiting_decision_at,
     :tried_release_guids,
-    :attempt_count,
     :current_target_id,
     :label,
     :query,
@@ -1444,9 +1443,7 @@ defmodule MediaCentaur.TestFactory do
       :origin,
       :manual_query,
       :criteria,
-      :state,
-      :attempt_count,
-      :tried_release_guids
+      :state
     ]
 
     target_keys = [
@@ -1459,6 +1456,7 @@ defmodule MediaCentaur.TestFactory do
       :last_attempt_outcome,
       :cancelled_at,
       :cancelled_reason,
+      :failure_reason,
       :prowlarr_guid,
       :torrent_hash,
       :content_path,
@@ -1479,9 +1477,8 @@ defmodule MediaCentaur.TestFactory do
 
     merged = Map.merge(defaults, attrs)
     # Thread-level keys (tried_release_guids, awaiting_decision_at, …)
-    # route onto the unit (ADR-055); attempt_count intentionally lands
-    # on both the unit and the target, mirroring the legacy dual write.
-    pursuit_attrs = merged |> Map.take(pursuit_keys) |> Map.drop([:attempt_count, :tried_release_guids])
+    # route onto the unit (ADR-055).
+    pursuit_attrs = Map.take(merged, pursuit_keys)
     unit_attrs = Map.take(merged, @pursuit_unit_keys)
     target_attrs = Map.take(merged, target_keys)
 

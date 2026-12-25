@@ -98,7 +98,7 @@ defmodule MediaCentaurWeb.Storybook.Downloads.Ledger do
        row("ledger-demo-3", "A Trip to the Moon",
          state: :exhausted,
          verb: "Gave up",
-         description: "Exhausted after 3 attempts.",
+         description: "Gave up after 3 releases.",
          severity: :error,
          hours_ago: 96
        )},

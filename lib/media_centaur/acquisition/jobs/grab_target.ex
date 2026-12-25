@@ -18,9 +18,8 @@ defmodule MediaCentaur.Acquisition.Jobs.GrabTarget do
     * **Accepted** — the infohash is resolved and the target moves to
       `acquired`, exactly as `PursueTarget` lands its own grab.
     * **Refused** — the release is the problem: the target fails
-      (`grab_refused`) and each unit it covered — which recorded the
-      release as tried when it was chosen — gets a new seeking target
-      (`Targets.seek_again/2`).
+      (`Pursuits.Commands.FailTarget`, `:grab_refused`), and each unit it
+      covered moves on to another release or gives up.
 
   A crash after Prowlarr accepted the grab and before the target is
   written re-grabs on retry. The grab is at-least-once; nothing here
@@ -35,8 +34,8 @@ defmodule MediaCentaur.Acquisition.Jobs.GrabTarget do
   require MediaCentaur.Log, as: Log
 
   alias MediaCentaur.Acquisition
-  alias MediaCentaur.Acquisition.{CancelReasons, InfoHash, Target, TargetEvents, Targets}
-  alias MediaCentaur.Acquisition.Pursuits.{Pursuit, Units}
+  alias MediaCentaur.Acquisition.{InfoHash, Target, TargetEvents, Targets}
+  alias MediaCentaur.Acquisition.Pursuits.Commands.FailTarget
   alias MediaCentaur.Acquisition.Readiness
   alias MediaCentaur.Downloads.QueueMonitor
   alias MediaCentaur.IntegrationAvailability
@@ -103,24 +102,13 @@ defmodule MediaCentaur.Acquisition.Jobs.GrabTarget do
   end
 
   defp refuse(target) do
-    pursuit = Repo.get!(Pursuit, target.pursuit_id)
-
-    {:ok, failed} =
-      Repo.transaction(fn ->
-        {:ok, failed} = Repo.update(Target.failed_changeset(target, CancelReasons.grab_refused()))
-        # Choosing the release already recorded it as tried on each unit
-        # (`Targets.start_grabbing/4`), so the search that follows skips it.
-        :ok = Targets.seek_again(pursuit, Units.covered_by(target.id))
-        failed
-      end)
-
-    Acquisition.broadcast_update(%TargetEvents.Failed{target: failed})
+    {:ok, _pursuit} = FailTarget.execute(%{target_id: target.id, reason: :grab_refused})
 
     # `Prowlarr.grab/1` already logged why the grab failed; this line records
     # what the app does about it.
     Log.info(
       :acquisition,
-      "grab not taken — #{target.release_title}; searching again for #{target.title}"
+      "grab not taken — #{target.release_title}; moving on for #{target.title}"
     )
 
     :ok

@@ -75,8 +75,8 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.Runner do
 
   defp log_outcome(_error, _label), do: :ok
 
-  # A command returns its pursuit, or a tuple led by it (ChangeTarget,
-  # AutoCancel carry the new target and abandoned hashes alongside).
+  # A command returns its pursuit, or a tuple led by it (FailTarget
+  # carries the failed target alongside).
   defp pursuit_of(%Pursuit{} = pursuit), do: pursuit
   defp pursuit_of(tuple) when is_tuple(tuple) and is_struct(elem(tuple, 0), Pursuit), do: elem(tuple, 0)
   defp pursuit_of(_value), do: nil

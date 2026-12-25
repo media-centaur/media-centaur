@@ -135,7 +135,8 @@ the definition of done for the next driver (e.g. NZBGet, Transmission):
       `Health.classify/3` (non-`:downloading` states must not read as stalled)
       and the Downloads page rendering.
 - [ ] Failure semantics: does the client report terminal failures? Set
-      `failure_message` so Policy's `{:auto_cancel, :download_failed}` rule
+      `failure_message` so `Observations` saves it as the target's
+      `failure_reason`, which Policy's `{:fail_target, :download_failed}` rule
       applies.
 
 **Cross-repo & docs**

@@ -149,8 +149,8 @@ defmodule MediaCentaur.Acquisition.Pursuits.QueueListenerTest do
       assert :ok = perform_job(Watcher, %{"pursuit_id" => pursuit.id})
 
       assert %{
-               status: "cancelled",
-               cancelled_detail: "The download contains an executable file" <> _name
+               status: "failed",
+               failure_reason: "The download contains an executable file" <> _name
              } =
                reload(target)
 
@@ -159,7 +159,6 @@ defmodule MediaCentaur.Acquisition.Pursuits.QueueListenerTest do
       # The want is unchanged: the unit is looking for another release.
       unit = Units.single!(pursuit.id)
       assert unit.current_target_id != target.id
-      assert unit.tried_release_guids == Enum.reject([target.prowlarr_guid], &is_nil/1)
     end
   end
 end

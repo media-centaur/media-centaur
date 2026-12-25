@@ -15,15 +15,18 @@ defmodule MediaCentaur.Acquisition.Pursuits.Observations do
      pursuit's position even after the client drops the finished torrent.
   3. **The observation windows** — `stall_first_seen_at` /
      `zero_seeders_first_seen_at`, the inputs `Policy` decides on.
-  4. **The file list** — `files_checked_at` / `files_problem`, write-once.
-     A torrent's client is asked once what the download contains
-     (`DownloadClient.list_files/2`), as soon as it knows, and
-     `DeliveredFiles` judges the answer. A problem is a terminal fact
-     about the release, which `Snapshots` hands to `Policy` like a
-     client-declared failure, and the write that records one enqueues
-     the pursuit's policy pass (`Pursuits.Watcher`) so the cancel follows
-     this snapshot. A client that cannot answer, or does not know yet, is
-     asked again on a later snapshot.
+  4. **The failure** — `failure_reason`, write-once: the client's own words
+     when it declares the download failed (`QueueItem.failure_message`), or
+     what is wrong with the torrent's file list. The client is asked once
+     what a torrent contains (`DownloadClient.list_files/2`), as soon as it
+     knows, and `DeliveredFiles` judges the answer; a client that cannot
+     answer, or does not know yet, is asked again on a later snapshot.
+     Either way the release cannot become a library file, and there is no
+     window to wait out, so the write that records it enqueues the
+     pursuit's policy pass (`Pursuits.Watcher`).
+
+     An error *without* the client's words is not a failure: qBittorrent's
+     `error` and `missingFiles` often mean files a person moved.
   5. **The timeline** — `DownloadStarted` on the first sighting,
      `HealthChanged` on every later transition. Story beats, not heartbeats:
      an unchanged tick writes nothing at all.
@@ -44,7 +47,9 @@ defmodule MediaCentaur.Acquisition.Pursuits.Observations do
   status derivation and `Snapshots` use. It matches on the infohash when the
   target carries one and falls back to prefix-tolerant title containment when
   it doesn't, which is how a no-hash usenet grab pairs until the hash is
-  backfilled from this very pass.
+  backfilled from this very pass. Until then a replacement could carry the same
+  name as the download that just failed, so jobs held by the pursuit's failed
+  targets are never paired with it.
 
   ## When nothing is written
 
@@ -55,6 +60,8 @@ defmodule MediaCentaur.Acquisition.Pursuits.Observations do
   a docker-namespace path (SABnzbd's `/downloads/completed/…`) can never match
   a library path and would poison a write-once slot forever.
   """
+
+  import Ecto.Query
 
   alias MediaCentaur.Acquisition.Pursuits.Events
   alias MediaCentaur.Acquisition.Pursuits.Events.{DownloadStarted, HealthChanged}
@@ -77,11 +84,25 @@ defmodule MediaCentaur.Acquisition.Pursuits.Observations do
   def observe!(%Pursuit{}, %Target{} = target, :unknown, _now), do: target
 
   def observe!(%Pursuit{} = pursuit, %Target{} = target, queue, %DateTime{} = now) when is_list(queue) do
-    case QueueMatcher.find_item(queue, target.torrent_hash, target.release_title) do
+    case QueueMatcher.find_item(queue, target.torrent_hash, target.release_title, failed_jobs(target)) do
       nil -> target
       %QueueItem{} = item -> record!(pursuit, target, item, now)
     end
   end
+
+  # Only pairing by name needs this; a target with a hash pairs by it alone.
+  defp failed_jobs(%Target{torrent_hash: nil, pursuit_id: pursuit_id}) do
+    from(t in Target,
+      where:
+        t.pursuit_id == ^pursuit_id and t.status == "failed" and not is_nil(t.failure_reason) and
+          not is_nil(t.torrent_hash),
+      select: t.torrent_hash
+    )
+    |> Repo.all()
+    |> MapSet.new()
+  end
+
+  defp failed_jobs(%Target{}), do: MapSet.new()
 
   defp record!(%Pursuit{} = pursuit, %Target{} = target, %QueueItem{} = item, now) do
     pursuit
@@ -101,9 +122,13 @@ defmodule MediaCentaur.Acquisition.Pursuits.Observations do
       no_seeders: no_seeders?(item),
       now: now
     )
+    |> Target.failure_changeset(declared_failure(item))
     |> check_files(target, item, now)
     |> save(pursuit)
   end
+
+  defp declared_failure(%QueueItem{state: :error, failure_message: message}), do: message
+  defp declared_failure(%QueueItem{}), do: nil
 
   defp check_files(changeset, %Target{files_checked_at: nil}, %QueueItem{protocol: :torrent} = item, now) do
     with {:ok, {config, driver}} <- Dispatcher.driver_for(:torrent),
@@ -121,11 +146,11 @@ defmodule MediaCentaur.Acquisition.Pursuits.Observations do
   defp save(%Ecto.Changeset{changes: changes} = changeset, _pursuit) when map_size(changes) == 0,
     do: changeset.data
 
-  # A problem with the files has no window to wait out, so the write that
-  # records it owes the pursuit its policy pass (ADR-077): the scheduled
-  # tick is up to 15 minutes away and the download can finish before it.
-  defp save(%Ecto.Changeset{changes: %{files_problem: problem}} = changeset, %Pursuit{id: pursuit_id})
-       when is_binary(problem) do
+  # A failure has no window to wait out, so the write that records it owes the
+  # pursuit its policy pass (ADR-077): the scheduled tick is up to 15 minutes
+  # away.
+  defp save(%Ecto.Changeset{changes: %{failure_reason: reason}} = changeset, %Pursuit{id: pursuit_id})
+       when is_binary(reason) do
     {:ok, target} =
       Repo.transaction(fn ->
         target = Repo.update!(changeset)
