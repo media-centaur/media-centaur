@@ -59,7 +59,7 @@ pass "the proposal carries Prowlarr and both download clients"
 
 step "accept"
 accepted=$(rpc "
-  case MediaCentaur.Downloads.Wiring.accept(\"$digest\") do
+  case MediaCentaur.Downloads.Wiring.accept(\"$digest\", &MediaCentaur.Capabilities.save_integration/2) do
     {:ok, subjects} ->
       Enum.each(subjects, &MediaCentaur.IntegrationHealth.verify/1)
       IO.puts(\"accepted: \" <> Enum.map_join(subjects, \",\", &to_string/1))
