@@ -1,8 +1,11 @@
 defmodule MediaCentaur.Acquisition.Pursuits.Commands.PickTargetTest do
   use MediaCentaur.DataCase, async: false
 
+  use Oban.Testing, repo: MediaCentaur.Repo, engine: Oban.Engines.Lite
+
   import MediaCentaur.TestFactory
 
+  alias MediaCentaur.Acquisition.Jobs.PursueTarget
   alias MediaCentaur.Acquisition.Pursuits
   alias MediaCentaur.Acquisition.Pursuits.Commands.{PickTarget, RequestDecision}
   alias MediaCentaur.Acquisition.Pursuits.Units
@@ -152,5 +155,44 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.PickTargetTest do
     assert {:ok, _pursuit} = pick(pursuit, "Sample.Show.S01.2160p.WEB-DL")
 
     assert hd(units(pursuit)).current_target_id == landed.id
+  end
+
+  describe "a pick that leaves other questions behind" do
+    # The search behind the second episode stopped to ask, so its job is over:
+    # clearing the question alone would leave nobody searching for it.
+    test "searches again for an episode whose search had stopped to ask" do
+      pursuit = season(2)
+      [first, second] = units(pursuit)
+      downloading(pursuit, [first])
+
+      stopped =
+        create_covering_target(pursuit, [second], %{
+          status: "seeking",
+          attempt_count: 12,
+          last_attempt_outcome: "pack_offered"
+        })
+
+      ask(pursuit, %{unit_id: first.id})
+      ask(pursuit, %{unit_id: second.id})
+
+      assert {:ok, _pursuit} = pick(pursuit, "Sample.Show.S01E01.1080p.WEB-DL")
+
+      assert_enqueued(worker: PursueTarget, args: %{"target_id" => stopped.id})
+      assert Repo.reload!(stopped).attempt_count == 0
+      refute Repo.reload!(second).awaiting_decision_at
+    end
+
+    test "leaves the question about another typed search open" do
+      pursuit = create_pursuit(%{recipe_type: "prowlarr_query", manual_query: "Sample Show {a,b}"})
+      other = create_pursuit_unit(pursuit, %{query: "Sample Show b", position: 1})
+      [first, _other] = units(pursuit)
+      ask(pursuit, %{unit_id: first.id})
+      ask(pursuit, %{unit_id: other.id})
+
+      assert {:ok, _pursuit} = pick(pursuit, "Sample.Show.a.1080p")
+
+      refute Repo.reload!(first).awaiting_decision_at
+      assert Repo.reload!(other).awaiting_decision_at
+    end
   end
 end

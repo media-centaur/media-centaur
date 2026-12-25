@@ -25,6 +25,13 @@ defmodule MediaCentaurWeb.Components.Acquisition.DecisionCard do
         "is the single home for all decision-related actions when the pursuit is " <>
         "awaiting a decision — the Activity card is suppressed in that case by the modal."
 
+  attr :withdrawal, :atom,
+    default: nil,
+    values: [nil, :keep, :search],
+    doc:
+      "What not picking leads to (`Pursuits.withdrawal/1`): the release in hand is kept, or the " <>
+        "search goes on. Nil draws no button."
+
   attr :cancel_armed, :boolean, default: false, doc: "Cancel download is one click from firing."
 
   def decision_card(assigns) do
@@ -33,8 +40,8 @@ defmodule MediaCentaurWeb.Components.Acquisition.DecisionCard do
           that's awaiting a decision. The Activity card is suppressed in
           this case by the modal renderer, so this card owns the heading,
           prompt, alternatives (or empty state), and all actions —
-          Cancel pursuit and Search Prowlarr again live together in one
-          action row instead of being scattered across two cards. --%>
+          Cancel download, the way out without picking and Search Prowlarr
+          again live together in one action row. --%>
     <section
       data-nav-zone="pursuit_decision"
       class="glass-surface rounded-xl p-5 space-y-4 border-warning/40"
@@ -85,8 +92,8 @@ defmodule MediaCentaurWeb.Components.Acquisition.DecisionCard do
             arrived). Loading state shows neither — wait for the search
             to settle first. --%>
       <div
-        :if={!@vm.loading? && (@on_cancel || @vm.alternatives == [])}
-        class="flex justify-end gap-2 pt-1"
+        :if={!@vm.loading? && (@on_cancel || @withdrawal || @vm.alternatives == [])}
+        class="flex flex-wrap justify-end gap-2 pt-1"
       >
         <.armed_button
           :if={@on_cancel}
@@ -97,6 +104,16 @@ defmodule MediaCentaurWeb.Components.Acquisition.DecisionCard do
         >
           Cancel download
         </.armed_button>
+        <.button
+          :if={@withdrawal}
+          variant="neutral"
+          size="sm"
+          phx-click="withdraw_decision"
+          data-nav-item
+          tabindex="0"
+        >
+          {withdrawal_label(@withdrawal)}
+        </.button>
         <.button
           :if={@vm.alternatives == []}
           variant="action"
@@ -161,6 +178,9 @@ defmodule MediaCentaurWeb.Components.Acquisition.DecisionCard do
     </div>
     """
   end
+
+  defp withdrawal_label(:keep), do: "Keep this release"
+  defp withdrawal_label(:search), do: "Let the app pick"
 
   defp search_label([_]), do: "Search query"
   defp search_label(_), do: "Search queries"

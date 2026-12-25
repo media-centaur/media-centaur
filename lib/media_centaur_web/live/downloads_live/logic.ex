@@ -192,6 +192,11 @@ defmodule MediaCentaurWeb.DownloadsLive.Logic do
 
   def format_grab_reason(reason), do: inspect(reason)
 
+  @doc "The flash after the question about which release to pick is withdrawn."
+  @spec withdrawn_flash(:keep | :search) :: String.t()
+  def withdrawn_flash(:keep), do: "Keeping this release."
+  def withdrawn_flash(:search), do: "Searching automatically."
+
   @doc """
   The flash for an acquisition act that failed: "Could not <act> —
   <why>." The reason the context returned is the reason the user reads;

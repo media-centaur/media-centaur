@@ -394,6 +394,27 @@ defmodule MediaCentaur.Acquisition.Target do
     )
   end
 
+  # Outcomes that end a search's job by asking a person to pick.
+  @asked_outcomes ~w(needs_decision pack_offered)
+
+  @doc "True when the search asked a person to pick: its job is over, though it still reads `seeking`."
+  @spec stopped_to_ask?(t()) :: boolean()
+  def stopped_to_ask?(%__MODULE__{status: "seeking", last_attempt_outcome: outcome}),
+    do: outcome in @asked_outcomes
+
+  def stopped_to_ask?(%__MODULE__{}), do: false
+
+  @doc "Takes a search back to its first attempt. Its job is the caller's (`Targets.start_seeking/1`)."
+  @spec search_afresh_changeset(t()) :: Ecto.Changeset.t()
+  def search_afresh_changeset(%__MODULE__{} = target) do
+    change(target, status: "seeking", attempt_count: 0, last_attempt_outcome: nil, next_attempt_at: nil)
+  end
+
+  @doc "Starts the stall window afresh; a download that still stalls opens it again."
+  @spec restart_stall_window_changeset(t()) :: Ecto.Changeset.t()
+  def restart_stall_window_changeset(%__MODULE__{} = target),
+    do: change(target, stall_first_seen_at: nil)
+
   @doc "Terminal-failure transition for an exhausted target."
   def failed_changeset(target, reason) when is_binary(reason) do
     change(target,

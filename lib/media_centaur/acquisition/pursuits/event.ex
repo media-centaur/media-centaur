@@ -34,6 +34,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Event do
     fallback_initiated
     user_decision_requested
     user_decision_recorded
+    user_decision_withdrawn
     identity_mismatch
     identity_verified
     pursuit_satisfied

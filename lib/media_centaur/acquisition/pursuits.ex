@@ -627,6 +627,10 @@ defmodule MediaCentaur.Acquisition.Pursuits do
   defp unit_state_to_atom("exhausted"), do: :exhausted
   defp unit_state_to_atom("cancelled"), do: :cancelled
 
+  @doc "What withdrawing the open question leads to (`Units.withdrawal/1`)."
+  @spec withdrawal(Pursuit.t()) :: :keep | :search | nil
+  defdelegate withdrawal(pursuit), to: Units
+
   @doc """
   The prompt of the pursuit's most recent `user_decision_requested`
   event — what the worker said when it handed the decision over — or

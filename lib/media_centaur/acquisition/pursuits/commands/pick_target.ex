@@ -28,7 +28,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.PickTarget do
      again).
   2. Every unit that was asked about (`Units.pick_scope/1`) stops waiting for
      a pick. One the release does not contain keeps the release or search it
-     has, and searches again when it has neither.
+     has, and searches again when it has neither (`CloseDecision`).
   3. A target nothing waits on any more ends as `cancelled`
      (`"replaced_by_pick"`). A pack that other episodes still need goes on.
   4. Record `user_decision_recorded` + `fallback_initiated` events.
@@ -39,7 +39,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.PickTarget do
 
   alias MediaCentaur.Acquisition
   alias MediaCentaur.Acquisition.{CancelReasons, StoredFacts, Target, TargetEvents, TargetStatus}
-  alias MediaCentaur.Acquisition.Pursuits.Commands.{ClientCleanup, Runner}
+  alias MediaCentaur.Acquisition.Pursuits.Commands.{ClientCleanup, CloseDecision, Runner}
   alias MediaCentaur.Acquisition.Pursuits.Events
   alias MediaCentaur.Acquisition.Pursuits.Events.{FallbackInitiated, UserDecisionRecorded}
   alias MediaCentaur.Acquisition.Pursuits.{Pursuit, Unit, Units, UnitState}
@@ -70,7 +70,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.PickTarget do
         covered = covered_units(pursuit, lead, result)
 
         with {:ok, _grabbing} <- Targets.start_grabbing(pursuit, result, covered, origin: origin),
-             :ok <- answer(pursuit, Enum.uniq_by(covered ++ asked, & &1.id)),
+             :ok <- CloseDecision.close(pursuit, Enum.uniq_by(covered ++ asked, & &1.id)),
              ended = end_unneeded(covered),
              {:ok, _event} <- record_events(pursuit, lead, label) do
           {:ok, {pursuit, ended}}
@@ -125,26 +125,6 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.PickTarget do
   end
 
   defp covered_units(%Pursuit{}, %Unit{} = lead, _result), do: [lead]
-
-  # The question is answered for every unit it was about. The rows are read
-  # again: the covered ones now point at the pick.
-  defp answer(pursuit, units) do
-    answered =
-      Enum.map(units, fn unit ->
-        unit |> Repo.reload!() |> Unit.clear_awaiting_decision_changeset() |> Repo.update!()
-      end)
-
-    stranded = Enum.reject(answered, &TargetStatus.cancellable?(target_status(&1)))
-
-    with {:ok, _searches} <- Targets.seek_again(pursuit, stranded), do: :ok
-  end
-
-  defp target_status(unit) do
-    case Units.current_target(unit) do
-      nil -> :failed
-      %Target{status: status} -> status
-    end
-  end
 
   # `units` as they were before the pick: what they pointed at then.
   defp end_unneeded(units) do

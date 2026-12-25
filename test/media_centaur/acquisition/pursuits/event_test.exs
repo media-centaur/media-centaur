@@ -67,14 +67,14 @@ defmodule MediaCentaur.Acquisition.Pursuits.EventTest do
   end
 
   describe "kinds/0" do
-    test "returns the eighteen v1 kinds" do
+    test "returns every kind" do
       kinds = Event.kinds()
 
       expected = ~w(
         pursuit_started search_started release_picked release_no_match
         download_started health_changed stall_confirmed zero_seeders_confirmed
         auto_cancelled fallback_initiated user_decision_requested
-        user_decision_recorded identity_mismatch identity_verified
+        user_decision_recorded user_decision_withdrawn identity_mismatch identity_verified
         pursuit_satisfied pursuit_exhausted pursuit_cancelled
         target_changed
       )

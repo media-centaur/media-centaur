@@ -176,7 +176,7 @@ defmodule MediaCentaur.Acquisition do
     SearchResult
   }
 
-  alias MediaCentaur.Acquisition.Pursuits.Commands.{Cancel, PickTarget, StartFromPick}
+  alias MediaCentaur.Acquisition.Pursuits.Commands.{Cancel, PickTarget, StartFromPick, WithdrawDecision}
   alias MediaCentaur.Acquisition.Pursuits.{Pursuit, Recipe, Units}
   alias MediaCentaur.Acquisition.Pursuits, as: PursuitsContext
 
@@ -680,6 +680,14 @@ defmodule MediaCentaur.Acquisition do
       })
     end
   end
+
+  @doc """
+  Withdraws the open question about which release to pick; the download goes on
+  by itself (`Pursuits.Commands.WithdrawDecision`). `Pursuits.withdrawal/1`
+  says beforehand what that means, or that it cannot be done.
+  """
+  @spec withdraw_decision(String.t()) :: {:ok, :keep | :search} | {:error, term()}
+  def withdraw_decision(id), do: WithdrawDecision.execute(%{pursuit_id: id})
 
   @doc """
   Cancels a download by id. Destructive — the download and any files

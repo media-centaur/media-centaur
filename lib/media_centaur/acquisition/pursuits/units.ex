@@ -102,15 +102,36 @@ defmodule MediaCentaur.Acquisition.Pursuits.Units do
   waiting on the lead unit's release or, when a series' lead unit has no
   release in hand, every episode without one. A failed pack leaves each of
   its episodes searching alone, so there is no shared release to name them by.
-  A typed query's units are different searches, and only the lead's is asked.
+  A typed query's units are different searches, each with its own question, so
+  only the lead's is meant.
   """
   @spec pick_scope(Pursuit.t()) :: [Unit.t()]
   def pick_scope(%Pursuit{id: pursuit_id} = pursuit) do
     active = active_for(pursuit_id)
 
-    case Enum.filter(active, &UnitState.awaiting_decision?/1) do
-      [] -> active |> lead_of() |> asked_with(active, pursuit)
-      awaiting -> awaiting
+    case {Enum.filter(active, &UnitState.awaiting_decision?/1), pursuit.recipe_type} do
+      {[], _recipe} -> active |> lead_of() |> asked_with(active, pursuit)
+      {awaiting, "tmdb"} -> awaiting
+      {[lead | _], _query} -> [lead]
+    end
+  end
+
+  @doc """
+  What withdrawing the open question leads to: `:keep` when every unit it is
+  about has a release in hand, else `:search`. Nil when no question is open,
+  and for a typed query without a release: its search asks whenever it finds
+  anything, so it would only ask again.
+  """
+  @spec withdrawal(Pursuit.t()) :: :keep | :search | nil
+  def withdrawal(%Pursuit{} = pursuit) do
+    asked = pursuit |> pick_scope() |> Enum.filter(&UnitState.awaiting_decision?/1)
+    in_hand = release_in_hand_ids(asked)
+
+    cond do
+      asked == [] -> nil
+      Enum.all?(asked, &MapSet.member?(in_hand, &1.current_target_id)) -> :keep
+      pursuit.recipe_type == "tmdb" -> :search
+      true -> nil
     end
   end
 

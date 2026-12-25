@@ -71,6 +71,9 @@ decided on and cancelled ten times.
 * **A pick answers for the units that were asked about** (`Units.pick_scope/1`):
   one episode from its own button, the whole download from the download's, every
   episode on a release that stalled.
+* **A question can be withdrawn** (`WithdrawDecision`). However it closes, each
+  unit it was about ends up with a release or a search (`CloseDecision`). A typed
+  query without a release keeps its question: its search would only ask again.
 * **Observations live on the target**, stall and zero-seeder timestamps included.
   Why the release failed is one of them (`Target.failure_reason`), saved from the
   queue snapshot that shows it, and the policy pass follows at once.

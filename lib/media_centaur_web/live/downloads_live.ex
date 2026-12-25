@@ -612,6 +612,7 @@ defmodule MediaCentaurWeb.DownloadsLive do
           disclosures={@disclosures}
           history_shown={@history_shown}
           decision_card={@pursuit_detail && @pursuit_detail.decision_card}
+          withdrawal={@pursuit_detail && @pursuit_detail.withdrawal}
           client_url={pursuit_client_url(@pursuit_detail)}
           not_found?={(@pursuit_detail && @pursuit_detail.not_found?) || false}
           cancel_armed={
@@ -1118,6 +1119,17 @@ defmodule MediaCentaurWeb.DownloadsLive do
     end
   end
 
+  def handle_event("withdraw_decision", _params, socket) do
+    case Acquisition.withdraw_decision(socket.assigns.selected_pursuit_id) do
+      {:ok, next} ->
+        {:noreply, socket |> put_flash(:info, Logic.withdrawn_flash(next)) |> load_pursuit_detail()}
+
+      {:error, reason} ->
+        Log.warning(:acquisition, "withdraw decision failed — #{inspect(reason)}")
+        {:noreply, put_flash(socket, :error, Logic.failure_flash("go on without a pick", reason))}
+    end
+  end
+
   # A pick is a write — the release recorded as a grabbing target, the grab
   # in its own job (campaign durable-work, G1) — so it runs here.
   #
@@ -1527,6 +1539,7 @@ defmodule MediaCentaurWeb.DownloadsLive do
               timeline: timeline,
               unit_board: unit_board,
               decision_card: card,
+              withdrawal: card && Pursuits.withdrawal(pursuit),
               decision_results_by_guid: results_by_guid,
               not_found?: false
             }
@@ -1542,6 +1555,7 @@ defmodule MediaCentaurWeb.DownloadsLive do
             timeline: nil,
             unit_board: nil,
             decision_card: nil,
+            withdrawal: nil,
             decision_results_by_guid: %{},
             not_found?: true
           }
