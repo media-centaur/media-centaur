@@ -106,6 +106,12 @@ defmodule MediaCentaur.GlobalStateSandbox do
     # Not top-level children (they run under the pipeline supervisors), but
     # their resets still run: a test that turned a pipeline on leaves its
     # Broadway children running.
+    MediaCentaur.Pipeline.Stats =>
+      {:reset, {MediaCentaur.Pipeline.Stats, :reset, []},
+       "producer tests emit queue depths; Home and Status read them from this process"},
+    MediaCentaur.Pipeline.Image.Stats =>
+      {:reset, {MediaCentaur.Pipeline.Image.Stats, :reset, []},
+       "image pipeline telemetry from any test; Status reads it from this process"},
     MediaCentaur.Pipeline.FlagSupervisor =>
       {:reset, {MediaCentaur.FlagSupervisor, :force, [MediaCentaur.Pipeline.FlagSupervisor, false]},
        "the import pipeline's flag children; force stops them without reading the rolled-back flag"},

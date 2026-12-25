@@ -78,11 +78,25 @@ defmodule MediaCentaur.Pipeline.Image.Stats do
     GenServer.cast(server, {:queue_depth, depth})
   end
 
+  @doc """
+  Forgets everything counted. The test harness resets the shared process
+  between tests, because pipeline telemetry from any test reaches it.
+  """
+  @spec reset(GenServer.server()) :: :ok
+  def reset(server \\ __MODULE__), do: GenServer.call(server, :reset)
+
   # --- GenServer callbacks ---
 
   @impl true
   def init(_opts) do
-    state = %{
+    attach_telemetry()
+    schedule_prune()
+
+    {:ok, initial_state()}
+  end
+
+  defp initial_state do
+    %{
       active_count: 0,
       window_completions: [],
       error_count: 0,
@@ -93,11 +107,6 @@ defmodule MediaCentaur.Pipeline.Image.Stats do
       recent_errors: [],
       broadcast_scheduled?: false
     }
-
-    attach_telemetry()
-    schedule_prune()
-
-    {:ok, state}
   end
 
   # One `{:pipeline_stats_updated, :image}` per interval while downloads
@@ -119,7 +128,12 @@ defmodule MediaCentaur.Pipeline.Image.Stats do
     Process.send_after(self(), :prune, @prune_interval_ms)
   end
 
+  # A scheduled broadcast still arrives, so its flag is kept.
   @impl true
+  def handle_call(:reset, _from, state) do
+    {:reply, :ok, %{initial_state() | broadcast_scheduled?: state.broadcast_scheduled?}}
+  end
+
   def handle_call(:get_snapshot, _from, state) do
     now = System.monotonic_time(:millisecond)
 
