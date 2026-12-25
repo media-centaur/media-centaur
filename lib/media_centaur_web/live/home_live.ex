@@ -11,7 +11,6 @@ defmodule MediaCentaurWeb.HomeLive do
   use MediaCentaurWeb.Live.PlanHost
   use MediaCentaurWeb.Live.SpoilerFreeAware
   use MediaCentaurWeb.Live.CardPlayButtonAware
-  use MediaCentaurWeb.Live.LetterboxdLinksAware
 
   alias MediaCentaur.{
     Acquisition,
@@ -259,7 +258,7 @@ defmodule MediaCentaurWeb.HomeLive do
           today={@today}
           review?={:social in @features}
           spoiler_free={@spoiler_free}
-          letterboxd_links={@letterboxd_links}
+          letterboxd?={:letterboxd in @features}
           tmdb_ready={@tmdb_ready}
           finished_id={@finished_id}
         />

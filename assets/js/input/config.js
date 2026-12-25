@@ -26,6 +26,7 @@ export const inputConfig = {
     detail_finish: "[data-nav-zone='detail_finish'] [data-nav-item]",
     detail_actions: "[data-nav-zone='detail_actions'] [data-nav-item]",
     detail_menu: "[data-nav-zone='detail_menu'] [data-nav-item]",
+    detail_letterboxd: "[data-nav-zone='detail_letterboxd'] [data-nav-item]",
     detail_rail: "[data-nav-zone='detail_rail'] [data-nav-item]",
     manage_tools: "[data-nav-zone='manage_tools'] [data-nav-item]",
     manage_list: "[data-nav-zone='manage_list'] [data-nav-item]",
@@ -213,6 +214,7 @@ export const inputConfig = {
     // Whichever Download menu is open — the other planning mode, or the
     // scope — a short vertical list nested inside the action row.
     detail_menu: Context.TREE,
+    detail_letterboxd: Context.TOOLBAR,
     detail_rail: Context.TOOLBAR,
     manage_tools: Context.TOOLBAR,
     manage_list: Context.TREE,
@@ -277,7 +279,7 @@ export const inputConfig = {
   // a dead end.
   overlays: {
     detail: {
-      entry: ["detail_finish", "detail_actions", "detail_menu", "detail_cast_filter", "detail_rail", "manage_tools", "manage_list", "detail_list", "detail_cast", "detail_tracking"],
+      entry: ["detail_finish", "detail_actions", "detail_menu", "detail_letterboxd", "detail_cast_filter", "detail_rail", "manage_tools", "manage_list", "detail_list", "detail_cast", "detail_tracking"],
       layout: {
         // detail_menu is whichever glass menu the action row has open —
         // an unowned title's Download mode or scope list — present only
@@ -305,30 +307,37 @@ export const inputConfig = {
         detail_finish: { up: ["detail_social"], down: ["detail_actions"] },
         detail_actions: {
           up: ["detail_finish", "detail_social"],
-          down: ["detail_menu", "detail_cast_filter", "detail_rail", "manage_tools", "manage_list", "detail_list", "detail_cast", "detail_tracking"],
+          down: ["detail_menu", "detail_letterboxd", "detail_cast_filter", "detail_rail", "manage_tools", "manage_list", "detail_list", "detail_cast", "detail_tracking"],
         },
         detail_menu: {
           up: ["detail_actions"],
-          down: ["detail_rail", "manage_tools", "manage_list", "detail_list", "detail_cast", "detail_tracking"],
+          down: ["detail_letterboxd", "detail_rail", "manage_tools", "manage_list", "detail_list", "detail_cast", "detail_tracking"],
+          back: ["detail_actions"],
+        },
+        // detail_letterboxd is a film's ratings beside the synopsis, one
+        // link: between the action row and whatever is below it.
+        detail_letterboxd: {
+          up: ["detail_actions"],
+          down: ["detail_cast_filter", "detail_rail", "manage_tools", "manage_list", "detail_list", "detail_cast", "detail_tracking"],
           back: ["detail_actions"],
         },
         // detail_cast_filter is the Cast view's filter input, under the
         // synopsis (or, with no synopsis column, inline above the grid):
         // the grid climbs to it, it climbs to the action row.
         detail_cast_filter: {
-          up: ["detail_actions"],
+          up: ["detail_letterboxd", "detail_actions"],
           down: ["detail_rail", "detail_cast"],
           back: ["detail_actions"],
         },
         detail_rail: {
-          up: ["detail_cast_filter", "detail_actions"],
+          up: ["detail_cast_filter", "detail_letterboxd", "detail_actions"],
           down: ["manage_tools", "manage_list", "detail_list", "detail_cast", "detail_tracking"],
           back: ["detail_actions"],
         },
-        manage_tools: { up: ["detail_rail", "detail_actions"], down: ["manage_list"], back: ["detail_actions"] },
+        manage_tools: { up: ["detail_rail", "detail_letterboxd", "detail_actions"], down: ["manage_list"], back: ["detail_actions"] },
         manage_list: { up: ["manage_tools"], back: ["detail_actions"] },
-        detail_list: { up: ["detail_rail", "detail_actions"], down: ["detail_tracking"], back: ["detail_actions"] },
-        detail_cast: { up: ["detail_rail", "detail_cast_filter", "detail_actions"], back: ["detail_actions"] },
+        detail_list: { up: ["detail_rail", "detail_letterboxd", "detail_actions"], down: ["detail_tracking"], back: ["detail_actions"] },
+        detail_cast: { up: ["detail_rail", "detail_cast_filter", "detail_letterboxd", "detail_actions"], back: ["detail_actions"] },
         // The tracking block follows the list (or stands alone in a
         // collection without extras); UP climbs back through the list.
         // detail_tracking_menu is the Caught up row's open season or
@@ -336,7 +345,7 @@ export const inputConfig = {
         // open: DOWN from the card enters it, BACK returns to the card and,
         // through the list's `data-nav-dismiss-event`, closes it.
         detail_tracking: {
-          up: ["detail_list", "detail_rail", "detail_actions"],
+          up: ["detail_list", "detail_rail", "detail_letterboxd", "detail_actions"],
           down: ["detail_tracking_menu"],
           back: ["detail_actions"],
         },

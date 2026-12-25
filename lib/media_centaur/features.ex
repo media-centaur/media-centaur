@@ -86,6 +86,14 @@ defmodule MediaCentaur.Features do
       stage: :optional
     },
     %Feature{
+      id: :letterboxd,
+      name: "Letterboxd ratings",
+      description:
+        "Shows a film's Letterboxd ratings on its page. The device you watch on loads them from letterboxd.com each time a film's page opens.",
+      default: true,
+      stage: :optional
+    },
+    %Feature{
       id: :apps,
       name: "Apps",
       description: "A launcher for Steam games and other programs outside your library.",

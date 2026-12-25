@@ -390,37 +390,46 @@ defmodule MediaCentaurWeb.LibraryLiveTest do
     end
   end
 
-  describe "Letterboxd link" do
+  describe "Letterboxd ratings" do
     defp create_letterboxd_movie(attrs) do
       movie = create_standalone_movie(attrs)
       _ = create_linked_file(%{movie_id: movie.id})
       movie
     end
 
-    test "movie detail links to the film's Letterboxd page", %{conn: conn} do
+    test "a movie's detail embeds its ratings as one control that opens the film on Letterboxd", %{
+      conn: conn
+    } do
       movie = create_letterboxd_movie(%{name: "Letterboxd Fixture", tmdb_id: "603"})
 
       {:ok, view, _html} = live_async!(conn, ~p"/library?entity=#{movie.id}")
 
       assert has_element?(view, "#detail-modal[data-state='open']")
-      assert has_element?(view, "#detail-modal a[href='https://letterboxd.com/tmdb/603']")
+
+      assert has_element?(
+               view,
+               "#detail-modal iframe[src^='https://embed.letterboxd.com/tmdb/603/embed-histogram/']"
+             )
+
+      assert has_element?(
+               view,
+               "[data-nav-zone='detail_letterboxd'] a[href='https://letterboxd.com/tmdb/603'][data-nav-item][tabindex='0']"
+             )
     end
 
-    test "no link when the Letterboxd links setting is off", %{conn: conn} do
+    test "nothing of Letterboxd's while the feature is off", %{conn: conn} do
       movie = create_letterboxd_movie(%{name: "Letterboxd Fixture", tmdb_id: "603"})
 
-      MediaCentaur.Settings.find_or_create_entry!(%{
-        key: "letterboxd_links",
-        value: %{"enabled" => false}
-      })
+      MediaCentaur.Features.set(:letterboxd, false)
 
       {:ok, view, _html} = live_async!(conn, ~p"/library?entity=#{movie.id}")
 
       assert has_element?(view, "#detail-modal[data-state='open']")
       refute has_element?(view, "#detail-modal a[href='https://letterboxd.com/tmdb/603']")
+      refute has_element?(view, "#detail-modal iframe")
     end
 
-    test "no link for a TV series", %{conn: conn} do
+    test "no ratings for a TV series", %{conn: conn} do
       series = create_tv_series(%{name: "Letterboxd TV Fixture", tmdb_id: "604"})
       season = create_season(%{tv_series_id: series.id, season_number: 1})
 
@@ -439,7 +448,7 @@ defmodule MediaCentaurWeb.LibraryLiveTest do
       refute has_element?(view, "#detail-modal a[href='https://letterboxd.com/tmdb/604']")
     end
 
-    test "no link when the movie has no TMDB id", %{conn: conn} do
+    test "no ratings when the movie has no TMDB id", %{conn: conn} do
       movie = create_letterboxd_movie(%{name: "Unmatched Letterboxd Fixture"})
 
       {:ok, view, _html} = live_async!(conn, ~p"/library?entity=#{movie.id}")
@@ -1033,20 +1042,6 @@ defmodule MediaCentaurWeb.LibraryLiveTest do
 
       assert html =~ "s01e01.mkv",
              "Manage must render its file list in the same patch that opens it"
-    end
-
-    test "a movie's Letterboxd link is an item of the action row, like its neighbours", %{
-      conn: conn
-    } do
-      movie = create_standalone_movie(%{name: "Letterboxd Movie", tmdb_id: "4321"})
-      _ = create_linked_file(%{movie_id: movie.id})
-
-      {:ok, view, _html} = live_async!(conn, ~p"/library?entity=#{movie.id}")
-
-      assert has_element?(
-               view,
-               "[data-nav-zone='detail_actions'] [data-role='letterboxd-link'][data-nav-item][tabindex='0']"
-             )
     end
 
     test "the cast filter is a nav item in its own zone above the cast grid", %{conn: conn} do

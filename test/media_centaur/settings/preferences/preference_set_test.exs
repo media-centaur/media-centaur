@@ -5,14 +5,14 @@ defmodule MediaCentaur.Settings.Preferences.PreferenceSetTest do
   """
   use MediaCentaur.DataCase, async: false
 
-  alias MediaCentaur.Settings.Preferences.{LetterboxdLinks, SpoilerFree}
+  alias MediaCentaur.Settings.Preferences.{CardPlayButton, SpoilerFree}
 
   test "set/1 flips a default-on flag off and back" do
-    assert LetterboxdLinks.enabled?()
-    LetterboxdLinks.set(false)
-    refute LetterboxdLinks.enabled?()
-    LetterboxdLinks.set(true)
-    assert LetterboxdLinks.enabled?()
+    assert CardPlayButton.enabled?()
+    CardPlayButton.set(false)
+    refute CardPlayButton.enabled?()
+    CardPlayButton.set(true)
+    assert CardPlayButton.enabled?()
   end
 
   test "set/1 flips a default-off flag on" do

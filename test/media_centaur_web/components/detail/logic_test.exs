@@ -461,16 +461,6 @@ defmodule MediaCentaurWeb.Components.Detail.LogicTest do
     end
   end
 
-  describe "letterboxd_url/1" do
-    test "builds the TMDB-redirect URL from a TMDB id" do
-      assert Logic.letterboxd_url("603") == "https://letterboxd.com/tmdb/603"
-    end
-
-    test "nil when there is no TMDB id" do
-      assert Logic.letterboxd_url(nil) == nil
-    end
-  end
-
   defp library_row(season_number, episode_number) do
     %EpisodeRow.Library{
       episode: %{id: "ep-#{season_number}-#{episode_number}", episode_number: episode_number},

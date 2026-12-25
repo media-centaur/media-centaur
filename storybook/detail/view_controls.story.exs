@@ -1,7 +1,7 @@
 defmodule MediaCentaurWeb.Storybook.Detail.ViewControls do
   @moduledoc """
   The controls sharing the action row with the primary — the one view
-  control, the Letterboxd link, the bookmark, Review and the Manage cog,
+  control, the bookmark, Review and the Manage cog,
   each present by what the detail's facts say (UIDR-043).
 
   Pure presentation over the `Title.Detail`: `Detail.Logic.secondary_view/2`
@@ -21,16 +21,13 @@ defmodule MediaCentaurWeb.Storybook.Detail.ViewControls do
     * **The slot empties when there is nowhere else to go.** A collection
       has no Cast view (`:collection`); a movie with no extras opens *on*
       Cast, so that is its root (`:movie_without_extras`).
-    * **A movie with a TMDB identity gets the Letterboxd link** before
-      the cog (`:movie_letterboxd_link`), gated by the `letterboxd_links`
-      setting (`:movie_letterboxd_off`).
-    * **A title with a TMDB identity gets the bookmark** between the
-      Letterboxd link and the cog — a quiet outline off the list, solid
-      with `aria-pressed` on it (`:movie_on_watchlist`). The residue
+    * **A title with a TMDB identity gets the bookmark** before the cog —
+      a quiet outline off the list (`:movie_off_watchlist`), solid with
+      `aria-pressed` on it (`:movie_on_watchlist`). The residue
       (`:root_view`'s series carries no identity) renders neither.
     * **Review rides on the Social preference** (`:movie_review`).
     * **An unowned title has no views and no files** — only the
-      Letterboxd link, the bookmark and Review (`:unowned_movie`).
+      bookmark and Review (`:unowned_movie`).
   """
 
   use PhoenixStorybook.Story, :component
@@ -137,19 +134,11 @@ defmodule MediaCentaurWeb.Storybook.Detail.ViewControls do
         attributes: %{detail: owned(:movie, extras: [%{owner_type: :movie}]), view: :main}
       },
       %Variation{
-        id: :movie_letterboxd_link,
+        id: :movie_off_watchlist,
         description:
-          "A movie with a TMDB identity carries the Letterboxd icon button " <>
-            "before the cog and the bookmark in its quiet off-list state " <>
-            "between the two.",
+          "A movie with a TMDB identity carries the bookmark before the cog, " <>
+            "in its quiet off-list state.",
         attributes: %{detail: movie_with_id(), view: :main}
-      },
-      %Variation{
-        id: :movie_letterboxd_off,
-        description:
-          "The same movie with the `letterboxd_links` setting off — the " <>
-            "Letterboxd button drops out; the bookmark stays.",
-        attributes: %{detail: movie_with_id(), view: :main, letterboxd_links: false}
       },
       %Variation{
         id: :movie_on_watchlist,
@@ -176,7 +165,7 @@ defmodule MediaCentaurWeb.Storybook.Detail.ViewControls do
         id: :unowned_movie,
         description:
           "A title the library does not own: no view to switch to and no " <>
-            "files to manage — the Letterboxd link, the bookmark and Review.",
+            "files to manage — the bookmark and Review.",
         attributes: %{detail: unowned_movie(), view: :main, review?: true}
       }
     ]
