@@ -109,7 +109,7 @@ A term with `status: "failed"` is an indexer failure, not an absence of releases
 | `GET /pursuits` | Downloads in flight. `?state=failed`, `cancelled`, `succeeded` or `terminal` lists finished ones; `?limit=` caps the list (default 50, at most 200). |
 | `GET /pursuits/{id}` | Progress. `state` of `satisfied`, `partial`, `exhausted` or `cancelled` is final. |
 | `POST /pursuits/{id}/cancel` | Stops the download and removes its partial data. |
-| `GET /pursuits/{id}/alternatives` | Searches for releases the pursuit has not tried, at most 8. |
+| `GET /pursuits/{id}/alternatives` | Searches for releases the pursuit has not tried, at most 8, those that bring most of the missing episodes first. |
 | `POST /pursuits/{id}/alternatives` | Downloads the release whose `guid` you send in place of the current one. |
 | `POST /pursuits/{id}/search-again` | Plans what did not land, for pursuits started from a title. Takes `approval_policy`. |
 | `GET /queue` | Everything in the download clients. |

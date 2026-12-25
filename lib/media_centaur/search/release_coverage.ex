@@ -203,6 +203,15 @@ defmodule MediaCentaur.Search.ReleaseCoverage do
     Enum.filter(wanted_units, fn {season, episode} -> covers?(scope, season, episode) end)
   end
 
+  @doc "How wide a scope is, from one episode (0) to the complete series (4)."
+  @spec breadth(t()) :: 0..4
+  def breadth(:series), do: 4
+  def breadth({:seasons, _first, _last}), do: 3
+  def breadth({:season, _season}), do: 2
+  def breadth({:episodes, _season, _first, _last}), do: 1
+  def breadth({:episode, _season, _episode}), do: 0
+  def breadth(:unknown), do: 0
+
   defp run(regex, title) do
     case Regex.run(regex, title, capture: :all_but_first) do
       nil -> nil

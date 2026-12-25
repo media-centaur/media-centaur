@@ -23,6 +23,7 @@ defmodule MediaCentaur.Search do
       TitleForm,
       Quality,
       ReleaseCoverage,
+      PickerOrder,
       ReleasePreference,
       ReleaseRedFlags,
       SearchResult,

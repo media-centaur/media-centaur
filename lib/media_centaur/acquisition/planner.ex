@@ -173,7 +173,8 @@ defmodule MediaCentaur.Acquisition.Planner do
     options
     |> Enum.filter(&multi_unit?(&1, wanted))
     |> Enum.sort_by(
-      &{-breadth(&1.scope), -quality_rank(&1), -source_rank(&1, size_preference), -seeders(&1)}
+      &{-ReleaseCoverage.breadth(&1.scope), -quality_rank(&1), -source_rank(&1, size_preference),
+       -seeders(&1)}
     )
     |> Enum.reduce({[], wanted}, fn option, {assignments, remaining} ->
       covered = option_covered_units(option, remaining)
@@ -264,7 +265,8 @@ defmodule MediaCentaur.Acquisition.Planner do
           gated
           |> Enum.filter(&option_covers?(&1, season, episode))
           |> Enum.sort_by(
-            &{breadth(&1.scope), -quality_rank(&1), -source_rank(&1, size_preference), -seeders(&1)}
+            &{ReleaseCoverage.breadth(&1.scope), -quality_rank(&1), -source_rank(&1, size_preference),
+             -seeders(&1)}
           ),
         [best | _] <- [covering],
         into: %{},
@@ -289,12 +291,6 @@ defmodule MediaCentaur.Acquisition.Planner do
   end
 
   # ---------------------------------------------------------------------------
-
-  defp breadth(:series), do: 4
-  defp breadth({:seasons, _first, _last}), do: 3
-  defp breadth({:season, _season}), do: 2
-  defp breadth({:episodes, _season, _first, _last}), do: 1
-  defp breadth({:episode, _season, _episode}), do: 0
 
   defp quality_rank(%Option{result: %SearchResult{quality: quality}}), do: Quality.rank(quality)
 

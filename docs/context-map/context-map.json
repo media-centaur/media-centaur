@@ -5814,6 +5814,7 @@
         "MediaCentaur.Search.QueryBuilder",
         "MediaCentaur.Search.QueryExpander",
         "MediaCentaur.Search.ReleaseCoverage",
+        "MediaCentaur.Search.PickerOrder",
         "MediaCentaur.Search.ReleasePreference",
         "MediaCentaur.Search.ReleaseRedFlags",
         "MediaCentaur.Search.SearchResult",

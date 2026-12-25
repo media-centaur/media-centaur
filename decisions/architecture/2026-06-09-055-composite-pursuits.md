@@ -64,8 +64,13 @@ decided on and cancelled ten times.
 
 * **`FailTarget` acts on the target.** The target ends once, with one event, and
   each live unit still pointing at it then searches again, gives up or keeps
-  waiting for a pick (`Policy.after_failure/2`). Swaps, picks and stalls stay
-  per unit.
+  waiting for a pick (`Policy.after_failure/2`).
+* **A unit needs exactly the target it points at** (`Units.waiting_on/1`). The
+  coverage row stays when a unit moves to another release, as the record that it
+  was tried. A target ends when nothing waits on it, and its download is stopped.
+* **A pick answers for the units that were asked about** (`Units.pick_scope/1`):
+  one episode from its own button, the whole download from the download's, every
+  episode on a release that stalled.
 * **Observations live on the target**, stall and zero-seeder timestamps included.
   Why the release failed is one of them (`Target.failure_reason`), saved from the
   queue snapshot that shows it, and the policy pass follows at once.

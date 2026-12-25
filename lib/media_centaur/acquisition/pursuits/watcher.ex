@@ -6,8 +6,8 @@ defmodule MediaCentaur.Acquisition.Pursuits.Watcher do
 
     1. For each active unit, builds a `Snapshot` and runs `Policy`, then
        dispatches the resulting `Action` to the corresponding command. A
-       failed release is one decision about one target, dispatched once
-       however many units share it.
+       failed or stalled release is one decision about one target,
+       dispatched once however many units share it.
     2. Reconciles pursuits whose file already landed, and prunes the corpus.
 
   A job carrying a `pursuit_id` is the pass that one pursuit is owed
@@ -78,29 +78,24 @@ defmodule MediaCentaur.Acquisition.Pursuits.Watcher do
     :ok
   end
 
+  # Every action is about the release a unit is waiting on.
   defp decide(triples) do
     triples
     |> Enum.map(fn {pursuit, unit, target} ->
-      {Policy.evaluate(Snapshots.build(pursuit, unit, target)), pursuit, unit, target}
+      {Policy.evaluate(Snapshots.build(pursuit, unit, target)), pursuit, target}
     end)
-    |> Enum.uniq_by(&subject/1)
+    |> Enum.reject(fn {action, _pursuit, _target} -> action == :no_action end)
+    |> Enum.uniq_by(fn {action, _pursuit, target} -> {action, target.id} end)
     |> Enum.each(&dispatch/1)
   end
 
-  # What a decision is about: a failed release is its target's, anything else
-  # is the unit's.
-  defp subject({{:fail_target, _reason}, _pursuit, _unit, target}), do: target.id
-  defp subject({_action, _pursuit, unit, _target}), do: unit.id
-
-  defp dispatch({:no_action, _pursuit, _unit, _target}), do: :ok
-
-  defp dispatch({{:fail_target, reason}, pursuit, _unit, target}) do
+  defp dispatch({{:fail_target, reason}, pursuit, target}) do
     Log.info(:acquisition, "pursuit watcher dispatch — fail_target (#{reason}) — #{pursuit.title}")
     FailTarget.execute(%{target_id: target.id, reason: reason})
   end
 
-  defp dispatch({{:request_decision, prompt}, pursuit, unit, _target}) do
+  defp dispatch({{:request_decision, prompt}, pursuit, target}) do
     Log.info(:acquisition, "pursuit watcher dispatch — request_decision — #{pursuit.title}")
-    RequestDecision.execute(%{pursuit_id: pursuit.id, unit_id: unit.id, prompt: prompt})
+    RequestDecision.execute(%{pursuit_id: pursuit.id, target_id: target.id, prompt: prompt})
   end
 end

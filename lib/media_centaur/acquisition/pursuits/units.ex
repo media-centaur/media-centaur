@@ -18,8 +18,8 @@ defmodule MediaCentaur.Acquisition.Pursuits.Units do
 
   import Ecto.Query
 
-  alias MediaCentaur.Acquisition.Pursuits.{TargetUnit, Unit}
-  alias MediaCentaur.Acquisition.Target
+  alias MediaCentaur.Acquisition.Pursuits.{Pursuit, TargetUnit, Unit, UnitState}
+  alias MediaCentaur.Acquisition.{Target, TargetStatus}
   alias MediaCentaur.Repo
 
   @spec fetch(Ecto.UUID.t()) :: {:ok, Unit.t()} | {:error, :not_found}
@@ -94,7 +94,69 @@ defmodule MediaCentaur.Acquisition.Pursuits.Units do
   @spec lead(Ecto.UUID.t()) :: Unit.t() | nil
   def lead(pursuit_id), do: pursuit_id |> for_pursuit() |> lead_of()
 
-  @doc "The units covered by a target's release, via the coverage join."
+  @doc """
+  The unfinished units a pick for `pursuit` applies to, the lead unit first.
+
+  Units already waiting for a pick are the ones that were asked about.
+  Otherwise it is what a request for the whole download covers: the units
+  waiting on the lead unit's release or, when a series' lead unit has no
+  release in hand, every episode without one. A failed pack leaves each of
+  its episodes searching alone, so there is no shared release to name them by.
+  A typed query's units are different searches, and only the lead's is asked.
+  """
+  @spec pick_scope(Pursuit.t()) :: [Unit.t()]
+  def pick_scope(%Pursuit{id: pursuit_id} = pursuit) do
+    active = active_for(pursuit_id)
+
+    case Enum.filter(active, &UnitState.awaiting_decision?/1) do
+      [] -> active |> lead_of() |> asked_with(active, pursuit)
+      awaiting -> awaiting
+    end
+  end
+
+  defp asked_with(nil, _active, _pursuit), do: []
+
+  defp asked_with(%Unit{} = lead, active, pursuit) do
+    in_hand = release_in_hand_ids(active)
+
+    others =
+      cond do
+        MapSet.member?(in_hand, lead.current_target_id) ->
+          Enum.filter(active, &(&1.current_target_id == lead.current_target_id))
+
+        pursuit.recipe_type == "tmdb" ->
+          Enum.reject(active, &MapSet.member?(in_hand, &1.current_target_id))
+
+        true ->
+          []
+      end
+
+    [lead | Enum.reject(others, &(&1.id == lead.id))]
+  end
+
+  defp release_in_hand_ids(units) do
+    ids = units |> Enum.map(& &1.current_target_id) |> Enum.reject(&is_nil/1) |> Enum.uniq()
+
+    from(t in Target, where: t.id in ^ids, select: {t.id, t.status})
+    |> Repo.all()
+    |> Enum.filter(fn {_id, status} -> TargetStatus.release_in_hand?(status) end)
+    |> MapSet.new(fn {id, _status} -> id end)
+  end
+
+  @doc """
+  The active units waiting on a target: those that point at it. A unit that
+  landed or moved to another release no longer needs it, though the coverage
+  row stays as the record that it was tried (`covered_by/1`).
+  """
+  @spec waiting_on(Ecto.UUID.t()) :: [Unit.t()]
+  def waiting_on(target_id) do
+    Unit
+    |> where([u], u.current_target_id == ^target_id and u.state == "active")
+    |> order_by([u], asc: u.position)
+    |> Repo.all()
+  end
+
+  @doc "The units a target's release was chosen for, via the coverage join."
   @spec covered_by(Ecto.UUID.t()) :: [Unit.t()]
   def covered_by(target_id) do
     Unit

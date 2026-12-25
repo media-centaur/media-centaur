@@ -8,8 +8,8 @@ defmodule MediaCentaur.Acquisition.Pursuits.Action do
       {:fail_target, reason}           -> Commands.FailTarget
       {:request_decision, prompt}      -> Commands.RequestDecision
 
-  `FailTarget` acts on the unit's current target, so the Watcher dispatches it
-  once for all the units that share the target.
+  Both are about the unit's current target, so the Watcher dispatches each once
+  for all the units that share the target.
 
   ## Variant ↔ Policy ↔ Watcher contract
 

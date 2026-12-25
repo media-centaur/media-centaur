@@ -156,6 +156,7 @@ defmodule MediaCentaur.Acquisition do
 
   alias MediaCentaur.Acquisition.{
     AutoGrabService,
+    AutoGrabSettings,
     CancelReasons,
     Corpus,
     Cours,
@@ -165,7 +166,15 @@ defmodule MediaCentaur.Acquisition do
     Targets
   }
 
-  alias MediaCentaur.Search.{Assessment, Criteria, Prowlarr, QueryBuilder, QueryExpander, SearchResult}
+  alias MediaCentaur.Search.{
+    Assessment,
+    Criteria,
+    PickerOrder,
+    Prowlarr,
+    QueryBuilder,
+    QueryExpander,
+    SearchResult
+  }
 
   alias MediaCentaur.Acquisition.Pursuits.Commands.{Cancel, PickTarget, StartFromPick}
   alias MediaCentaur.Acquisition.Pursuits.{Pursuit, Recipe, Units}
@@ -540,9 +549,11 @@ defmodule MediaCentaur.Acquisition do
   unit (ADR-055).
 
     * `offered` — up to 8 releases with their assessments. A release of
-      the title that contains the unit is offered; one flagged as bait
-      or carrying another episode's title too, after the clean ones, so
-      the card can mark it instead of hiding it.
+      the title that contains the unit is offered, in the order of
+      `Search.PickerOrder`: first the ones that bring most of the
+      episodes the pick is for (`Units.pick_scope/1`). One flagged as
+      bait or carrying another episode's title comes after the clean
+      ones, so the card can mark it instead of hiding it.
     * `left_out` — `[{reason, count}]` for the rest, by the first gate
       each failed, in gate order. A release the unit already tried is
       `:excluded`.
@@ -564,6 +575,8 @@ defmodule MediaCentaur.Acquisition do
   def assess_alternatives_for(%Pursuit{} = pursuit, search_opts \\ []) do
     unit = Units.lead(pursuit.id)
     excluded = MapSet.new((unit && unit.tried_release_guids) || [])
+    wanted = Enum.map(Units.pick_scope(pursuit), &{&1.season_number, &1.episode_number})
+    size_preference = AutoGrabSettings.load().size_preference
 
     assessed =
       case Recipe.for_unit(pursuit, unit) do
@@ -591,7 +604,9 @@ defmodule MediaCentaur.Acquisition do
     %{
       offered:
         offered
-        |> Enum.sort_by(fn {_result, assessment} -> assessment.reasons != [] end)
+        |> Enum.sort_by(fn {result, assessment} ->
+          PickerOrder.key(result, assessment, wanted, size_preference)
+        end)
         |> Enum.take(8),
       left_out:
         left_out

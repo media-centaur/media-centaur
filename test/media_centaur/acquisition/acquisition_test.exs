@@ -877,6 +877,33 @@ defmodule MediaCentaur.AcquisitionTest do
       assert guids == ["single-s01e03", "pack-s01"]
     end
 
+    # Regression: the list was cut at eight in search order, own term first,
+    # so a season pack never showed when a whole season was wanted.
+    test "a release that brings more of the wanted episodes comes first", %{pursuit: pursuit} do
+      for position <- 1..2 do
+        create_pursuit_unit(pursuit, %{
+          season_number: 1,
+          episode_number: position + 3,
+          position: position
+        })
+      end
+
+      guids = pursuit |> Acquisition.list_alternatives_for() |> Enum.map(& &1.guid)
+      assert guids == ["pack-s01", "single-s01e03"]
+
+      lead = MediaCentaur.Acquisition.Pursuits.Units.lead(pursuit.id)
+
+      {:ok, _pursuit} =
+        MediaCentaur.Acquisition.Pursuits.Commands.RequestDecision.execute(%{
+          pursuit_id: pursuit.id,
+          unit_id: lead.id,
+          prompt: "Pick one."
+        })
+
+      guids = pursuit |> Acquisition.list_alternatives_for() |> Enum.map(& &1.guid)
+      assert guids == ["single-s01e03", "pack-s01"]
+    end
+
     test "leaves out a release posted before the episode aired", %{pursuit: pursuit} do
       {:ok, _record} =
         MediaCentaur.TMDB.Store.record_season_fetched(
@@ -1070,7 +1097,7 @@ defmodule MediaCentaur.AcquisitionTest do
 
       assert {:ok, _picked} = Acquisition.pick_alternative(pursuit.id, picked_result, "1080p")
 
-      assert %Target{status: "failed", cancelled_reason: "replaced_by_pick"} = Repo.reload!(previous)
+      assert %Target{status: "cancelled", cancelled_reason: "replaced_by_pick"} = Repo.reload!(previous)
     end
   end
 end

@@ -612,7 +612,9 @@ defmodule MediaCentaur.Acquisition.Pursuits do
   defp attempt_outcome(_unit, %Target{status: "cancelled", cancelled_reason: reason}),
     do: if(reason == CancelReasons.pursuit_cancelled(), do: :abandoned, else: :stopped)
 
-  defp attempt_outcome(_unit, _target), do: :trying
+  # Still downloading, for the units that did not move to another release.
+  defp attempt_outcome(%Unit{current_target_id: id}, %Target{id: id}), do: :trying
+  defp attempt_outcome(_unit, _target), do: :stopped
 
   # The indexer's release map, when the target kept one (string or atom keys).
   defp release_value(%{} = release, key),

@@ -48,7 +48,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Observations do
   target carries one and falls back to prefix-tolerant title containment when
   it doesn't, which is how a no-hash usenet grab pairs until the hash is
   backfilled from this very pass. Until then a replacement could carry the same
-  name as the download that just failed, so jobs held by the pursuit's failed
+  name as the download that just failed, so jobs held by the pursuit's ended
   targets are never paired with it.
 
   ## When nothing is written
@@ -66,7 +66,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Observations do
   alias MediaCentaur.Acquisition.Pursuits.Events
   alias MediaCentaur.Acquisition.Pursuits.Events.{DownloadStarted, HealthChanged}
   alias MediaCentaur.Acquisition.Pursuits.{Pursuit, Watcher}
-  alias MediaCentaur.Acquisition.{DeliveredFiles, QueueMatcher, Target}
+  alias MediaCentaur.Acquisition.{DeliveredFiles, QueueMatcher, Target, TargetStatus}
   alias MediaCentaur.Downloads.DownloadClient.Dispatcher
   alias MediaCentaur.Downloads.QueueItem
   alias MediaCentaur.Repo
@@ -84,17 +84,17 @@ defmodule MediaCentaur.Acquisition.Pursuits.Observations do
   def observe!(%Pursuit{}, %Target{} = target, :unknown, _now), do: target
 
   def observe!(%Pursuit{} = pursuit, %Target{} = target, queue, %DateTime{} = now) when is_list(queue) do
-    case QueueMatcher.find_item(queue, target.torrent_hash, target.release_title, failed_jobs(target)) do
+    case QueueMatcher.find_item(queue, target.torrent_hash, target.release_title, ended_jobs(target)) do
       nil -> target
       %QueueItem{} = item -> record!(pursuit, target, item, now)
     end
   end
 
   # Only pairing by name needs this; a target with a hash pairs by it alone.
-  defp failed_jobs(%Target{torrent_hash: nil, pursuit_id: pursuit_id}) do
+  defp ended_jobs(%Target{torrent_hash: nil, pursuit_id: pursuit_id}) do
     from(t in Target,
       where:
-        t.pursuit_id == ^pursuit_id and t.status == "failed" and not is_nil(t.failure_reason) and
+        t.pursuit_id == ^pursuit_id and t.status in ^TargetStatus.terminal_failure() and
           not is_nil(t.torrent_hash),
       select: t.torrent_hash
     )
@@ -102,7 +102,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Observations do
     |> MapSet.new()
   end
 
-  defp failed_jobs(%Target{}), do: MapSet.new()
+  defp ended_jobs(%Target{}), do: MapSet.new()
 
   defp record!(%Pursuit{} = pursuit, %Target{} = target, %QueueItem{} = item, now) do
     pursuit

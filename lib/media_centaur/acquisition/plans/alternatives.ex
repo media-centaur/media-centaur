@@ -15,7 +15,7 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
   alias MediaCentaur.Acquisition.Plans.{MatchCriteria, Plan, PlanUnit, SearchOrder}
   alias MediaCentaur.Acquisition.ViewModels.{GapEvidence, PlanBoard, Rejection}
   alias MediaCentaur.Repo
-  alias MediaCentaur.Search.{Assessment, Quality, ReleaseCoverage}
+  alias MediaCentaur.Search.{Assessment, PickerOrder, Quality, ReleaseCoverage}
 
   @doc """
   The choosable alternatives for one plan unit — corpus candidates
@@ -23,8 +23,7 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
   verified, covering the unit, minus exclusions and the current
   assignment. Suspicious (bait-pattern) titles are **flagged, not
   hidden** — never auto-picked, but a deliberate human may choose one.
-  Sorted: clean before suspicious, then quality, then source ladder
-  (ADR-061), then seeders.
+  Sorted by `Search.PickerOrder`.
   """
   @spec for_unit(Ecto.UUID.t()) ::
           {:ok, [PlanBoard.Alternative.t()]} | {:error, :not_found}
@@ -33,6 +32,7 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
          {:ok, plan} <- Plans.fetch(unit.plan_id) do
       excluded = MapSet.new(unit.excluded_release_guids)
       size_preference = AutoGrabSettings.load().size_preference
+      wanted = swapped_with(unit)
 
       alternatives =
         plan
@@ -40,6 +40,10 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
         |> Enum.reject(fn {result, _assessment} ->
           result.guid == unit.assigned_guid or MapSet.member?(excluded, result.guid)
         end)
+        |> Enum.sort_by(fn {result, assessment} ->
+          PickerOrder.key(result, assessment, wanted, size_preference)
+        end)
+        |> Enum.take(12)
         |> Enum.map(fn {result, %Assessment{scope: scope, reasons: reasons}} ->
           %PlanBoard.Alternative{
             guid: result.guid,
@@ -52,11 +56,6 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
             suspicious?: :red_flag in reasons
           }
         end)
-        |> Enum.sort_by(
-          &{&1.suspicious?, &1.reason != nil, -quality_rank(&1.quality),
-           -Quality.source_rank(Quality.source(&1.title), size_preference), -(&1.seeders || 0)}
-        )
-        |> Enum.take(12)
 
       {:ok, alternatives}
     end
@@ -305,6 +304,15 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
     end
   end
 
+  # The episodes a swap is for: those the unit's current release brings.
+  defp swapped_with(%PlanUnit{assigned_guid: nil} = unit),
+    do: [{unit.season_number, unit.episode_number}]
+
+  defp swapped_with(%PlanUnit{assigned_guid: guid, plan_id: plan_id}) do
+    for %{assigned_guid: ^guid} = unit <- Plans.units_for(plan_id),
+        do: {unit.season_number, unit.episode_number}
+  end
+
   # All identity-verified corpus candidates that can cover this unit,
   # each with its assessment (movies carry the :movie pseudo-scope).
   defp unit_candidates(plan, unit) do
@@ -373,15 +381,4 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
 
   defp scope_display(:movie), do: nil
   defp scope_display(scope), do: ReleaseCoverage.scope_label(scope)
-
-  # Display-label ladder for picker sorting. Below-floor resolutions rank
-  # between the tiers and "no signal", so a known-720p rip never sorts
-  # under a resolution-less title on source strength alone (ADR-061).
-  defp quality_rank("4K"), do: 5
-  defp quality_rank("1080p"), do: 4
-  defp quality_rank("720p"), do: 3
-  defp quality_rank("576p"), do: 2
-  defp quality_rank("480p"), do: 1
-  defp quality_rank("DVD"), do: 1
-  defp quality_rank(_quality), do: 0
 end

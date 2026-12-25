@@ -36,7 +36,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.FailTarget do
   alias MediaCentaur.Acquisition.Pursuits.Commands.{ClientCleanup, Exhaust, Runner}
   alias MediaCentaur.Acquisition.Pursuits.Events
   alias MediaCentaur.Acquisition.Pursuits.Events.{AutoCancelled, TargetChanged}
-  alias MediaCentaur.Acquisition.Pursuits.{Policy, Pursuit, Thresholds, Units, UnitState}
+  alias MediaCentaur.Acquisition.Pursuits.{Policy, Pursuit, Thresholds, Units}
   alias MediaCentaur.Repo
 
   @type reason :: :download_failed | :zero_seeders | :grab_refused
@@ -92,8 +92,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.FailTarget do
 
     verdicts =
       failed.id
-      |> Units.covered_by()
-      |> Enum.filter(&(&1.current_target_id == failed.id and UnitState.in_flight?(&1.state)))
+      |> Units.waiting_on()
       |> Enum.group_by(&Policy.after_failure(&1, thresholds))
 
     with {:ok, replacements} <- Targets.seek_again(pursuit, Map.get(verdicts, :replace, [])),

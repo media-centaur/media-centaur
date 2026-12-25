@@ -108,6 +108,25 @@ defmodule MediaCentaur.Acquisition.Pursuits.WatcherTest do
       assert [_one] = events(pursuit, "user_decision_requested")
     end
 
+    # Regression: a stalled pack asked for a pick once per episode.
+    test "a stalled pack is one question" do
+      pursuit = downloading()
+
+      create_covering_target(
+        pursuit,
+        [Units.single!(pursuit.id) | Enum.map(1..2, &create_pursuit_unit(pursuit, %{position: &1}))],
+        %{
+          status: "acquired",
+          stall_first_seen_at: DateTime.add(DateTime.utc_now(:second), -25 * 3600)
+        }
+      )
+
+      assert :ok = Watcher.perform(%Oban.Job{args: %{}})
+
+      assert [_one] = events(pursuit, "user_decision_requested")
+      assert Enum.all?(Units.for_pursuit(pursuit.id), & &1.awaiting_decision_at)
+    end
+
     # Dispatch wiring only — FailTargetTest covers what the command does.
     test "persistent zero-seeders past window → the release fails" do
       pursuit =
