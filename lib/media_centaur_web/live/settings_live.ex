@@ -11,7 +11,6 @@ defmodule MediaCentaurWeb.SettingsLive do
   use MediaCentaurWeb.Live.SpoilerFreeAware
   use MediaCentaurWeb.Live.LibraryCardInfoAware
   use MediaCentaurWeb.Live.CardPlayButtonAware
-  use MediaCentaurWeb.Live.LetterboxdLinksAware
 
   # Settings is the only host for this flag (the consumer is the Playback
   # backend), so the SettingAware tuple is registered inline rather than
@@ -999,12 +998,6 @@ defmodule MediaCentaurWeb.SettingsLive do
     end
 
     {:noreply, assign(socket, acquisition_running: Acquisition.auto_grab_running?())}
-  end
-
-  def handle_event("toggle_letterboxd_links", _params, socket) do
-    enabled = !socket.assigns.letterboxd_links
-    MediaCentaur.Settings.Preferences.LetterboxdLinks.set(enabled)
-    {:noreply, assign(socket, letterboxd_links: enabled)}
   end
 
   # The Feature flags section (ADR-081). The row reads `:features`, which
@@ -2274,7 +2267,6 @@ defmodule MediaCentaurWeb.SettingsLive do
                 show_play_button={@show_play_button}
                 auto_play_next_episode={@auto_play_next_episode}
                 finish_prompt={@finish_prompt}
-                letterboxd_links={@letterboxd_links}
                 features={@features}
                 connections={@connections}
                 wiring={@wiring}
@@ -2417,7 +2409,6 @@ defmodule MediaCentaurWeb.SettingsLive do
       show_play_button={@show_play_button}
       auto_play_next_episode={@auto_play_next_episode}
       finish_prompt={@finish_prompt}
-      letterboxd_links={@letterboxd_links}
     />
     """
   end

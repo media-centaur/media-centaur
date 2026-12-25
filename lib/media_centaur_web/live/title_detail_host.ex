@@ -42,10 +42,11 @@ defmodule MediaCentaurWeb.Live.TitleDetailHost do
     modal (`close_title/1`) — the sidebar's Downloads entry has already
     been pointed at Activity.
 
-  and keeps `:today`, `:spoiler_free`, `:letterboxd_links`,
-  `:tmdb_ready` and `:features` assigns (the settings traits, the
+  and keeps `:today`, `:spoiler_free`, `:tmdb_ready`
+  and `:features` assigns (the settings traits, the
   router's `CapabilitiesAware` and `FeaturesAware`), which the panel
-  reads; Review is offered while `:social` is in the set.
+  reads; Review is offered while `:social` is in the set, a film's
+  Letterboxd ratings while `:letterboxd` is.
 
   ## Resolving a title
 

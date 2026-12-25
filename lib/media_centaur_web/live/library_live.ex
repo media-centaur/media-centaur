@@ -37,7 +37,6 @@ defmodule MediaCentaurWeb.LibraryLive do
   use MediaCentaurWeb.Live.SpoilerFreeAware
   use MediaCentaurWeb.Live.LibraryCardInfoAware
   use MediaCentaurWeb.Live.CardPlayButtonAware
-  use MediaCentaurWeb.Live.LetterboxdLinksAware
 
   require MediaCentaur.Log, as: Log
 
@@ -486,7 +485,7 @@ defmodule MediaCentaurWeb.LibraryLive do
           today={@today}
           review?={:social in @features}
           spoiler_free={@spoiler_free}
-          letterboxd_links={@letterboxd_links}
+          letterboxd?={:letterboxd in @features}
           tmdb_ready={@tmdb_ready}
           finished_id={@finished_id}
         />

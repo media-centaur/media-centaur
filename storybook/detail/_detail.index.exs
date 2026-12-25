@@ -11,6 +11,8 @@ defmodule MediaCentaurWeb.Storybook.Detail do
   def entry("cast_filter_form"), do: [icon: {:fa, "magnifying-glass", :thin}, name: "Cast filter form"]
   def entry("people"), do: [icon: {:fa, "users", :thin}, name: "People (linked names)"]
 
+  def entry("letterboxd_ratings"), do: [icon: {:fa, "chart-simple", :thin}, name: "Letterboxd ratings"]
+
   def entry("manage_panel"), do: [icon: {:fa, "gear", :thin}, name: "Manage panel"]
   def entry("delete_all_button"), do: [icon: {:fa, "trash", :thin}, name: "Delete all button"]
   def entry("finish_prompt"), do: [icon: {:fa, "flag-checkered", :thin}, name: "Finish prompt"]

@@ -1,8 +1,7 @@
 defmodule MediaCentaurWeb.Components.Detail.ViewControls do
   @moduledoc """
   The controls sharing the action row with the primary (UIDR-043): the
-  one view control, the Letterboxd link, the bookmark, Review and the
-  Manage cog — each present by what the detail's facts say.
+  one view control, the bookmark, Review and the Manage cog — each present by what the detail's facts say.
 
   ## The view control
 
@@ -19,17 +18,16 @@ defmodule MediaCentaurWeb.Components.Detail.ViewControls do
   It keeps its label while Manage is open (`aria-pressed`); the way out
   is the view control named for its destination.
 
-  ## Letterboxd, bookmark, Review
+  ## Bookmark, Review
 
-  A movie with a TMDB identity gets the Letterboxd link (gated by the
-  `letterboxd_links` setting). Any title with a TMDB identity gets the
+  Any title with a TMDB identity gets the
   bookmark (`Title.WatchlistToggle`, UIDR-039) firing `set_rung` with
   the `choice` the control decided and the title's `ref`, and, when the
   friend network is on (`review?`), the pencil that opens the Review
   modal (`review_open`). Once the reader has reviewed the title
   (`Title.Logic.own_review/1`) the pencil reads "Edit your review" at
   full opacity — the one control that edits it (UIDR-036). The residue —
-  an owned entity with no TMDB identity — gets none of the three.
+  an owned entity with no TMDB identity — gets neither.
   """
 
   use MediaCentaurWeb, :html
@@ -47,11 +45,6 @@ defmodule MediaCentaurWeb.Components.Detail.ViewControls do
     values: [:main, :cast, :info],
     doc: "the showing view."
 
-  attr :letterboxd_links, :boolean,
-    default: true,
-    doc:
-      "the `letterboxd_links` setting — whether a movie with a TMDB identity gets the Letterboxd link."
-
   attr :review?, :boolean,
     default: false,
     doc:
@@ -66,8 +59,6 @@ defmodule MediaCentaurWeb.Components.Detail.ViewControls do
       |> assign(:entity, entity)
       |> assign(:destination, entity && Logic.secondary_view(entity, assigns.view))
       |> assign(:ref, detail.ref && TitleRef.param(detail.ref))
-      |> assign(:letterboxd?, assigns.letterboxd_links and match?({_id, :movie}, detail.ref))
-      |> assign(:tmdb_id, detail.ref && elem(detail.ref, 0))
       |> assign(:reviewed?, TitleLogic.own_review(detail.social_activity) != nil)
 
     ~H"""
@@ -81,36 +72,6 @@ defmodule MediaCentaurWeb.Components.Detail.ViewControls do
     <.view_button :if={@destination == :cast} view="cast" icon="hero-user-group-mini">
       Cast
     </.view_button>
-    <.button
-      :if={@letterboxd?}
-      variant="dismiss"
-      size="sm"
-      shape="circle"
-      class="ml-1 opacity-60 hover:opacity-100 transition-opacity"
-      href={Logic.letterboxd_url(@tmdb_id)}
-      target="_blank"
-      rel="noopener"
-      data-role="letterboxd-link"
-      data-nav-item
-      tabindex="0"
-      data-tip="Open on Letterboxd"
-      aria-label="Open on Letterboxd"
-    >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.8"
-        class="size-5"
-        aria-hidden="true"
-      >
-        <circle cx="6.5" cy="12" r="4.25" /><circle cx="12" cy="12" r="4.25" /><circle
-          cx="17.5"
-          cy="12"
-          r="4.25"
-        />
-      </svg>
-    </.button>
     <WatchlistToggle.watchlist_toggle
       :if={@ref}
       id="detail-watchlist-toggle"

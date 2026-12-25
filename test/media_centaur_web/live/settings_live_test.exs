@@ -9,7 +9,6 @@ defmodule MediaCentaurWeb.SettingsLiveTest do
   alias MediaCentaur.Settings.Preferences.{
     AutoPlayNextEpisode,
     FinishPrompt,
-    LetterboxdLinks,
     LibraryCardInfo,
     UIScale,
     WatchlistAutoRemove
@@ -200,29 +199,6 @@ defmodule MediaCentaurWeb.SettingsLiveTest do
   end
 
   describe "preference toggles" do
-    test "the Letterboxd links row renders checked by default", %{conn: conn} do
-      {:ok, view, _html} = live_async!(conn, ~p"/settings?section=preferences")
-
-      assert has_element?(view, "span", "Letterboxd links")
-
-      assert has_element?(
-               view,
-               "div[phx-click=toggle_letterboxd_links] input[type=checkbox][checked]"
-             )
-    end
-
-    test "toggling Letterboxd links persists the flag", %{conn: conn} do
-      {:ok, view, _html} = live_async!(conn, ~p"/settings?section=preferences")
-
-      assert LetterboxdLinks.enabled?() == true
-
-      view |> element("div[phx-click=toggle_letterboxd_links]") |> render_click()
-      assert LetterboxdLinks.enabled?() == false
-
-      view |> element("div[phx-click=toggle_letterboxd_links]") |> render_click()
-      assert LetterboxdLinks.enabled?() == true
-    end
-
     test "Feature flags lists one row per registry feature; a row toggles the flag", %{conn: conn} do
       {:ok, view, html} = live_async!(conn, ~p"/settings?section=features")
 

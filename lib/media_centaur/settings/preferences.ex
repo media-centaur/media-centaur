@@ -9,7 +9,6 @@ defmodule MediaCentaur.Settings.Preferences do
       AutoPlayNextEpisode,
       BooleanSetting,
       CardPlayButton,
-      LetterboxdLinks,
       LibraryCardInfo,
       FinishPrompt,
       PlanningMode,
