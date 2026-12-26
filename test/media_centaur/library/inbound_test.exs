@@ -116,6 +116,7 @@ defmodule MediaCentaur.Library.InboundTest do
         name: "Season 1",
         episode_list: seven_episode_list(),
         episode: %{
+          episode_count: 1,
           attrs: %{
             episode_number: 1,
             name: "Pilot",
@@ -358,6 +359,25 @@ defmodule MediaCentaur.Library.InboundTest do
       assert Library.ExternalIds.find_present_episode("1396", 2, 1) == :not_found
     end
 
+    test "a file covering a range is linked once and every covered episode is present" do
+      event =
+        tv_event(%{})
+        |> put_in([:season, :episode, :episode_count], 2)
+        |> Map.put(:file_path, "/media/TV/Sample.Show.S01E01-E02.mkv")
+
+      assert {:ok, _tv_series, :new, _pending} = Inbound.ingest(event)
+
+      for number <- [1, 2],
+          do:
+            assert(
+              Library.ExternalIds.find_present_episode("1396", 1, number) ==
+                {:ok, "/media/TV/Sample.Show.S01E01-E02.mkv"}
+            )
+
+      assert Library.ExternalIds.find_present_episode("1396", 1, 3) == :not_found
+      assert [%{episode_count: 2}] = Repo.all(Library.PlayableItem)
+    end
+
     test "existing TV series — adds new episode to existing season" do
       existing = create_entity(%{type: :tv_series, name: "Sample Show", tmdb_id: "1396"})
 
@@ -368,6 +388,7 @@ defmodule MediaCentaur.Library.InboundTest do
             name: "Season 1",
             episode_list: seven_episode_list(),
             episode: %{
+              episode_count: 1,
               attrs: %{
                 episode_number: 2,
                 name: "Sample Episode 2",
@@ -696,6 +717,7 @@ defmodule MediaCentaur.Library.InboundTest do
             name: "Season 1",
             episode_list: seven_episode_list(),
             episode: %{
+              episode_count: 1,
               attrs: %{
                 episode_number: 2,
                 name: "Sample Episode 2",

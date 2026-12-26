@@ -4,6 +4,11 @@ defmodule MediaCentaur.Pipeline.Stages.Ingest do
 
   Broadcasts `{:entity_published, event}` to `"pipeline:publish"`.
   `Library.Inbound` subscribes and creates all library records.
+
+  For an episode's file, `season.episode` states the episode range the
+  file covers: `attrs.episode_number` is the first and `episode_count` how
+  many follow from it, itself included (`Library.PlayableItem`). It is
+  always stated, 1 for a single episode, and every subscriber reads it.
   """
   require MediaCentaur.Log, as: Log
 

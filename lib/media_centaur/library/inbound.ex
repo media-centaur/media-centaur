@@ -375,10 +375,10 @@ defmodule MediaCentaur.Library.Inbound do
     end
   end
 
-  # The item of the episode an imported file is named for: that episode
-  # alone, never an item of an earlier episode whose range reaches it.
-  defp ensure_episode_playable_item!(%Library.Episode{} = episode) do
-    case Library.PlayableItems.find_or_create_for_range(episode, 1) do
+  # The item of the range an imported file covers: `count` episodes from
+  # `episode` on, never an item of an earlier episode that reaches it.
+  defp ensure_episode_playable_item!(%Library.Episode{} = episode, count) do
+    case Library.PlayableItems.find_or_create_for_range(episode, count) do
       {:ok, %Library.PlayableItem{id: id}} -> id
       {:error, reason} -> raise "PlayableItem creation failed: #{inspect(reason)}"
     end
@@ -642,7 +642,7 @@ defmodule MediaCentaur.Library.Inbound do
         # it with its PlayableItem. The file path lives on the
         # WatchedFile linked to this leaf, not on the Episode row itself
         # (Phase 2 Task I).
-        ensure_episode_playable_item!(episode)
+        ensure_episode_playable_item!(episode, episode_data.episode_count)
         images = collect_images(episode.id, "episode", episode_data[:images] || [])
         {:ok, images}
 
@@ -811,9 +811,14 @@ defmodule MediaCentaur.Library.Inbound do
   # factories that bypass Inbound).
   defp leaf_playable_item_id_for(entity, event) do
     case leaf_container_for(entity, event) do
-      nil -> nil
-      %Library.Episode{} = episode -> ensure_episode_playable_item!(episode)
-      {container_type, container_id} -> ensure_leaf_playable_item!(container_type, container_id)
+      nil ->
+        nil
+
+      %Library.Episode{} = episode ->
+        ensure_episode_playable_item!(episode, event.season.episode.episode_count)
+
+      {container_type, container_id} ->
+        ensure_leaf_playable_item!(container_type, container_id)
     end
   end
 

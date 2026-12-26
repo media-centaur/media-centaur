@@ -277,6 +277,7 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadataTest do
       assert season.name == "Season 1"
       assert season.episode_list == []
       assert season.episode.attrs.episode_number == 1
+      assert season.episode.episode_count == 1
       assert season.episode.images == []
     end
 

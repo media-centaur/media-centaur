@@ -382,7 +382,7 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadata do
         episode_attrs = Mapper.episode_attrs(season_data, parsed.episode)
         episode_images = build_episode_images(tmdb_episode)
 
-        %{attrs: episode_attrs, images: episode_images}
+        %{episode_count: 1, attrs: episode_attrs, images: episode_images}
       end
 
     %{
@@ -397,6 +397,7 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadata do
     episode =
       if parsed.episode do
         %{
+          episode_count: 1,
           attrs: %{
             episode_number: parsed.episode,
             name: nil,

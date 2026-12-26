@@ -30,14 +30,16 @@ defmodule MediaCentaur.Library.PlayingFileTest do
 
   describe "the playing file" do
     test "is the highest resolution, whichever was linked first" do
-      %{episode: episode, item: item} =
+      %{episode: episode} =
         episode_with_files([
           {"/media/tv/Sample.Show.S01E01.720p.mkv", %{height: 720, size: 900}},
           {"/media/tv/Sample.Show.S01E01.1080p.mkv", %{height: 1080, size: 500}}
         ])
 
       assert stamped_path(episode) == "/media/tv/Sample.Show.S01E01.1080p.mkv"
-      assert Library.Files.playable_file_path(item.id) == "/media/tv/Sample.Show.S01E01.1080p.mkv"
+
+      assert Library.Files.playing_file_path(:episode, episode.id) ==
+               "/media/tv/Sample.Show.S01E01.1080p.mkv"
     end
 
     test "is the larger file when the resolution is the same" do

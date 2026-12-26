@@ -197,7 +197,8 @@ defmodule MediaCentaur.Acquisition.PursuitsTest do
           tmdb_id: "777",
           tmdb_type: "tv",
           season_number: 2,
-          episode_number: 5
+          episode_number: 5,
+          episode_count: 1
         })
 
       assert result.id == match.id
@@ -216,7 +217,8 @@ defmodule MediaCentaur.Acquisition.PursuitsTest do
           tmdb_id: "777",
           tmdb_type: "tv",
           season_number: 2,
-          episode_number: 5
+          episode_number: 5,
+          episode_count: 1
         })
 
       assert result.id == match.id
@@ -230,7 +232,8 @@ defmodule MediaCentaur.Acquisition.PursuitsTest do
                  tmdb_id: "777",
                  tmdb_type: "tv",
                  season_number: 1,
-                 episode_number: 1
+                 episode_number: 1,
+                 episode_count: 1
                })
     end
 
@@ -821,7 +824,8 @@ defmodule MediaCentaur.Acquisition.PursuitsTest do
                  tmdb_id: "777",
                  tmdb_type: "tv",
                  season_number: 1,
-                 episode_number: 3
+                 episode_number: 3,
+                 episode_count: 1
                })
 
       assert found.id == pursuit.id
@@ -831,7 +835,8 @@ defmodule MediaCentaur.Acquisition.PursuitsTest do
                  tmdb_id: "777",
                  tmdb_type: "tv",
                  season_number: 1,
-                 episode_number: 1
+                 episode_number: 1,
+                 episode_count: 1
                })
     end
   end

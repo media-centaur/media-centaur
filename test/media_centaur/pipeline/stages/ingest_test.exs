@@ -206,6 +206,7 @@ defmodule MediaCentaur.Pipeline.Stages.IngestTest do
             name: "Season 1",
             number_of_episodes: 7,
             episode: %{
+              episode_count: 1,
               attrs: %{
                 episode_number: 1,
                 name: "Pilot",

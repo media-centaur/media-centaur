@@ -264,7 +264,7 @@ The table was filled for existing installs by the data migration `priv/repo/data
 
 1. **Resolves** existing type records by TMDB id via `Library.ExternalIds.find_by_external_id/2`
 2. **Creates** new records (and their children) if not found, with race-loss recovery on the unique `(source, external_id)` constraint
-3. **Links** to existing records if found — adds new seasons, episodes, MovieSeries children, extras
+3. **Links** to existing records if found — adds new seasons, episodes, MovieSeries children, extras. An episode's file is linked to the item covering the range the event states (`season.episode`: `attrs.episode_number`, `episode_count`)
 4. **Moves** staged images from the staging directory to the final `images_dir/<record_id>/role.ext`
 
 The pipeline never calls `Library.Inbound` directly; everything flows through PubSub.

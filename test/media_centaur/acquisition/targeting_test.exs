@@ -118,6 +118,24 @@ defmodule MediaCentaur.Acquisition.TargetingTest do
       refute second.in_library?
     end
 
+    test "an episode inside another file's range is in the library, so it is not selected" do
+      stub_sample_show()
+
+      tv_series = create_tv_series(%{name: "Sample Show", tmdb_id: "246810"})
+      season = create_season(%{tv_series_id: tv_series.id, season_number: 1})
+      first = create_episode(%{season_id: season.id, episode_number: 1})
+      item = create_range_item(first, 2)
+
+      create_linked_file(%{
+        playable_item_id: item.id,
+        file_path: "/library/Sample.Show.S01E01-E02.mkv"
+      })
+
+      assert {:ok, selection} = Targeting.series_selection("246810")
+      assert [%{in_library?: true}, %{in_library?: true}] = hd(selection.seasons).episodes
+      refute Enum.any?(Targeting.default_units(selection), &match?({1, _episode}, &1))
+    end
+
     test "flags a series the release tracker already covers" do
       stub_sample_show()
 

@@ -35,6 +35,7 @@ defmodule MediaCentaur.Library.Files do
     MediaInfo,
     Movie,
     PlayableItem,
+    PlayableItems,
     Season,
     TVSeries,
     WatchedFile,
@@ -148,21 +149,20 @@ defmodule MediaCentaur.Library.Files do
   end
 
   @doc """
-  The path of a PlayableItem's playing file (`by_playing_order/1`), or
-  `nil` when it has no `WatchedFile`.
+  The path of the file a leaf plays, or `nil` when it has none: the
+  playing file (`by_playing_order/1`) of the item it plays
+  (`PlayableItems.playing/3`). For an episode that item may be one that
+  covers it from an earlier episode.
   """
-  @spec playable_file_path(Ecto.UUID.t() | term()) :: String.t() | nil
-  def playable_file_path(playable_item_id) when is_binary(playable_item_id) do
-    Repo.one(
-      from(w in by_playing_order(),
-        where: w.playable_item_id == ^playable_item_id,
-        limit: 1,
-        select: w.file_path
-      )
-    )
-  end
+  @spec playing_file_path(PlayableItem.container_type(), Ecto.UUID.t()) :: String.t() | nil
+  def playing_file_path(container_type, container_id) do
+    items = PlayableItems.list_for(container_type, container_id)
+    files = items |> Enum.map(& &1.id) |> list_by_playable_items()
 
-  def playable_file_path(_), do: nil
+    with %PlayableItem{id: id} <-
+           PlayableItems.playing(items, container_id, &Map.has_key?(files, &1.id)),
+         do: hd(files[id]).file_path
+  end
 
   @doc """
   The files of each of the given playable items, in playing order, keyed
