@@ -6,8 +6,7 @@ defmodule MediaCentaurWeb.ViewModel.SeasonView do
 
     * `:library` — projects an existing `MediaCentaur.Library.Season`.
       Carries the watched/total counts so the section header can show
-      "3 remaining". Both count episodes, not rows: an item covering
-      two episodes is one row and counts two.
+      "3 remaining".
     * `:future` — TMDB knows the season exists but no library files
       yet. `items` are all `EpisodeRow.Upcoming`. Watched-count
       copy is suppressed in the renderer (nothing to count).

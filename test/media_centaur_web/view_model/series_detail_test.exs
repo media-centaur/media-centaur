@@ -453,7 +453,7 @@ defmodule MediaCentaurWeb.ViewModel.SeriesDetailTest do
       assert %EpisodeRow.Library{progress: nil} = item3
     end
 
-    test "an item covering two episodes is one row, and the header counts both when it is watched" do
+    test "each episode of a shared file is a row of its own, all on the one item and its progress" do
       %{entity: tv, sixth: sixth, seventh: seventh, eighth: eighth} = two_part_series()
 
       records =
@@ -463,13 +463,15 @@ defmodule MediaCentaurWeb.ViewModel.SeriesDetailTest do
       %{seasons: [season]} = SeriesDetail.build(%{entity: tv, progress_records: records}, [], nil)
 
       assert [
-               %EpisodeRow.Library{episode: %{episode_number: 6}, later_episodes: [later]} = row,
-               %EpisodeRow.Library{episode: %{episode_number: 8}, later_episodes: []},
+               %EpisodeRow.Library{episode: %{episode_number: 6}, playable_item: shared} = first,
+               %EpisodeRow.Library{episode: %{episode_number: 7}, playable_item: shared} = second,
+               %EpisodeRow.Library{episode: %{episode_number: 8}, playable_item: %{episode_count: 1}},
                %EpisodeRow.Missing{episode_number: 9}
              ] = season.items
 
-      assert later.id == seventh.id
-      assert row.progress.completed
+      assert shared.episode_ids == [sixth.id, seventh.id]
+      assert first.progress.completed
+      assert second.progress.completed
       assert season.watched_count == 2
       assert season.total_count == 4
 
@@ -481,10 +483,28 @@ defmodule MediaCentaurWeb.ViewModel.SeriesDetailTest do
       }
 
       %{seasons: [season]} = SeriesDetail.build(%{entity: tv, progress_records: records}, [], next)
-      assert [false, true] = for(%EpisodeRow.Library{} = row <- season.items, do: row.is_resume_target)
+
+      assert [false, false, true] =
+               for(%EpisodeRow.Library{} = row <- season.items, do: row.is_resume_target)
     end
 
-    test "a covered episode draws no row of its own from the calendar or the episode list" do
+    test "a shared file being next marks its first episode's row only" do
+      %{entity: tv, sixth: sixth} = two_part_series()
+
+      next = %TitleProgress{
+        state: :in_progress,
+        next: %{item_id: sixth.id, offset_seconds: 0.0, duration_seconds: nil},
+        before_next: 0,
+        total: 3
+      }
+
+      %{seasons: [season]} = SeriesDetail.build(%{entity: tv, progress_records: []}, [], next)
+
+      assert [true, false, false] =
+               for(%EpisodeRow.Library{} = row <- season.items, do: row.is_resume_target)
+    end
+
+    test "a covered episode the library has no record of is never offered as missing" do
       %{entity: tv, seventh: seventh} = two_part_series()
 
       # The library row of the covered episode is not there yet; the range
@@ -499,8 +519,6 @@ defmodule MediaCentaurWeb.ViewModel.SeriesDetailTest do
           [release_map(%{season_number: 6, episode_number: 7, air_date: ~D[2020-01-01]})],
           nil
         )
-
-      assert [%EpisodeRow.Library{episode_count: 2, later_episodes: []} | _rest] = season.items
 
       assert [6, 8, 9] =
                Enum.map(season.items, fn
@@ -578,7 +596,7 @@ defmodule MediaCentaurWeb.ViewModel.SeriesDetailTest do
   end
 
   describe "compose/2 over an item covering two episodes" do
-    test "reads one row from the projection, and a covered episode is present" do
+    test "reads a row for each from the projection, both present and on the one item" do
       series = create_tv_series(%{name: "Two Part Show"})
 
       season =
@@ -597,9 +615,11 @@ defmodule MediaCentaurWeb.ViewModel.SeriesDetailTest do
 
       assert {:ok, view_model} = SeriesDetail.compose(owner_profile_id(), series.id)
 
-      assert [%SeasonView{items: [%EpisodeRow.Library{} = row], total_count: 2}] = view_model.seasons
-      assert row.episode.id == sixth.id
-      assert [%{episode_number: 7, name: "The Story (2)"} = seventh] = row.later_episodes
+      assert [%SeasonView{items: [first, second], total_count: 2}] = view_model.seasons
+      assert first.episode.id == sixth.id
+      assert %{episode_number: 7, name: "The Story (2)"} = seventh = second.episode
+      assert first.playable_item == second.playable_item
+      assert first.playable_item.episode_ids == [sixth.id, seventh.id]
       assert seventh.content_url == "/media/test/S06E06-E07.mkv"
       assert seventh.range_first_episode_id == sixth.id
     end

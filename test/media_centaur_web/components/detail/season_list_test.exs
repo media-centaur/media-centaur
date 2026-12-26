@@ -4,6 +4,7 @@ defmodule MediaCentaurWeb.Components.Detail.SeasonListTest do
   import MediaCentaur.TestFactory
   import Phoenix.LiveViewTest
 
+  alias MediaCentaur.Library.EpisodeOrder
   alias MediaCentaurWeb.Components.Detail.SeasonList
   alias MediaCentaurWeb.ViewModel.EpisodeRow
   alias MediaCentaurWeb.ViewModel.SeasonView
@@ -106,15 +107,65 @@ defmodule MediaCentaurWeb.Components.Detail.SeasonListTest do
     end
   end
 
-  describe "the row of an item covering two episodes" do
-    test "is one row with its numbers, both names and one watched control, acting on its first episode" do
-      first = build_episode(%{episode_number: 6, name: "The Story (1)", duration_seconds: 1260})
-      second = build_episode(%{episode_number: 7, name: "The Story (2)", duration_seconds: 1260})
+  describe "episodes sharing one file" do
+    test "each has an ordinary row acting on itself, saying which episodes the file holds" do
+      episodes =
+        for number <- 6..8,
+            do:
+              build_episode(%{
+                episode_number: number,
+                name: "The Story (#{number})",
+                description: "Synopsis #{number}",
+                duration_seconds: 1260,
+                content_url: "/s06e06-e08.mkv"
+              })
+
+      range = %{range_first_episode_id: hd(episodes).id, range_episode_count: 3}
+      episodes = Enum.map(episodes, &struct!(&1, range))
+
+      [item] = EpisodeOrder.items(%{seasons: [%{season_number: 6, episodes: episodes}]})
+      ids = Enum.map(episodes, & &1.id)
+
+      rows =
+        for episode <- episodes,
+            do: %EpisodeRow.Library{
+              episode: episode,
+              playable_item: item,
+              season_number: 6,
+              is_resume_target: false
+            }
+
+      html =
+        render_component(
+          &SeasonList.season_list/1,
+          assigns(%{
+            seasons: [%{season_view() | items: rows}],
+            expanded_item_details: MapSet.new([Enum.at(ids, 1)])
+          })
+        )
+
+      document = LazyHTML.from_fragment(html)
+      drawn = LazyHTML.query(document, "[data-role='episode-row']")
+      assert LazyHTML.attribute(drawn, "phx-value-id") == ids
+
+      controls = LazyHTML.query(document, "[phx-click='toggle_watched']")
+      assert LazyHTML.attribute(controls, "phx-value-container-id") == ids
+
+      labels = LazyHTML.query(document, "[data-role='shared-file']")
+      assert Enum.map(labels, &String.trim(LazyHTML.text(&1))) == List.duplicate("6–8 in one file", 3)
+
+      # Only the opened row's own details show.
+      assert LazyHTML.text(drawn) =~ "Synopsis 7"
+      refute LazyHTML.text(drawn) =~ "Synopsis 6"
+    end
+
+    test "an episode with a file of its own says nothing about files" do
+      episode = build_episode(%{episode_number: 1, content_url: "/s01e01.mkv"})
+      [item] = EpisodeOrder.items(%{seasons: [%{season_number: 1, episodes: [episode]}]})
 
       row = %EpisodeRow.Library{
-        episode: first,
-        later_episodes: [second],
-        episode_count: 2,
+        episode: episode,
+        playable_item: item,
         season_number: 1,
         is_resume_target: false
       }
@@ -125,19 +176,7 @@ defmodule MediaCentaurWeb.Components.Detail.SeasonListTest do
           assigns(%{seasons: [%{season_view() | items: [row]}]})
         )
 
-      document = LazyHTML.from_fragment(html)
-      drawn = LazyHTML.query(document, "[data-role='episode-row']")
-
-      assert Enum.count(drawn) == 1
-      assert LazyHTML.attribute(drawn, "phx-value-id") == [first.id]
-
-      controls = LazyHTML.query(document, "[phx-click='toggle_watched']")
-      assert LazyHTML.attribute(controls, "phx-value-container-id") == [first.id]
-
-      text = LazyHTML.text(drawn)
-      assert text =~ "6–7"
-      assert text =~ "The Story (1) / The Story (2)"
-      assert text =~ "42m"
+      refute html =~ "in one file"
     end
   end
 

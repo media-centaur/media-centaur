@@ -71,13 +71,16 @@ defmodule MediaCentaur.Library.EpisodeOrderTest do
                content_url: "/tv/sample/S06E06-E07.mkv"
              } = item
     end
-  end
 
-  describe "name_of/1" do
-    test "is the names of the episodes in order, passing over an unnamed one" do
-      assert EpisodeOrder.name_of([%{name: "One"}]) == "One"
-      assert EpisodeOrder.name_of([%{name: "One"}, %{name: nil}, %{name: "Three"}]) == "One / Three"
-      assert EpisodeOrder.name_of([%{name: nil}]) == nil
+    test "a covered episode with no name is passed over in the item's name" do
+      entity =
+        update_in(
+          two_part_entity(),
+          [:seasons, Access.at(0), :episodes, Access.at(2)],
+          &%{&1 | name: nil}
+        )
+
+      assert [_five, %{name: "The Story (1)"}, _eight] = EpisodeOrder.items(entity)
     end
   end
 

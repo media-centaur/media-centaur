@@ -27,8 +27,9 @@ defmodule MediaCentaur.Library.EpisodeOrder do
     `id` is the episode it sits at, the first it covers; `episode_number`
     is that episode's number and `episode_count` how many episodes it
     reaches from there (1 for a single episode). `episode_ids` are those
-    episodes' ids in order, `name` their names (`EpisodeOrder.name_of/1`)
-    and `content_url` the file the item plays.
+    episodes' ids in order, `name` their names
+    joined with ` / ` (nil when none has one) and `content_url` the file
+    the item plays.
     """
     @enforce_keys [:id, :season_number, :episode_number, :episode_count, :episode_ids, :content_url]
     defstruct [:id, :season_number, :episode_number, :episode_count, :episode_ids, :name, :content_url]
@@ -72,20 +73,6 @@ defmodule MediaCentaur.Library.EpisodeOrder do
   """
   @spec item_for(map(), Ecto.UUID.t() | nil) :: Item.t() | nil
   def item_for(entity, episode_id), do: Enum.find(every_item(entity), &(episode_id in &1.episode_ids))
-
-  @doc """
-  What a run of episodes is called: their names in order, joined with
-  ` / `. The one statement of a playable item's name, so the episode list
-  and the playback overlay call it the same. An episode with no name is
-  passed over; `nil` when none has one.
-  """
-  @spec name_of([map()]) :: String.t() | nil
-  def name_of(episodes) do
-    case for %{name: name} when is_binary(name) and name != "" <- episodes, do: name do
-      [] -> nil
-      names -> Enum.join(names, " / ")
-    end
-  end
 
   @doc "The order key of an episode: where it sits in the series, independent of its record."
   @spec order_key(integer(), integer()) :: [String.t()]
@@ -190,5 +177,12 @@ defmodule MediaCentaur.Library.EpisodeOrder do
       name: name_of(covered),
       content_url: episode.content_url
     }
+  end
+
+  defp name_of(episodes) do
+    case for %{name: name} when is_binary(name) and name != "" <- episodes, do: name do
+      [] -> nil
+      names -> Enum.join(names, " / ")
+    end
   end
 end

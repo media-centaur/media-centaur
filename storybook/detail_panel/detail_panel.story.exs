@@ -196,13 +196,13 @@ defmodule MediaCentaurWeb.Storybook.DetailPanel.DetailPanel do
       %Variation{
         id: :tv_series_episode_range,
         description:
-          "One file holds episodes 2 and 3: a single row numbered 2–3 with both " <>
-            "names, their length together and one watched control, being resumed " <>
-            "(**Resume Episodes 2–3**). Its details are open and show each " <>
-            "episode in turn. No row is drawn for episode 3.",
+          "One file holds episodes 2 and 3, being resumed (**Resume Episodes " <>
+            "2–3**): an ordinary row each, both saying **2–3 in one file** and " <>
+            "both carrying the file's progress. The next-up wash is on the first. " <>
+            "Episode 3's details are open and are its own.",
         attributes: %{
           detail: episode_range_detail(),
-          state: %{series_state() | expanded_item_details: MapSet.new([@s1e2_id])}
+          state: %{series_state() | expanded_item_details: MapSet.new([@s1e3_id])}
         }
       },
       %Variation{
@@ -1090,7 +1090,7 @@ defmodule MediaCentaurWeb.Storybook.DetailPanel.DetailPanel do
   end
 
   # Season 1 with episodes 2 and 3 in one file. Composed by
-  # `SeriesDetail.build/4`, so the row is the one the page draws.
+  # `SeriesDetail.build/4`, so the rows are the ones the page draws.
   defp episode_range_detail do
     entity = sample_tv_entity()
 
@@ -1108,9 +1108,12 @@ defmodule MediaCentaurWeb.Storybook.DetailPanel.DetailPanel do
 
     entity = %{entity | seasons: seasons}
 
+    # The item's one record is listed under each episode it covers, as
+    # `ProgressRecords.title_progress/2` lists it.
     records =
-      for record <- sample_tv_progress_records(entity) do
-        Map.put(record, :playable_item, %{container_type: :episode, container_id: record.episode_id})
+      for record <- sample_tv_progress_records(entity),
+          id <- if(record.episode_id == @s1e2_id, do: [@s1e2_id, @s1e3_id], else: [record.episode_id]) do
+        Map.put(record, :playable_item, %{container_type: :episode, container_id: id})
       end
 
     entry =
