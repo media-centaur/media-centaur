@@ -195,6 +195,7 @@ defmodule MediaCentaur.Library.Files do
             tmdb_id: String.t(),
             season_number: integer() | nil,
             episode_number: integer() | nil,
+            episode_count: pos_integer(),
             duration_seconds: integer() | nil
           }
         ]
@@ -222,6 +223,7 @@ defmodule MediaCentaur.Library.Files do
           tmdb_id: x.external_id,
           season_number: s.season_number,
           episode_number: e.episode_number,
+          episode_count: p.episode_count,
           duration_seconds: m.duration_seconds
         }
       )

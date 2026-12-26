@@ -20,11 +20,51 @@ defmodule MediaCentaurWeb.EpisodeMappingViewTest do
     ]
   end
 
-  describe "node encoding" do
-    test "round-trips a node through encode/decode" do
-      assert EpisodeMappingView.encode_node(%{season: 1, episode: 29}) == "1-29"
-      assert EpisodeMappingView.decode_node("1-29") == {1, 29}
-      assert EpisodeMappingView.decode_node("skip") == :skip
+  describe "choose/3 — what a change of a file's menus chooses" do
+    test "an episode chooses that episode alone, whatever range stood before" do
+      params = %{"_target" => ["target"], "target" => "1-29", "through" => "31"}
+      assert EpisodeMappingView.choose(%{"a" => {1, 28, 4}}, "a", params) == %{"a" => {1, 29, 1}}
+    end
+
+    test "a last episode chooses the range up to it" do
+      params = %{"_target" => ["through"], "target" => "1-29", "through" => "31"}
+      assert EpisodeMappingView.choose(%{"a" => {1, 29, 1}}, "a", params) == %{"a" => {1, 29, 3}}
+
+      back = %{params | "through" => "29"}
+      assert EpisodeMappingView.choose(%{"a" => {1, 29, 3}}, "a", back) == %{"a" => {1, 29, 1}}
+    end
+
+    test "no episode leaves the file out" do
+      params = %{"_target" => ["target"], "target" => "skip"}
+
+      assert EpisodeMappingView.choose(%{"a" => {1, 29, 1}, "b" => {1, 30, 1}}, "a", params) ==
+               %{"b" => {1, 30, 1}}
+    end
+  end
+
+  describe "through_options/2 — the last episode a file can hold" do
+    test "starts with the episode alone, then each one that follows without a break" do
+      spine = for episode <- [5, 6, 7, 8, 10], do: %SpineNode{season: 1, episode: episode}
+
+      assert EpisodeMappingView.through_options(spine, {1, 6, 1}) ==
+               [{"6", "Only this episode"}, {"7", "through E7"}, {"8", "through E8"}]
+
+      assert EpisodeMappingView.through_options(spine, {1, 10, 1}) == [{"10", "Only this episode"}]
+    end
+
+    test "does not run into the next season, and words the specials as the list does" do
+      spine = [
+        %SpineNode{season: 0, episode: 1},
+        %SpineNode{season: 0, episode: 2},
+        %SpineNode{season: 1, episode: 3}
+      ]
+
+      assert EpisodeMappingView.through_options(spine, {0, 1, 1}) ==
+               [{"1", "Only this episode"}, {"2", "through Special 2"}]
+    end
+
+    test "a file with no episode chosen has nothing to extend" do
+      assert EpisodeMappingView.through_options(spine(), nil) == [{"", "Only this episode"}]
     end
   end
 
@@ -56,32 +96,21 @@ defmodule MediaCentaurWeb.EpisodeMappingViewTest do
 
       assert {"1-1", "S1 E1 — Alpha (has a file)"} in options
     end
-
-    test "any_chosen?/1 is false until a file has an episode" do
-      refute EpisodeMappingView.any_chosen?(%{})
-      refute EpisodeMappingView.any_chosen?(%{"a" => "skip"})
-      assert EpisodeMappingView.any_chosen?(%{"a" => "skip", "b" => "1-29"})
-    end
   end
 
-  describe "initial_targets/1 and included_targets/1" do
-    test "seeds select values from the recommendation and drops skips on confirm" do
+  describe "initial_targets/1" do
+    test "seeds each file's position from the recommendation" do
       resolution = %Resolution{
         recommended: %Interpretation{
           model: :recommended,
           confidence: 0.9,
           rationale: "x",
-          placements: [%Placement{artifact_id: "a", season: 1, episode: 29}]
+          placements: [%Placement{artifact_id: "a", season: 1, episode: 29, episode_count: 2}]
         },
         alternatives: []
       }
 
-      targets = EpisodeMappingView.initial_targets(resolution)
-      assert targets == %{"a" => "1-29"}
-
-      # A user excludes "a" and adds "b".
-      adjusted = %{"a" => "skip", "b" => "1-30"}
-      assert EpisodeMappingView.included_targets(adjusted) == %{"b" => {1, 30}}
+      assert EpisodeMappingView.initial_targets(resolution) == %{"a" => {1, 29, 2}}
     end
 
     test "no recommendation seeds no targets" do
@@ -106,21 +135,40 @@ defmodule MediaCentaurWeb.EpisodeMappingViewTest do
           %AwaitingFile{id: "b", file_path: "/m/loose.mkv", claimed_season: nil, claimed_episode: nil}
         ])
 
-      [row_a, row_b] = EpisodeMappingView.file_rows(review, %{"a" => "1-29"})
+      [row_a, row_b] = EpisodeMappingView.file_rows(review, %{"a" => {1, 29, 2}})
 
       assert row_a.file_name == "S02E01.mkv"
       assert row_a.file_path == "/m/Sample Show/S02E01.mkv"
       assert row_a.claimed == "The name says season 2, episode 1"
       assert row_a.target_value == "1-29"
+      assert row_a.through_value == "30"
+      assert row_a.through_options == [{"29", "Only this episode"}, {"30", "through E30"}]
 
       assert row_b.claimed == "The name gives no episode"
       assert row_b.target_value == "skip"
+      assert [_only] = row_b.through_options
     end
 
     test "a name with an episode number and no season says both" do
       review = review_of([%AwaitingFile{id: "a", file_path: "/m/x - 14.mkv", claimed_episode: 14}])
 
       assert [%{claimed: "The name says episode 14, no season"}] =
+               EpisodeMappingView.file_rows(review, %{})
+    end
+
+    test "a name that gives a range says both ends of it" do
+      review =
+        review_of([
+          %AwaitingFile{
+            id: "a",
+            file_path: "/m/Sample.Show.S06E06-E07.mkv",
+            claimed_season: 6,
+            claimed_episode: 6
+          },
+          %AwaitingFile{id: "b", file_path: "/m/Sample.Show.E06-07.mkv", claimed_episode: 6}
+        ])
+
+      assert [%{claimed: "The name says season 6, episodes 6 to 7"}, _other] =
                EpisodeMappingView.file_rows(review, %{})
     end
 
@@ -149,6 +197,15 @@ defmodule MediaCentaurWeb.EpisodeMappingViewTest do
                EpisodeMappingView.file_rows(review, %{})
 
       assert review.resolution.recommended == nil
+    end
+
+    test "a range's row says its length against those episodes' together" do
+      spine = for episode <- 1..2, do: %SpineNode{season: 1, episode: episode, runtime_seconds: 1260}
+      path = "/m/Sample.Show.S01E01-E02.mkv"
+      file = %AwaitingFile{id: "a", file_path: path, claimed_season: 1, claimed_episode: 1}
+
+      assert [%{contradiction: "It runs 21 min, and those episodes run 42 min together."}] =
+               EpisodeMappingView.file_rows(review_of([file], spine, %{path => 1260}), %{})
     end
 
     test "its row says which episode its title is" do
@@ -203,7 +260,7 @@ defmodule MediaCentaurWeb.EpisodeMappingViewTest do
         tmdb_id: 42,
         awaiting_files: files,
         spine: spine,
-        linked: %{"f2" => {1, 2}, "f3" => {1, 3}},
+        linked: %{"f2" => {1, 2, 1}, "f3" => {1, 3, 1}},
         durations: %{"/m/S01E02.mkv" => 1270, "/m/S01E03.mkv" => 1270, "/m/S01E04.mkv" => 5050}
       })
     end
@@ -217,6 +274,17 @@ defmodule MediaCentaurWeb.EpisodeMappingViewTest do
                EpisodeMappingView.file_rows(shifted_review(), %{})
     end
 
+    test "a file on a range is said to be on the range" do
+      review = %{shifted_review() | linked: %{"f2" => {1, 2, 2}, "f3" => {0, 2, 2}}}
+
+      assert [
+               %{linked: "In your library as S1 E2–E3."},
+               %{linked: "In your library as Specials 2–3."},
+               _
+             ] =
+               EpisodeMappingView.file_rows(review, %{})
+    end
+
     test "the show's reason is the shift, in one sentence" do
       assert EpisodeMappingView.reason(shifted_review()) ==
                "These 3 files are numbered one episode later than the episode list."
@@ -225,7 +293,10 @@ defmodule MediaCentaurWeb.EpisodeMappingViewTest do
     test "dismissing says keep only when every waiting file is linked" do
       assert {"Dismiss all", _armed} = EpisodeMappingView.dismiss_labels(shifted_review())
 
-      all_linked = %{shifted_review() | linked: %{"f2" => {1, 2}, "f3" => {1, 3}, "f4" => {1, 4}}}
+      all_linked = %{
+        shifted_review()
+        | linked: %{"f2" => {1, 2, 1}, "f3" => {1, 3, 1}, "f4" => {1, 4, 1}}
+      }
 
       assert {"Keep as they are", "Press again to keep them"} =
                EpisodeMappingView.dismiss_labels(all_linked)

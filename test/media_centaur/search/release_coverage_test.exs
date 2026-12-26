@@ -25,6 +25,17 @@ defmodule MediaCentaur.Search.ReleaseCoverageTest do
       assert ReleaseCoverage.classify("Sample.Show.S01E01-05.1080p", nil) == {:episodes, 1, 1, 5}
     end
 
+    test "every range shape the parser reads" do
+      for shape <- ["S01E05E06E07", "S01E05-E06-E07", "S01E05 - E07", "1x05-07"] do
+        assert ReleaseCoverage.classify("Sample.Show.#{shape}.1080p.WEB-DL", nil) ==
+                 {:episodes, 1, 5, 7},
+               shape
+      end
+
+      assert ReleaseCoverage.classify("Sample.Show.S01E100-E105.1080p", nil) == {:episodes, 1, 100, 105}
+      assert ReleaseCoverage.classify("Sample.Show.S01E05E07.1080p", nil) == :unknown
+    end
+
     test "en-dash separator (SxxEyy–Ezz)" do
       assert ReleaseCoverage.classify("Sample.Show.S01E01–E05.1080p.WEB-DL", nil) ==
                {:episodes, 1, 1, 5}

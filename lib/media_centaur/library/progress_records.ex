@@ -293,8 +293,12 @@ defmodule MediaCentaur.Library.ProgressRecords do
   @doc """
   Watch progress follows files moved between items. Each pair is the
   item a file left and the item it is on now: the destination takes the
-  rows its source held before the call, for every profile, in place of
-  its own, and a source that is no pair's destination is left with none.
+  rows its sources held before the call, for every profile, and a source
+  that is no pair's destination is left with none.
+
+  Several files can move onto one item (two files of the same episodes),
+  and a file can join one that nothing leaves. The profile's rows then
+  become one: the most recently watched, completed when any of them was.
   The series positions follow (`SeriesWatchPositions.follow_moves/1`).
 
   Nothing is published: no one watched anything. The caller decides
@@ -310,21 +314,22 @@ defmodule MediaCentaur.Library.ProgressRecords do
 
     {:ok, :ok} =
       Repo.transact(fn ->
-        rows_by_source =
-          from(progress in WatchProgress, where: progress.playable_item_id in ^sources)
-          |> Repo.all()
-          |> Enum.group_by(& &1.playable_item_id)
-
-        Repo.delete_all(
+        involved =
           from(progress in WatchProgress, where: progress.playable_item_id in ^(sources ++ destinations))
-        )
+
+        rows_by_item = involved |> Repo.all() |> Enum.group_by(& &1.playable_item_id)
+        Repo.delete_all(involved)
+
+        staying = for id <- Enum.uniq(destinations), id not in sources, do: {id, id}
 
         carried =
-          for {from_id, to_id} <- moves, row <- Map.get(rows_by_source, from_id, []) do
-            row
-            |> Map.take(WatchProgress.__schema__(:fields))
-            |> Map.merge(%{id: Ecto.UUID.generate(), playable_item_id: to_id})
-          end
+          for(
+            {from_id, to_id} <- moves ++ staying,
+            row <- Map.get(rows_by_item, from_id, []),
+            do: {to_id, row}
+          )
+          |> Enum.group_by(fn {to_id, row} -> {to_id, row.profile_id} end, &elem(&1, 1))
+          |> Enum.map(fn {{to_id, _profile_id}, rows} -> merged_row(rows, to_id) end)
 
         Repo.insert_all(WatchProgress, carried)
         :ok = SeriesWatchPositions.follow_moves(moves)
@@ -332,6 +337,17 @@ defmodule MediaCentaur.Library.ProgressRecords do
       end)
 
     :ok
+  end
+
+  defp merged_row(rows, playable_item_id) do
+    rows
+    |> Enum.max_by(&(&1.last_watched_at || &1.inserted_at), DateTime)
+    |> Map.take(WatchProgress.__schema__(:fields))
+    |> Map.merge(%{
+      id: Ecto.UUID.generate(),
+      playable_item_id: playable_item_id,
+      completed: Enum.any?(rows, & &1.completed)
+    })
   end
 
   @doc "Every `WatchProgress` row, of every profile."

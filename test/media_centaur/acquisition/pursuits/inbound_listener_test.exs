@@ -107,7 +107,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.InboundListenerTest do
           season_number: 2,
           name: "Season 2",
           number_of_episodes: 10,
-          episode: %{episode_count: 1, attrs: %{episode_number: 5}, images: []}
+          episodes: [%{attrs: %{episode_number: 5}, images: []}]
         },
         file_path: "/watch/Sample.Show.S02E05.mkv"
       }
@@ -134,7 +134,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.InboundListenerTest do
         identifier: %{source: "tmdb", external_id: "777"},
         season: %{
           season_number: 2,
-          episode: %{episode_count: 3, attrs: %{episode_number: 5}, images: []}
+          episodes: for(number <- 5..7, do: %{attrs: %{episode_number: number}, images: []})
         },
         file_path: "/watch/Sample.Show.S02E05-E07.mkv"
       }
@@ -163,7 +163,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.InboundListenerTest do
           season_number: 2,
           name: "Season 2",
           number_of_episodes: 10,
-          episode: %{episode_count: 1, attrs: %{episode_number: 5}, images: []}
+          episodes: [%{attrs: %{episode_number: 5}, images: []}]
         },
         file_path: "/watch/x.mkv"
       }
@@ -186,7 +186,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.InboundListenerTest do
           season_number: 2,
           name: "Season 2",
           number_of_episodes: 10,
-          episode: %{episode_count: 1, attrs: %{episode_number: 5}, images: []}
+          episodes: [%{attrs: %{episode_number: 5}, images: []}]
         },
         file_path: "/watch/Sample.Show.S02E05.mkv"
       }

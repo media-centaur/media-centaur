@@ -97,7 +97,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.InboundListener do
          identifier: %{source: "tmdb", external_id: id},
          season: %{
            season_number: season,
-           episode: %{episode_count: count, attrs: %{episode_number: episode}}
+           episodes: [%{attrs: %{episode_number: episode}} | _] = episodes
          }
        })
        when not is_nil(id) and is_integer(season) and is_integer(episode) do
@@ -106,7 +106,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.InboundListener do
       tmdb_type: "tv",
       season_number: season,
       episode_number: episode,
-      episode_count: count
+      episode_count: length(episodes)
     }
   end
 

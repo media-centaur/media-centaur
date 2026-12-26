@@ -4,14 +4,14 @@ defmodule MediaCentaur.Search.ReleaseCoverage do
   (season/episode pairs) the release would satisfy if grabbed. The
   granularity axis of the media-search coverage ladder (ADR-055 /
   media-search campaign Phase 2): complete series → season range →
-  season pack → episode span → single episode.
+  season pack → episode range → single episode.
 
   ## Classification syntax
 
   | shape | example | result |
   |---|---|---|
   | single episode | `Sample.Show.S01E03.1080p` | `{:episode, 1, 3}` |
-  | episode span | `Sample.Show.S01E01-E05.1080p` | `{:episodes, 1, 1, 5}` |
+  | episode range (`Parser.episode_range/1`) | `Sample.Show.S01E01-E05.1080p` | `{:episodes, 1, 1, 5}` |
   | season pack | `Sample.Show.S02.COMPLETE.1080p` | `{:season, 2}` |
   | season wording | `Sample Show Season 2 1080p` | `{:season, 2}` |
   | season wording and an episode | `[Group] Sample Show Season 2 - 05 [CRC]` | `{:episode, 2, 5}` |
@@ -73,13 +73,13 @@ defmodule MediaCentaur.Search.ReleaseCoverage do
 
   @type unit :: {pos_integer(), pos_integer()}
 
-  # Order matters: most-specific shapes first, so `S01E01-E05` never
+  # Order matters: most-specific shapes first. An episode range is read
+  # before any of them (`Parser.episode_range/1`), so `S01E01-E05` never
   # half-matches as `S01`, and `S01-S05` is tested before bare `S01`.
   # The en-dash alternative `(?:-|–)` matches the literal multi-byte
   # en-dash sequence; a char class `[-–]` would compile in byte mode
-  # (no `/u`) and match only the first byte, so `S01E01–E05` never
+  # (no `/u`) and match only the first byte, so `S01–S05` never
   # classified and silently fell to a narrower scope.
-  @episode_span ~r/\bS(\d{1,2})[\s._-]?E(\d{1,3})(?:-|–)E?(\d{1,3})\b/i
   @single_episode ~r/\bS(\d{1,2})[\s._-]?E(\d{1,3})\b/i
   @season_range ~r/\bS(\d{1,2})[\s._-]?(?:-|–)[\s._-]?S?(\d{1,2})\b/i
   @season_marker ~r/\bS(\d{1,2})\b/i
@@ -110,14 +110,15 @@ defmodule MediaCentaur.Search.ReleaseCoverage do
   """
   @spec classify(String.t(), integer() | nil) :: t()
   def classify(title, season_count) when is_binary(title) do
+    case Parser.episode_range(title) do
+      {season, first, last} -> {:episodes, season, first, last}
+      :malformed -> :unknown
+      nil -> classify_marked(title, season_count)
+    end
+  end
+
+  defp classify_marked(title, season_count) do
     cond do
-      captures = run(@episode_span, title) ->
-        [season, first_episode, last_episode] = captures
-
-        if first_episode <= last_episode,
-          do: {:episodes, season, first_episode, last_episode},
-          else: :unknown
-
       captures = run(@single_episode, title) ->
         [season, episode] = captures
         {:episode, season, episode}

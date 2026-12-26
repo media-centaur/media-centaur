@@ -92,7 +92,7 @@ defmodule MediaCentaur.EpisodeMapping.EngineTest do
 
     test "a pinned placement is honored and models re-propose around it" do
       spine = titled_spine([nil, nil, nil, nil, nil, nil], 2)
-      pinned = [%Placement{artifact_id: "pin1", season: 1, episode: 4}]
+      pinned = [%Placement{artifact_id: "pin1", season: 1, episode: 4, episode_count: 1}]
 
       artifacts = [
         artifact(1, nil),
@@ -159,6 +159,33 @@ defmodule MediaCentaur.EpisodeMapping.EngineTest do
     end
   end
 
+  describe "resolve/3 with episode ranges" do
+    test "a pinned range takes every episode it covers" do
+      spine = titled_spine([nil, nil, nil, nil, nil, nil], 2)
+      pinned = [%Placement{artifact_id: "pin1", season: 1, episode: 3, episode_count: 2}]
+
+      resolution = Engine.resolve(spine, [artifact(1, nil), artifact(2, nil)], pinned: pinned)
+
+      assert targets(resolution.recommended) == %{"S02E1" => 5, "S02E2" => 6}
+    end
+
+    test "a placement that would run past the list is not recommended" do
+      spine = titled_spine(["A", "B"], 0)
+
+      last =
+        %Artifact{
+          id: "x",
+          claimed_season: 9,
+          claimed_episode: 1,
+          claimed_last_episode: 2,
+          claimed_title: "B"
+        }
+
+      resolution = Engine.resolve(spine, [last])
+      refute Enum.any?(resolution.alternatives, &(&1.model == :title_match))
+    end
+  end
+
   describe "place/3" do
     defp season(episodes) do
       for {episode, title, runtime} <- episodes do
@@ -175,22 +202,22 @@ defmodule MediaCentaur.EpisodeMapping.EngineTest do
     test "links a file whose claimed episode is on the spine and nothing contradicts", %{spine: spine} do
       artifact = file(claimed_season: 1, claimed_episode: 2, duration_seconds: 1250)
 
-      assert Engine.place(spine, artifact, 1) == {:link, {1, 2}}
+      assert Engine.place(spine, artifact, 1) == {:link, {1, 2, 1}}
     end
 
     test "links on the name when the file has no duration or the episode no runtime", %{spine: spine} do
-      assert Engine.place(spine, file(claimed_season: 1, claimed_episode: 2), 1) == {:link, {1, 2}}
+      assert Engine.place(spine, file(claimed_season: 1, claimed_episode: 2), 1) == {:link, {1, 2, 1}}
 
       no_runtime = season([{1, "First", nil}])
       artifact = file(claimed_season: 1, claimed_episode: 1, duration_seconds: 9000)
-      assert Engine.place(no_runtime, artifact, 1) == {:link, {1, 1}}
+      assert Engine.place(no_runtime, artifact, 1) == {:link, {1, 1, 1}}
     end
 
     test "links an occupied episode's second file the same way", %{spine: spine} do
       occupied = Enum.map(spine, &%{&1 | present?: true})
       artifact = file(claimed_season: 1, claimed_episode: 2, duration_seconds: 1250)
 
-      assert Engine.place(occupied, artifact, 1) == {:link, {1, 2}}
+      assert Engine.place(occupied, artifact, 1) == {:link, {1, 2, 1}}
     end
 
     test "queues a file whose length contradicts its claimed episode", %{spine: spine} do
@@ -207,12 +234,27 @@ defmodule MediaCentaur.EpisodeMapping.EngineTest do
       double =
         file(claimed_season: 1, claimed_episode: 1, claimed_last_episode: 2, duration_seconds: 2496)
 
-      assert Engine.place(spine, double, 1) == {:link, {1, 1}}
+      assert Engine.place(spine, double, 1) == {:link, {1, 1, 2}}
 
       single_length =
         file(claimed_season: 1, claimed_episode: 1, claimed_last_episode: 2, duration_seconds: 1250)
 
       assert Engine.place(spine, single_length, 1) == {:queue, {:runtime, 1250, 2520}}
+    end
+
+    test "a range links whole or waits: every episode of it must be on the list", %{spine: spine} do
+      past_the_end = file(claimed_season: 1, claimed_episode: 3, claimed_last_episode: 4)
+      assert Engine.place(spine, past_the_end, 1) == {:queue, {:episode_not_listed, 1, 4, 3}}
+
+      unknown = file(claimed_season: 1, claimed_episode: 5, claimed_last_episode: 7)
+      assert Engine.place(:unknown, unknown, 1) == {:link, {1, 5, 3}}
+    end
+
+    test "the title of any episode in the range agrees with it", %{spine: spine} do
+      range = [claimed_season: 1, claimed_episode: 1, claimed_last_episode: 2]
+
+      assert Engine.place(spine, file(range ++ [claimed_title: "Second"]), 1) == {:link, {1, 1, 2}}
+      assert Engine.place(spine, file(range ++ [claimed_title: "Finale"]), 1) == {:queue, {:title, 1, 3}}
     end
 
     test "queues a file whose title names a different episode", %{spine: spine} do
@@ -237,7 +279,7 @@ defmodule MediaCentaur.EpisodeMapping.EngineTest do
     test "a name with no season takes season 1 on a one-season show only", %{spine: spine} do
       artifact = file(claimed_episode: 2)
 
-      assert Engine.place(spine, artifact, 1) == {:link, {1, 2}}
+      assert Engine.place(spine, artifact, 1) == {:link, {1, 2, 1}}
       assert Engine.place(spine, artifact, 3) == {:queue, :no_season}
       assert Engine.place(spine, artifact, nil) == {:queue, :no_season}
     end
@@ -249,7 +291,7 @@ defmodule MediaCentaur.EpisodeMapping.EngineTest do
     test "links on the name when the spine is unknown" do
       artifact = file(claimed_season: 1, claimed_episode: 9, duration_seconds: 10)
 
-      assert Engine.place(:unknown, artifact, 1) == {:link, {1, 9}}
+      assert Engine.place(:unknown, artifact, 1) == {:link, {1, 9, 1}}
     end
   end
 end

@@ -22,11 +22,11 @@ defmodule MediaCentaur.EpisodeMapping.ConfirmTest do
       log =
         capture_log(fn ->
           assert {:ok, %{linked: 0, failed: 1}} =
-                   EpisodeMapping.confirm(review, %{Ecto.UUID.generate() => {1, 3}})
+                   EpisodeMapping.confirm(review, %{Ecto.UUID.generate() => {1, 3, 1}})
         end)
 
       assert log =~ "episode mapping"
-      assert log =~ "S01E03"
+      assert log =~ "S1 E3"
     end
   end
 
@@ -117,12 +117,59 @@ defmodule MediaCentaur.EpisodeMapping.ConfirmTest do
     review = EpisodeMapping.resolve_show(42)
 
     # Confirm only file A, overriding it onto E3; leave B for later.
-    assert {:ok, summary} = EpisodeMapping.confirm(review, %{a.id => {1, 3}})
+    assert {:ok, summary} = EpisodeMapping.confirm(review, %{a.id => {1, 3, 1}})
     assert summary.linked == 1
 
     assert {:ok, _} = Library.ExternalIds.find_present_episode("42", 1, 3)
     # B remains pending.
     assert Enum.map(EpisodeMapping.list_awaiting(), & &1.claimed_episode) == [2]
+  end
+
+  test "a file confirmed on a range makes every episode of it, with its own details" do
+    series = create_tv_series(%{name: "Sample Show", tmdb_id: "42"})
+
+    TmdbStubs.stub_routes([
+      {"/tv/42/season/1",
+       TmdbStubs.season_detail(%{
+         "season_number" => 1,
+         "episodes" => [
+           %{
+             "episode_number" => 1,
+             "name" => "Alpha",
+             "overview" => "The first summary.",
+             "runtime" => 21
+           },
+           %{
+             "episode_number" => 2,
+             "name" => "Beta",
+             "overview" => "The second summary.",
+             "runtime" => 22
+           }
+         ]
+       })},
+      {"/tv/42", TmdbStubs.tv_detail(%{"id" => 42, "seasons" => [%{"season_number" => 1}]})}
+    ])
+
+    {:ok, file} =
+      EpisodeMapping.divert(%{
+        file_path: "/media/s/both.mkv",
+        media_dir: "/media/s",
+        tmdb_id: 42,
+        claimed_season: 1,
+        claimed_episode: 2
+      })
+
+    review = EpisodeMapping.resolve_show(42)
+    assert {:ok, %{linked: 1, failed: 0}} = EpisodeMapping.confirm(review, %{file.id => {1, 1, 2}})
+
+    for {number, name, summary, seconds} <- [
+          {1, "Alpha", "The first summary.", 1260},
+          {2, "Beta", "The second summary.", 1320}
+        ] do
+      episode = Library.Episodes.find_by_season_episode(series.id, 1, number)
+      assert %{name: ^name, description: ^summary, duration_seconds: ^seconds} = episode
+      assert Library.ExternalIds.find_present_episode("42", 1, number) == {:ok, "/media/s/both.mkv"}
+    end
   end
 
   test "confirm refuses when the series is not in the library" do

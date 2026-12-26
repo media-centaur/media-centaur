@@ -243,19 +243,11 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadata do
     claimed = Parser.with_implied_season(parsed, data["number_of_seasons"])
     season = claimed_season(tmdb_id, data, claimed)
 
-    artifact = %Artifact{
-      id: parsed.file_path,
-      claimed_season: parsed.season,
-      claimed_episode: parsed.episode,
-      claimed_last_episode: parsed.last_episode,
-      claimed_title: parsed.episode_title,
-      claimed_year: parsed.year,
-      duration_seconds: duration_seconds
-    }
+    artifact = Artifact.from_name(parsed, duration_seconds)
 
     case Engine.place(spine(claimed, season, data), artifact, data["number_of_seasons"]) do
-      {:link, {season_number, episode_number}} ->
-        placed = %{parsed | season: season_number, episode: episode_number}
+      {:link, {season_number, first, count}} ->
+        placed = %{parsed | season: season_number, episode: first, last_episode: first + count - 1}
         build_ingest_metadata(tmdb_id, data, placed, season)
 
       {:queue, reason} ->
@@ -368,53 +360,43 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadata do
     {:ok, metadata}
   end
 
+  # `episodes` states every episode the file covers, each with its own
+  # details and still, in order (`Pipeline.Stages.Ingest`).
   defp build_season(season_data, parsed) do
-    episodes = season_data["episodes"] || []
+    listed = Map.new(season_data["episodes"] || [], &{&1["episode_number"], &1})
 
-    # Library Schema v2 Phase 2 Task I — file_path no longer rides on
-    # the episode attrs; it's added at the event level by
-    # `Pipeline.Stages.Ingest` and linked to the Episode's WatchedFile
-    # by `Library.Inbound.link_file/2`.
-    episode =
-      if parsed.episode do
-        tmdb_episode = Enum.find(episodes, &(&1["episode_number"] == parsed.episode))
-
-        episode_attrs = Mapper.episode_attrs(season_data, parsed.episode)
-        episode_images = build_episode_images(tmdb_episode)
-
-        %{episode_count: 1, attrs: episode_attrs, images: episode_images}
+    episodes =
+      for number <- covered_episodes(parsed) do
+        %{attrs: Mapper.episode_attrs(season_data, number), images: build_episode_images(listed[number])}
       end
 
     %{
       season_number: season_data["season_number"],
       name: season_data["name"],
       episode_list: Mapper.episode_list(season_data),
-      episode: episode
+      episodes: episodes
     }
   end
 
   defp build_minimal_season(parsed) do
-    episode =
-      if parsed.episode do
-        %{
-          episode_count: 1,
-          attrs: %{
-            episode_number: parsed.episode,
-            name: nil,
-            description: nil,
-            duration_seconds: nil
-          },
-          images: []
-        }
+    episodes =
+      for number <- covered_episodes(parsed) do
+        attrs = %{episode_number: number, name: nil, description: nil, duration_seconds: nil}
+        %{attrs: attrs, images: []}
       end
 
     %{
       season_number: parsed.season,
       name: "Season #{parsed.season}",
       episode_list: [],
-      episode: episode
+      episodes: episodes
     }
   end
+
+  defp covered_episodes(%{episode: nil}), do: []
+
+  defp covered_episodes(%{episode: first, last_episode: last}),
+    do: Enum.to_list(first..(last || first)//1)
 
   # ---------------------------------------------------------------------------
   # Helpers

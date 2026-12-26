@@ -616,11 +616,7 @@ defmodule MediaCentaur.Library.Inbound do
         "created season S#{season_data.season_number} — entity #{Format.short_id(entity_id)}"
       )
 
-      if season_data[:episode] do
-        create_episode(season, season_data.episode)
-      else
-        {:ok, []}
-      end
+      create_episodes(season, season_data.episodes)
     end
   end
 
@@ -633,21 +629,27 @@ defmodule MediaCentaur.Library.Inbound do
     Library.Seasons.create(attrs)
   end
 
-  defp create_episode(season, episode_data) do
-    episode_attrs = Map.put(episode_data.attrs, :season_id, season.id)
+  # A row for every episode the file covers, with its own details and
+  # picture, and one PlayableItem over them all. The file path lives on
+  # the WatchedFile linked to that item, not on the Episode rows (Library
+  # Schema v2 Phase 2 Tasks G and I).
+  defp create_episodes(_season, []), do: {:ok, []}
 
-    case Library.Episodes.find_or_create(episode_attrs) do
-      {:ok, episode} ->
-        # Library Schema v2 Phase 2 Task G — Episode is a leaf, so pair
-        # it with its PlayableItem. The file path lives on the
-        # WatchedFile linked to this leaf, not on the Episode row itself
-        # (Phase 2 Task I).
-        ensure_episode_playable_item!(episode, episode_data.episode_count)
-        images = collect_images(episode.id, "episode", episode_data[:images] || [])
-        {:ok, images}
+  defp create_episodes(season, episodes) do
+    rows =
+      Enum.reduce_while(episodes, {:ok, []}, fn %{attrs: attrs, images: images}, {:ok, rows} ->
+        case Library.Episodes.find_or_create(Map.put(attrs, :season_id, season.id)) do
+          {:ok, episode} -> {:cont, {:ok, [{episode, images} | rows]}}
+          {:error, reason} -> {:halt, {:error, reason}}
+        end
+      end)
 
-      {:error, reason} ->
-        {:error, reason}
+    with {:ok, rows} <- rows do
+      [{first, _images} | _] = rows = Enum.reverse(rows)
+      ensure_episode_playable_item!(first, length(rows))
+
+      {:ok,
+       Enum.flat_map(rows, fn {episode, images} -> collect_images(episode.id, "episode", images) end)}
     end
   end
 
@@ -815,14 +817,15 @@ defmodule MediaCentaur.Library.Inbound do
         nil
 
       %Library.Episode{} = episode ->
-        ensure_episode_playable_item!(episode, event.season.episode.episode_count)
+        ensure_episode_playable_item!(episode, length(event.season.episodes))
 
       {container_type, container_id} ->
         ensure_leaf_playable_item!(container_type, container_id)
     end
   end
 
-  # Returns the leaf that owns this event's file: the `Episode`, or
+  # Returns the leaf that owns this event's file: the `Episode` (the first
+  # one of a range), or
   # `{container_type, container_id}` for a movie or a video object. The leaf is the Movie /
   # Episode / VideoObject — never the TVSeries or MovieSeries (those
   # are containers above the leaf and never own a WatchedFile in the
@@ -846,11 +849,14 @@ defmodule MediaCentaur.Library.Inbound do
 
   defp leaf_container_for(entity, %{
          entity_type: :tv_series,
-         season: %{season_number: season_number, episode: %{attrs: %{episode_number: episode_number}}}
+         season: %{
+           season_number: season_number,
+           episodes: [%{attrs: %{episode_number: episode_number}} | _]
+         }
        })
        when is_integer(season_number) and is_integer(episode_number) do
     # The Episode row was created earlier in the ingest pipeline (see
-    # `maybe_create_season → create_episode`). After Library Schema v2
+    # `create_season_and_episode → create_episodes`). After Library Schema v2
     # Phase 2 Task I the `Episode.content_url` column is gone — the
     # unambiguous key is `(tv_series_id, season_number, episode_number)`,
     # which the event already carries on its season + episode payload.

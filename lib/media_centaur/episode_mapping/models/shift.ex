@@ -33,14 +33,15 @@ defmodule MediaCentaur.EpisodeMapping.Models.Shift do
   first episode would be pushed off the list without one.
 
   It reads every node of the season, held or not, and refuses only a
-  move onto a held one. Shifts of
+  move onto a held one. A file named for an episode range moves whole.
+  Shifts of
   one and two are tried, the smaller first. A name with no season is
   read as the show's only regular season (`Parser.implied_season/1`).
   """
 
   @behaviour MediaCentaur.EpisodeMapping.Model
 
-  alias MediaCentaur.EpisodeMapping.{Interpretation, Placement, Runtime}
+  alias MediaCentaur.EpisodeMapping.{Artifact, Interpretation, Placement, Runtime}
   alias MediaCentaur.Parser
 
   # Above gap-fill's ordinal guess, level with a title match: the whole
@@ -80,12 +81,12 @@ defmodule MediaCentaur.EpisodeMapping.Models.Shift do
 
   # The interpretation for one shift, or nil when it does not hold.
   defp shifted(nodes, season, files, {problems, contradicted}, shift) do
-    {placed, off_list} = Enum.split_with(files, &Map.has_key?(nodes, &1.claimed_episode - shift))
+    {placed, off_list} = Enum.split_with(files, &listed(nodes, &1, shift))
 
     holds? =
       length(placed) >= 2 and
         not Enum.any?(placed, &problem?(nodes, &1, shift)) and
-        not Enum.any?(placed, &nodes[&1.claimed_episode - shift].present?) and
+        not Enum.any?(placed, fn file -> nodes |> listed(file, shift) |> Enum.any?(& &1.present?) end) and
         Enum.any?(placed, &MapSet.member?(contradicted, &1.id)) and
         Enum.all?(off_list, &MapSet.member?(problems, &1.id))
 
@@ -94,7 +95,7 @@ defmodule MediaCentaur.EpisodeMapping.Models.Shift do
         model: :shift,
         placements:
           for file <- Enum.sort_by(placed, & &1.claimed_episode) do
-            %Placement{artifact_id: file.id, season: season, episode: file.claimed_episode - shift}
+            Placement.new(file.id, position(season, file, shift))
           end,
         confidence: @confidence,
         rationale: rationale(length(placed), shift)
@@ -102,21 +103,30 @@ defmodule MediaCentaur.EpisodeMapping.Models.Shift do
     end
   end
 
+  defp position(season, file, shift),
+    do: {season, file.claimed_episode - shift, Artifact.episode_count(file)}
+
+  # The nodes a shift puts a file on, nil when the season lacks one.
+  defp listed(nodes, file, shift) do
+    covered = for {_season, episode} <- Placement.covered(position(nil, file, shift)), do: nodes[episode]
+    if Enum.all?(covered), do: covered
+  end
+
   # A file has a problem at the node a shift puts it on when the season
   # has no such node, or its length contradicts the node's runtime.
   defp problem?(nodes, file, shift) do
-    not Map.has_key?(nodes, file.claimed_episode - shift) or contradicted?(nodes, file, shift)
+    is_nil(listed(nodes, file, shift)) or contradicted?(nodes, file, shift)
   end
 
   # The file's length contradicts the runtime of the node a shift puts
   # it on. False when the season has no such node.
   defp contradicted?(nodes, file, shift) do
-    case Map.get(nodes, file.claimed_episode - shift) do
+    case listed(nodes, file, shift) do
       nil ->
         false
 
-      node ->
-        runtime = Runtime.expected(Map.values(nodes), file, {node.season, node.episode})
+      [%{season: season} | _] = covered ->
+        runtime = Runtime.expected(covered, position(season, file, shift))
         Runtime.verdict(file.duration_seconds, runtime) == :contradicts
     end
   end

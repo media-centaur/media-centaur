@@ -154,7 +154,7 @@ defmodule MediaCentaurWeb.EpisodeMappingLiveTest do
 
     view
     |> element("#episode-mapping-row-#{file.id} form")
-    |> render_change(%{"file" => file.id, "target" => "1-4"})
+    |> render_change(%{"_target" => ["target"], "target" => "1-4"})
 
     assert has_element?(view, "button[phx-click='confirm']:not([disabled])")
   end
@@ -183,12 +183,41 @@ defmodule MediaCentaurWeb.EpisodeMappingLiveTest do
     # The picker change (a form phx-change) re-targets the file from E3 to E4.
     view
     |> element("#episode-mapping-row-#{file.id} form")
-    |> render_change(%{"file" => file.id, "target" => "1-4"})
+    |> render_change(%{"_target" => ["target"], "target" => "1-4"})
 
     view |> element("button", "Confirm matches") |> render_click()
 
     assert {:ok, _} = Library.ExternalIds.find_present_episode("42", 1, 4)
     assert Library.ExternalIds.find_present_episode("42", 1, 3) == :not_found
+  end
+
+  test "the second menu puts one file on several episodes; another episode starts over", %{conn: conn} do
+    seed_show()
+    file = divert_file()
+
+    {:ok, view, _html} = live(conn, "/episode-mapping")
+    render_async(view)
+
+    form = fn -> element(view, "#episode-mapping-row-#{file.id} form") end
+    through = "#episode-mapping-row-#{file.id} select[name='through']"
+
+    # Recommended on E3; E4 is the only one after it.
+    assert has_element?(view, through <> " option[value='4']", "through E4")
+    render_change(form.(), %{"_target" => ["through"], "target" => "1-3", "through" => "4"})
+    assert has_element?(view, through <> " option[value='4'][selected]")
+
+    render_change(form.(), %{"_target" => ["target"], "target" => "1-2"})
+    assert has_element?(view, through <> " option[value='2'][selected]", "Only this episode")
+
+    render_change(form.(), %{"_target" => ["target"], "target" => "1-3"})
+    render_change(form.(), %{"_target" => ["through"], "target" => "1-3", "through" => "4"})
+    view |> element("button", "Confirm matches") |> render_click()
+
+    for number <- [3, 4],
+        do:
+          assert(
+            Library.ExternalIds.find_present_episode("42", 1, number) == {:ok, "/media/s/S02E01.mkv"}
+          )
   end
 
   test "dismiss all clears the queue without linking", %{conn: conn} do
