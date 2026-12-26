@@ -1960,6 +1960,59 @@ defmodule MediaCentaurWeb.DownloadsLiveTest do
     end
   end
 
+  describe "a download that gave up" do
+    # Owner report 2026-12-26: a download that failed left the Activity tab
+    # at once, and the record of what was tried had to be found in History.
+    defp gave_up(title) do
+      {pursuit, _target} =
+        MediaCentaur.TestFactory.create_pursuit_with_target(%{
+          title: title,
+          origin: "manual",
+          status: "failed",
+          cancelled_reason: "no_release_left",
+          tried_release_guids: ["tried-1", "tried-2"]
+        })
+
+      MediaCentaur.TestFactory.force_state(MediaCentaur.TestFactory.pursuit_unit(pursuit), "exhausted")
+      MediaCentaur.TestFactory.force_state(pursuit, "exhausted")
+    end
+
+    test "stays on Activity in the Failed group, and is in History as well", %{conn: conn} do
+      gave_up("Gave Up Movie")
+
+      {:ok, view, _html} = live_async!(conn, ~p"/downloads")
+      assert has_element?(view, "[data-component='failed-downloads']", "Gave Up Movie")
+
+      {:ok, history, _html} = live_async!(conn, ~p"/downloads?zone=history")
+      assert has_element?(history, "[data-nav-zone='ledger']", "Gave Up Movie")
+    end
+
+    test "says what happened when it is opened, and can be dismissed", %{conn: conn} do
+      pursuit = gave_up("Gave Up Movie")
+
+      {:ok, view, _html} = live_async!(conn, ~p"/downloads?selected=#{pursuit.id}")
+      assert has_element?(view, "[data-pursuit-modal]", "All 2 releases failed.")
+
+      view |> element("[data-pursuit-modal] [phx-click='dismiss_pursuit']") |> render_click()
+
+      assert_patch(view)
+      refute has_element?(view, "[data-component='failed-downloads']")
+
+      {:ok, history, _html} = live_async!(conn, ~p"/downloads?zone=history")
+      assert has_element?(history, "[data-nav-zone='ledger']", "Gave Up Movie")
+    end
+
+    test "a download that is running has no Dismiss", %{conn: conn} do
+      {pursuit, _target} =
+        MediaCentaur.TestFactory.create_pursuit_with_target(%{title: "Running Movie"})
+
+      {:ok, view, _html} = live_async!(conn, ~p"/downloads?selected=#{pursuit.id}")
+
+      assert has_element?(view, "[data-pursuit-modal]", "Running Movie")
+      refute has_element?(view, "[data-pursuit-modal] button", "Dismiss")
+    end
+  end
+
   describe "zone tabs (Activity | History)" do
     # One seeded row per tab so switching provably swaps content:
     # a tracked release (forecast), an active pursuit (Activity), and

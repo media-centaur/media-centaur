@@ -40,7 +40,7 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PursuitRow do
                   episode: 3,
                   status: %CurrentAction{
                     verb: "Searching",
-                    description: "Looking for an acceptable release (attempt 2).",
+                    description: "Looking for an acceptable release.",
                     severity: :info
                   }
                 ),
@@ -82,7 +82,7 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PursuitRow do
                 row(:exhausted, "Movie A",
                   status: %CurrentAction{
                     verb: "Gave up",
-                    description: "Gave up after 4 releases.",
+                    description: "All 12 releases failed.",
                     severity: :error
                   }
                 )
@@ -254,7 +254,7 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PursuitRow do
                 row(:active, "Movie B",
                   status: %CurrentAction{
                     verb: "Searching",
-                    description: "Looking for an acceptable release (attempt 1).",
+                    description: "Looking for an acceptable release.",
                     severity: :info
                   }
                 )
@@ -345,7 +345,7 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PursuitRow do
                   door: :media,
                   status: %CurrentAction{
                     verb: "Searching",
-                    description: "Looking for an acceptable release (attempt 1).",
+                    description: "Looking for an acceptable release.",
                     severity: :info
                   }
                 ),
@@ -493,7 +493,7 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PursuitRow do
                   episode: 4,
                   status: %CurrentAction{
                     verb: "Searching",
-                    description: "Looking for an acceptable release (attempt 4).",
+                    description: "Looking for an acceptable release.",
                     severity: :info
                   }
                 ),
@@ -503,7 +503,7 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PursuitRow do
           %Variation{
             id: :compact_searching_with_countdown,
             description:
-              "When the worker has scheduled the next snooze, PursuitStatus surfaces the countdown — driven by `target.next_attempt_at` (denormalised off Oban's scheduled_at).",
+              "A search held by a Prowlarr error says when it runs again — driven by `target.next_attempt_at`.",
             attributes: %{
               vm:
                 row(:active, "Sample Show",
@@ -511,7 +511,7 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PursuitRow do
                   episode: 4,
                   status: %CurrentAction{
                     verb: "Searching",
-                    description: "Next attempt in 2h 15m (attempt 4).",
+                    description: "Prowlarr did not answer the search. Next attempt in 1m.",
                     severity: :info
                   }
                 ),
@@ -541,7 +541,7 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PursuitRow do
                 row(:exhausted, "Movie A",
                   status: %CurrentAction{
                     verb: "Gave up",
-                    description: "Gave up after 4 releases.",
+                    description: "All 12 releases failed.",
                     severity: :error
                   }
                 ),
@@ -592,7 +592,7 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PursuitRow do
                   episode: 4,
                   status: %CurrentAction{
                     verb: "Searching",
-                    description: "Looking for an acceptable release (attempt 4).",
+                    description: "Looking for an acceptable release.",
                     severity: :info
                   }
                 ),

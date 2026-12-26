@@ -26,6 +26,11 @@ defmodule MediaCentaurWeb.Components.Acquisition.PursuitActivity do
     doc:
       "Search again on a given-up pursuit — plans the episodes that did not land, skipping releases already tried."
 
+  attr :on_dismiss, :string,
+    default: nil,
+    doc:
+      "Dismiss on a given-up pursuit the Activity tab still lists — takes it off that list; History keeps it. Nil offers none."
+
   attr :client_url, :string,
     default: nil,
     doc:
@@ -99,6 +104,16 @@ defmodule MediaCentaurWeb.Components.Acquisition.PursuitActivity do
           tabindex="0"
         >
           Search again
+        </.button>
+        <.button
+          :if={@on_dismiss}
+          variant="dismiss"
+          size="sm"
+          phx-click={@on_dismiss}
+          data-nav-item
+          tabindex="0"
+        >
+          Dismiss
         </.button>
         <.armed_button
           :if={:cancel in @vm.available_actions and @on_cancel}

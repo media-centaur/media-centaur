@@ -81,6 +81,10 @@ defmodule MediaCentaurWeb.Components.Acquisition.PursuitModal do
   attr :on_request_decision, :string, default: "request_decision"
   attr :on_search_again, :string, default: "search_again"
 
+  attr :on_dismiss, :string,
+    default: nil,
+    doc: "Dismiss on a download the Activity tab lists as failed; nil offers none."
+
   def pursuit_modal(assigns) do
     ~H"""
     <%!-- No close-X — backdrop click and Escape both close, and the
@@ -133,6 +137,7 @@ defmodule MediaCentaurWeb.Components.Acquisition.PursuitModal do
             cancel_armed={@cancel_armed}
             on_request_decision={@on_request_decision}
             on_search_again={@on_search_again}
+            on_dismiss={@on_dismiss}
           />
 
           <DecisionCard.decision_card

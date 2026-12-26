@@ -154,51 +154,33 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PursuitActivity do
               search_queries: ["Sample Show S01E03", "Sample Show Season 1"],
               current_action: %CurrentAction{
                 verb: "Searching",
-                description: "Looking for an acceptable release (attempt 2).",
+                description: "Looking for an acceptable release.",
                 severity: :info
               },
               next_step: %NextStep{
-                description: "Trying expanded queries — will pick the best match or snooze."
+                description: "It grabs the best release not tried yet, or gives up when none is left."
               }
             ),
           on_cancel: "noop"
         }
       },
       %Variation{
-        id: :seeking_between_attempts,
-        attributes: %{
-          vm:
-            base(
-              current_action: %CurrentAction{
-                verb: "Seeking",
-                description: "Waiting before the next search attempt.",
-                severity: :info
-              },
-              next_step: %NextStep{description: "Will resume automatically."},
-              available_actions: [:cancel, :request_decision],
-              staleness: :stale,
-              last_activity_at: DateTime.add(DateTime.utc_now(:second), -3 * 3600, :second)
-            ),
-          on_cancel: "noop",
-          on_change_target: "noop",
-          on_request_decision: "noop"
-        }
-      },
-      %Variation{
         id: :gave_up,
-        description: "A given-up pursuit — Search again plans the episodes that did not land",
+        description:
+          "A given-up pursuit the Activity tab still lists — Search again plans the episodes that did not land, Dismiss takes it off the list",
         attributes: %{
           vm:
             base(
               current_action: %CurrentAction{
                 verb: "Gave up",
-                description: "Gave up after 4 releases.",
+                description: "All 12 releases failed.",
                 severity: :error
               },
               next_step: %NextStep{description: "Search again looks for releases not tried yet."},
               available_actions: [:search_again]
             ),
-          on_search_again: "noop"
+          on_search_again: "noop",
+          on_dismiss: "noop"
         }
       },
       %Variation{

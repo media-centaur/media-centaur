@@ -176,7 +176,14 @@ defmodule MediaCentaur.Acquisition do
     SearchResult
   }
 
-  alias MediaCentaur.Acquisition.Pursuits.Commands.{Cancel, PickTarget, StartFromPick, WithdrawDecision}
+  alias MediaCentaur.Acquisition.Pursuits.Commands.{
+    Cancel,
+    Dismiss,
+    PickTarget,
+    StartFromPick,
+    WithdrawDecision
+  }
+
   alias MediaCentaur.Acquisition.Pursuits.{Pursuit, Recipe, Units}
   alias MediaCentaur.Acquisition.Pursuits, as: PursuitsContext
 
@@ -664,6 +671,14 @@ defmodule MediaCentaur.Acquisition do
       result -> {:ok, result}
     end
   end
+
+  @doc """
+  Takes a download that gave up off the Activity tab's Failed group, at the
+  person's request (`Pursuits.Commands.Dismiss`). It stays in History.
+  """
+  @spec dismiss_pursuit(Ecto.UUID.t()) ::
+          {:ok, Pursuit.t()} | {:error, :not_found | :not_eligible | Ecto.Changeset.t()}
+  def dismiss_pursuit(id), do: Dismiss.execute(%{pursuit_id: id})
 
   @doc """
   Closes a pursuit at the person's request (`Pursuits.Commands.Cancel`).

@@ -121,6 +121,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.TimelineEntry do
   defp summary_for("pursuit_exhausted", _), do: "Gave up"
   defp summary_for("pursuit_cancelled", %{"cancelled_by" => "user"}), do: "Cancelled by you"
   defp summary_for("pursuit_cancelled", _), do: "Cancelled"
+  defp summary_for("pursuit_dismissed", _), do: "Dismissed by you"
   defp summary_for("target_changed", _), do: "Switched to another release"
   # Legacy event kind from before "target_changed" replaced the re-search
   # affordance — kept as a display alias so old timeline rows read

@@ -789,6 +789,12 @@ defmodule MediaCentaurWeb.PageSmokeTest do
 
       MediaCentaur.TestFactory.force_state(exhausted_pursuit, "exhausted")
 
+      # Its episode gave up, so the Activity tab lists it under Failed.
+      MediaCentaur.TestFactory.force_state(
+        MediaCentaur.TestFactory.pursuit_unit(exhausted_pursuit),
+        "exhausted"
+      )
+
       # Seed a SECOND exhausted pursuit with the same title and state so
       # the smoke exercises the new `PursuitGroup` render branch (count
       # ≥2 collapses into a group row). Without this, only the
@@ -807,6 +813,11 @@ defmodule MediaCentaurWeb.PageSmokeTest do
 
       MediaCentaur.TestFactory.force_state(grouped_pursuit, "exhausted")
 
+      MediaCentaur.TestFactory.force_state(
+        MediaCentaur.TestFactory.pursuit_unit(grouped_pursuit),
+        "exhausted"
+      )
+
       %{watchlist_item: watchlist_item}
     end
 
@@ -823,6 +834,8 @@ defmodule MediaCentaurWeb.PageSmokeTest do
       # and its card exercises the PursuitRow component's no-match hint
       # path (no queue item matches).
       assert has_element?(view, ~s([data-nav-zone="zone-tabs"] .zone-tab-active), "Activity")
+      # The two given-up episodes collapse into one group row under Failed.
+      assert has_element?(view, ~s([data-component="failed-downloads"]), "Sample Show")
       assert html =~ "Sample Movie"
     end
 

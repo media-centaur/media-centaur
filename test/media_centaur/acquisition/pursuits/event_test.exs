@@ -75,7 +75,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.EventTest do
         download_started health_changed stall_confirmed zero_seeders_confirmed
         auto_cancelled fallback_initiated user_decision_requested
         user_decision_recorded user_decision_withdrawn identity_mismatch identity_verified
-        pursuit_satisfied pursuit_exhausted pursuit_cancelled
+        pursuit_satisfied pursuit_exhausted pursuit_cancelled pursuit_dismissed
         target_changed
       )
 

@@ -18,15 +18,21 @@ defmodule MediaCentaurWeb.DownloadsLive.ViewTest do
   end
 
   defp inputs(overrides) do
-    Map.merge(%{pursuit_rows: [], drafts: [], prowlarr_ready?: true}, overrides)
+    Map.merge(%{pursuit_rows: [], failed_rows: [], drafts: [], prowlarr_ready?: true}, overrides)
   end
 
   describe "build/1 — operational sections" do
-    test "in-flight rows and drafts pass through when an indexer is configured" do
+    test "in-flight rows, gave-up rows and drafts pass through when an indexer is configured" do
       active = pursuit_row(%{})
-      view = View.build(inputs(%{pursuit_rows: [active], drafts: [%{id: "draft-1"}]}))
+      gave_up = pursuit_row(%{state: :exhausted, status: "Gave up"})
+
+      view =
+        View.build(inputs(%{pursuit_rows: [active], failed_rows: [gave_up], drafts: [%{id: "draft-1"}]}))
 
       assert view.in_flight == [active]
+      assert view.failed == [gave_up]
+      assert View.failed?(view, gave_up.id)
+      refute View.failed?(view, active.id)
       assert view.drafts == [%{id: "draft-1"}]
     end
   end
@@ -38,11 +44,13 @@ defmodule MediaCentaurWeb.DownloadsLive.ViewTest do
           inputs(%{
             prowlarr_ready?: false,
             pursuit_rows: [pursuit_row(%{})],
+            failed_rows: [pursuit_row(%{state: :exhausted})],
             drafts: [%{id: "draft-1"}]
           })
         )
 
       assert view.in_flight == []
+      assert view.failed == []
       assert view.drafts == []
     end
   end
