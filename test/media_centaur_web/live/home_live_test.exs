@@ -594,7 +594,7 @@ defmodule MediaCentaurWeb.HomeLiveTest do
     test "library_view_updated :continue_watching reloads Continue Watching after debounce",
          %{conn: conn} do
       # Per ADR-041, source events (:entity_progress_updated,
-      # :watch_event_created) are observed by the
+      # :watch_events_created) are observed by the
       # `Library.Views.ContinueWatching` projection in production. The
       # projection rebuilds its ETS snapshot and broadcasts
       # `{:library_view_updated, :continue_watching}` on `library:views`.

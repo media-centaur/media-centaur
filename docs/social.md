@@ -186,7 +186,9 @@ activities come from `Activities.Publisher`, a pubsub listener over
 `Activities.watched/3` / `listing/2` only while the `share_watched` /
 `share_watchlist` preference is on (Settings → Social → Sharing, both default
 off). A completion resolves its TMDB identity through `Library.ExternalIds`;
-an entity without one, and every extra, is skipped. A listing follows the
+an entity without one, and every extra, is skipped. Finishing a file that
+covers several episodes is one completion and one activity, naming the last
+of them. A listing follows the
 rung transition: `Watchlist.Events.RungChanged` carries `previous_rung`
 and `rung`, and only the crossing onto List publishes — moving up the
 ladder afterwards does not. Dropping below List (Off or Ignored) calls
@@ -198,7 +200,7 @@ on: the statement is no longer true (ADR-067).
 door takes nothing else. The web layer makes one from the session's profile
 (`ProfileAware.actor/1`), playback from the profile playing; Credo MC0044
 refuses one anywhere else. `RungChanged.actor` and the third element of
-`{:watch_event_created, event, actor}` carry it to the publisher; a write
+`{:watch_events_created, events, actor}` carry it to the publisher; a write
 made by a sweep, job, seed or repair carries `nil` and shares nothing. A
 withdrawal needs no actor.
 

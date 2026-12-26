@@ -1277,11 +1277,12 @@ defmodule MediaCentaur.TestFactory do
       completed_at: DateTime.utc_now(:second)
     }
 
-    {:ok, event} =
+    event_attrs =
       defaults
       |> Map.merge(Map.new(attrs))
       |> Map.put_new_lazy(:profile_id, &owner_profile_id/0)
-      |> MediaCentaur.WatchHistory.create_event()
+
+    {:ok, [event]} = MediaCentaur.WatchHistory.create_events([event_attrs])
 
     event
   end

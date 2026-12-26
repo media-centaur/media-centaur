@@ -658,7 +658,7 @@ defmodule MediaCentaurWeb.StatusLive do
   end
 
   @impl true
-  def handle_info({:watch_event_created, _event, _actor}, socket),
+  def handle_info({:watch_events_created, _events, _actor}, socket),
     do: {:noreply, assign(socket, playback_activity: PlaybackActivity.snapshot())}
 
   def handle_info({:watch_event_deleted, _payload}, socket),

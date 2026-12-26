@@ -704,29 +704,33 @@ defmodule MediaCentaur.Showcase do
   end
 
   defp create_movie_event!(owner_id, movie, completed_at, duration_seconds) do
-    {:ok, event} =
-      WatchHistory.create_event(%{
-        profile_id: owner_id,
-        entity_type: :movie,
-        movie_id: movie.id,
-        title: movie.name,
-        duration_seconds: duration_seconds,
-        completed_at: completed_at
-      })
+    {:ok, [event]} =
+      WatchHistory.create_events([
+        %{
+          profile_id: owner_id,
+          entity_type: :movie,
+          movie_id: movie.id,
+          title: movie.name,
+          duration_seconds: duration_seconds,
+          completed_at: completed_at
+        }
+      ])
 
     event
   end
 
   defp create_episode_event!(owner_id, episode, completed_at, duration_seconds) do
-    {:ok, event} =
-      WatchHistory.create_event(%{
-        profile_id: owner_id,
-        entity_type: :episode,
-        episode_id: episode.id,
-        title: episode.name,
-        duration_seconds: duration_seconds,
-        completed_at: completed_at
-      })
+    {:ok, [event]} =
+      WatchHistory.create_events([
+        %{
+          profile_id: owner_id,
+          entity_type: :episode,
+          episode_id: episode.id,
+          title: episode.name,
+          duration_seconds: duration_seconds,
+          completed_at: completed_at
+        }
+      ])
 
     event
   end

@@ -60,7 +60,7 @@ defmodule MediaCentaur.Library.Views.ContinueWatchingTest do
     end
 
     test "accepts watch-history completion events" do
-      assert ContinueWatching.relevant?({:watch_event_created, %{}, nil})
+      assert ContinueWatching.relevant?({:watch_events_created, [%{}], nil})
     end
 
     test "accepts entity-progress updates so the bar stays live mid-playback" do
@@ -71,7 +71,7 @@ defmodule MediaCentaur.Library.Views.ContinueWatchingTest do
       # `ProgressRecords.finish/3` publishes this synchronously right after
       # the finish is persisted, so a rebuild triggered by it reads the
       # finished row. Without it the projection depends solely on the
-      # async, best-effort `{:watch_event_created, _, _}` path and Continue
+      # async, best-effort `{:watch_events_created, _, _}` path and Continue
       # Watching goes stale until a manual page reload.
       assert ContinueWatching.relevant?({:entity_watch_completed, %{}, nil})
     end
