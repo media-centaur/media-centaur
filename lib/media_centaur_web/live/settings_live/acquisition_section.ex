@@ -299,20 +299,6 @@ defmodule MediaCentaurWeb.SettingsLive.AcquisitionSection do
             event="set_auto_grab"
             event_value={%{"key" => "pack_min_fit"}}
           />
-          <.settings_stepper
-            id="auto-grab-max_attempts"
-            label="Search attempts"
-            description="Failed search cycles before a release is given up on."
-            value_label={Integer.to_string(@auto_grab.max_attempts)}
-            down_value={Ladder.down(AutoGrabSettings.attempts_ladder(), @auto_grab.max_attempts)}
-            up_value={Ladder.up(AutoGrabSettings.attempts_ladder(), @auto_grab.max_attempts)}
-            reset_value={12}
-            at_min={@auto_grab.max_attempts <= 1}
-            at_max={@auto_grab.max_attempts >= 50}
-            at_default={@auto_grab.max_attempts == 12}
-            event="set_auto_grab"
-            event_value={%{"key" => "max_attempts"}}
-          />
         </div>
       </.settings_card>
     </div>

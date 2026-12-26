@@ -27,16 +27,18 @@ defmodule MediaCentaur.Acquisition.Pursuits.Policy do
   same way. Stall and zero-seeders fire only once their window has elapsed
   (`*_window_elapsed?`, derived in `Snapshots`).
 
-  ## The limit
+  ## After a failure
 
-  A unit is given `max_attempts` releases, and gives up when the last of them
-  fails, never while it is still downloading. The limit is releases, not age:
-  when every release of an episode fails at the client, an age limit let one
-  unit try 48 of them in 13 hours.
+  A unit is given another release for as long as there is one: nothing
+  counts them. It ends when its replacement search finds none left
+  (`Jobs.PursueTarget`), or here, when Prowlarr refuses two grabs in a row.
+  One refusal is that release's failure. Two with no download between them
+  are more likely the indexer (a grab limit, an outage), and replacing would
+  mark every release of the episode failed within seconds.
   """
 
-  alias MediaCentaur.Acquisition.Pursuits.{Action, Snapshot, State, Thresholds, Unit, UnitState}
-  alias MediaCentaur.Acquisition.{Target, TargetStatus}
+  alias MediaCentaur.Acquisition.Pursuits.{Action, Snapshot, State, Unit, UnitState}
+  alias MediaCentaur.Acquisition.{CancelReasons, Target, TargetStatus}
 
   @spec evaluate(Snapshot.t()) :: Action.t()
   def evaluate(%Snapshot{} = snapshot) do
@@ -53,17 +55,23 @@ defmodule MediaCentaur.Acquisition.Pursuits.Policy do
 
   @typedoc """
   `:replace` searches for another release; `:give_up` ends the unit, because
-  the failed release was its last; `:wait` leaves it waiting for a person's
-  pick.
+  Prowlarr refused this release and the one before it; `:wait` leaves it
+  waiting for a person's pick.
   """
   @type next :: :replace | :give_up | :wait
 
-  @doc "What a live unit does when the release it was waiting on fails."
-  @spec after_failure(Unit.t(), Thresholds.t()) :: next()
-  def after_failure(%Unit{} = unit, %Thresholds{max_attempts: limit}) do
+  @refused CancelReasons.grab_refused()
+
+  @doc """
+  What a live unit does when the release it was waiting on fails.
+  `recent_outcomes` is why its latest releases ended, newest first, the one
+  that has just failed included (`Units.recent_outcomes/1`).
+  """
+  @spec after_failure(Unit.t(), [String.t() | nil]) :: next()
+  def after_failure(%Unit{} = unit, recent_outcomes) when is_list(recent_outcomes) do
     cond do
       UnitState.awaiting_decision?(unit) -> :wait
-      Unit.releases_tried(unit) >= limit -> :give_up
+      match?([@refused, @refused | _], recent_outcomes) -> :give_up
       true -> :replace
     end
   end

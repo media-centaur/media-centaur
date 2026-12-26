@@ -22,7 +22,8 @@ defmodule MediaCentaur.Acquisition.CancelReasonsTest do
     :pursuit_satisfied,
     :replaced_by_pick,
     :orphan_target,
-    :exhausted,
+    :no_release_left,
+    :outside_quality,
     :download_failed,
     :zero_seeders,
     :grab_refused
@@ -73,11 +74,14 @@ defmodule MediaCentaur.Acquisition.CancelReasonsTest do
     end
 
     test "target job reasons" do
-      for {reason, site} <- [
-            {"orphan_target", "Jobs.PursueTarget"},
-            {"exhausted", "Jobs.PursueTarget"}
-          ] do
-        assert CancelReasons.valid?(reason), "#{site} writes #{reason}, not in the set"
+      assert CancelReasons.valid?("orphan_target"), "Jobs.PursueTarget writes orphan_target"
+    end
+
+    test "why a search ended its unit" do
+      # Commands.Exhaust stores the search's verdict.
+      for atom <- [:no_release_left, :outside_quality] do
+        assert CancelReasons.valid?(CancelReasons.for_give_up(atom)),
+               "Exhaust writes #{atom}, not in the set"
       end
     end
 

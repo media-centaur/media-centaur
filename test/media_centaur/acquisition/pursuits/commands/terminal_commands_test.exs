@@ -169,11 +169,11 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.TerminalCommandsTest do
       pursuit = insert_active_pursuit()
 
       assert {:ok, %Pursuit{state: "exhausted"}} =
-               exhaust(pursuit, :max_attempts)
+               exhaust(pursuit, :grab_refused)
 
       [event] = Repo.all(Event)
       assert event.kind == "pursuit_exhausted"
-      assert event.payload["reason"] == "max_attempts"
+      assert event.payload["reason"] == "grab_refused"
 
       assert_receive %PursuitExhausted{}
     end
@@ -182,7 +182,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.TerminalCommandsTest do
       pursuit = create_pursuit(%{awaiting_decision_at: DateTime.utc_now(:second)})
 
       assert {:ok, %Pursuit{state: "exhausted"}} =
-               exhaust(pursuit, :no_alternatives)
+               exhaust(pursuit, :grab_refused)
 
       unit = Units.single!(pursuit.id)
       assert unit.state == "exhausted"
@@ -193,7 +193,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.TerminalCommandsTest do
       {pursuit, seeking} = create_pursuit_with_target(%{status: "seeking"})
 
       assert {:ok, %Pursuit{state: "exhausted"}} =
-               exhaust(pursuit, :max_attempts)
+               exhaust(pursuit, :grab_refused)
 
       assert Repo.get!(Target, seeking.id).status == "cancelled"
       assert Repo.get!(Target, seeking.id).cancelled_reason == "pursuit_exhausted"

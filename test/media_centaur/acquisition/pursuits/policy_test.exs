@@ -118,22 +118,32 @@ defmodule MediaCentaur.Acquisition.Pursuits.PolicyTest do
   end
 
   describe "after_failure/2" do
-    defp next(attrs, thresholds \\ Thresholds.defaults()),
-      do: Policy.after_failure(struct(Unit, attrs), thresholds)
+    defp next(attrs, reasons \\ ["download_failed"]),
+      do: Policy.after_failure(struct(Unit, attrs), reasons)
 
-    test "another release is searched for until four have been tried" do
+    # Owner report 2026-12-26: an episode gave up after four releases while
+    # about 25 others had never been tried.
+    test "another release is searched for however many have failed" do
       assert next(tried_release_guids: ~w(a)) == :replace
-      assert next(tried_release_guids: ~w(a b c)) == :replace
-      assert next(tried_release_guids: ~w(a b c d)) == :give_up
+      assert next(tried_release_guids: ~w(a b c d)) == :replace
+      assert next(tried_release_guids: Enum.map(1..40, &to_string/1)) == :replace
     end
 
-    test "the limit is the threshold's" do
-      assert next([tried_release_guids: ~w(a b)], %Thresholds{max_attempts: 2}) == :give_up
+    test "one refused grab is that release's failure" do
+      assert next([tried_release_guids: ~w(a b)], ["grab_refused", "download_failed"]) == :replace
     end
 
-    test "a unit waiting for a pick keeps waiting, whatever it has tried" do
-      assert next(awaiting_decision_at: ~U[2026-04-09 00:00:00Z], tried_release_guids: ~w(a b c d)) ==
-               :wait
+    # Two refusals with no download between them are more likely the indexer
+    # than the releases, and replacing would run through every release.
+    test "two refused grabs in a row end the unit" do
+      assert next([tried_release_guids: ~w(a b)], ["grab_refused", "grab_refused"]) == :give_up
+    end
+
+    test "a unit waiting for a pick keeps waiting, whatever failed" do
+      assert next(
+               [awaiting_decision_at: ~U[2026-04-09 00:00:00Z], tried_release_guids: ~w(a b)],
+               ["grab_refused", "grab_refused"]
+             ) == :wait
     end
   end
 
@@ -219,7 +229,6 @@ defmodule MediaCentaur.Acquisition.Pursuits.PolicyTest do
 
     test "prompt reflects the threshold value carried on the snapshot" do
       thresholds = %Thresholds{
-        max_attempts: 4,
         stall_window_hours: 12,
         zero_seeders_window_hours: 6
       }

@@ -1572,7 +1572,7 @@ defmodule MediaCentaurWeb.SettingsLive do
     # page could still push after the user revoked Prowlarr config.
     if Capabilities.prowlarr_ready?() do
       field = auto_grab_field(key)
-      value = if field in [:pack_min_fit, :max_attempts], do: parse_int(raw), else: raw
+      value = if field == :pack_min_fit, do: parse_int(raw), else: raw
 
       case AutoGrabSettings.put(field, value) do
         :ok -> {:noreply, assign(socket, auto_grab: AutoGrabSettings.load())}
@@ -3306,7 +3306,7 @@ defmodule MediaCentaurWeb.SettingsLive do
   defp connection_name(:download_client), do: "Torrent client"
   defp connection_name(:usenet_download_client), do: "Usenet client"
 
-  @auto_grab_fields ~w(default_max_quality size_preference pack_min_fit max_attempts)
+  @auto_grab_fields ~w(default_max_quality size_preference pack_min_fit)
 
   defp auto_grab_field(key) when key in @auto_grab_fields, do: String.to_existing_atom(key)
 

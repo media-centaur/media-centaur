@@ -109,7 +109,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatus do
      outage, not a bad release.
   5. `Stage.of/4`, mapped to copy.
 
-  The unit carries the attempt thread (decision flag, attempt count — ADR-055);
+  The unit carries the attempt thread (decision flag, releases tried — ADR-055);
   the target carries the per-release facts; the `fold` carries the board's
   counts (`UnitBoard.Fold`), which the terminal and partial branches speak.
   The one recovery a person can take from here is `:request_decision` — the
@@ -165,7 +165,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatus do
   def derive(
         %Pursuit{state: "exhausted"} = pursuit,
         unit,
-        _target,
+        target,
         _qi,
         _location,
         _context,
@@ -174,7 +174,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatus do
     {
       %CurrentAction{
         verb: "Gave up",
-        description: gave_up_description(pursuit, unit, fold),
+        description: gave_up_description(pursuit, unit, target, fold),
         severity: :error
       },
       %NextStep{description: search_again_next(pursuit, fold)},
@@ -236,20 +236,31 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatus do
       missing_sentence(fold) <> tried_sentence(fold)
   end
 
-  defp gave_up_description(_pursuit, unit, %Fold{wanted: wanted}) when wanted <= 1,
-    do: "Gave up after #{releases(unit)}."
+  # Why a unit gave up is on its last target (`Commands.Exhaust`). A unit
+  # that gave up before 2026-12-26 stopped at a limit of four releases, and
+  # its last target carries the release's own failure.
+  defp gave_up_description(_pursuit, unit, target, %Fold{wanted: wanted}) when wanted <= 1,
+    do: gave_up_sentence(target && target.cancelled_reason, tried(unit))
 
-  defp gave_up_description(pursuit, _unit, %Fold{} = fold),
+  defp gave_up_description(pursuit, _unit, _target, %Fold{} = fold),
     do: "None of the #{fold.wanted} #{things(pursuit, fold.wanted)} landed." <> tried_sentence(fold)
 
-  defp releases(nil), do: "0 releases"
+  defp gave_up_sentence("no_release_left", 1), do: "The only release failed."
+  defp gave_up_sentence("no_release_left", tried), do: "All #{tried} releases failed."
 
-  defp releases(%Unit{} = unit) do
-    case Unit.releases_tried(unit) do
-      1 -> "1 release"
-      n -> "#{n} releases"
-    end
-  end
+  defp gave_up_sentence("outside_quality", tried),
+    do: "#{releases(tried)} failed, and the ones left are outside your quality settings."
+
+  defp gave_up_sentence("grab_refused", _tried),
+    do: "Prowlarr refused the last two releases, so the indexer may be limiting grabs."
+
+  defp gave_up_sentence(_earlier_limit, tried), do: "Gave up after #{releases(tried)}."
+
+  defp tried(nil), do: 0
+  defp tried(%Unit{} = unit), do: Unit.releases_tried(unit)
+
+  defp releases(1), do: "1 release"
+  defp releases(tried), do: "#{tried} releases"
 
   defp cancelled_description(_pursuit, %Fold{wanted: wanted}) when wanted <= 1,
     do: "This download was cancelled."
@@ -375,7 +386,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatus do
         description: after_failure(last_failure) <> searching_description(target),
         severity: :info
       },
-      %NextStep{description: "Trying expanded queries — will pick the best match or snooze."},
+      %NextStep{description: "It grabs the best release not tried yet, or gives up when none is left."},
       [:cancel, :request_decision]
     }
   end
@@ -473,11 +484,11 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatus do
     }
   end
 
-  defp stage_action(:failed, %Target{} = target, _unit) do
+  defp stage_action(:failed, %Target{}, _unit) do
     {
       %CurrentAction{
         verb: "Stopped",
-        description: "Auto-search gave up after #{target.attempt_count} attempts.",
+        description: "The release failed.",
         severity: :warning
       },
       %NextStep{description: "Pick a different release."},
@@ -497,34 +508,26 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatus do
     }
   end
 
-  # The seeking-state description tells the user what to expect next.
-  # When the worker has scheduled a snooze (`next_attempt_at` is set),
-  # surface the countdown — the row reads "Next attempt in 2h 15m
-  # (attempt 4)" instead of the timeless "Looking for an acceptable
-  # release". Fresh targets (no schedule yet) fall through to the
-  # original copy.
-  defp searching_description(%Target{next_attempt_at: nil, attempt_count: n}),
-    do: "Looking for an acceptable release (attempt #{n + 1})."
+  # A search runs once. One with a next attempt on it was held by a Prowlarr
+  # error mid-search and runs again at that time.
+  defp searching_description(%Target{next_attempt_at: nil}), do: "Looking for an acceptable release."
 
-  defp searching_description(%Target{next_attempt_at: %DateTime{} = at, attempt_count: n}),
-    do: "Next attempt #{Format.relative_in(at)} (attempt #{n + 1})."
+  defp searching_description(%Target{next_attempt_at: %DateTime{} = at}),
+    do: "Prowlarr did not answer the search. Next attempt #{Format.relative_in(at)}."
 
   # A search that replaces a failed release says so first; otherwise the page
   # reads as if nothing had been tried.
   defp after_failure(nil), do: ""
   defp after_failure(reason), do: "The last release failed: #{reason}. "
 
-  # No attempt number: an outage does not charge one, so counting would
-  # contradict the row.
   defp outage_description(%Target{next_attempt_at: nil}),
     do: "Prowlarr could not reach your download client."
 
   defp outage_description(%Target{next_attempt_at: %DateTime{} = at}),
     do: "Prowlarr could not reach your download client. Next attempt #{Format.relative_in(at)}."
 
-  # Held on a down Prowlarr: no attempt number and no countdown, because
-  # nothing was spent and the work resumes on recovery rather than on a
-  # timer. Same verb and severity as the outage copy — to the user it is
+  # Held on a down Prowlarr: no countdown, because the work resumes on
+  # recovery rather than on a timer. Same verb and severity as the outage copy — to the user it is
   # the same wait.
   defp held_description(:prowlarr), do: "Prowlarr is unreachable. Resumes when it answers again."
 

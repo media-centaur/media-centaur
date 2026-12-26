@@ -130,42 +130,57 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.FailTargetTest do
       assert Repo.reload!(other).status == "acquired"
       assert length(enqueued_searches()) == 1
     end
+  end
 
-    test "only the episodes whose limit this release fills give up" do
-      spent = ["a", "b", "c", "pack"]
-
-      {pursuit, target} =
-        pack(2, fn position -> if position == 0, do: %{tried_release_guids: spent}, else: %{} end)
+  describe "a release that failed at the client" do
+    # Owner report 2026-12-26: an episode gave up after four releases while
+    # about 25 others had never been tried.
+    test "is replaced however many failed before it" do
+      {pursuit, target} = acquired(%{tried_release_guids: ["a", "b", "c", "d", "dead-release"]})
 
       assert {:ok, %Pursuit{state: "active"}} = fail(target)
 
-      assert [%{state: "exhausted"}, %{state: "active"}] = Units.for_pursuit(pursuit.id)
-      assert length(enqueued_searches()) == 1
+      assert [_search] = enqueued_searches()
+      assert Units.single!(pursuit.id).state == "active"
       assert events(pursuit, "pursuit_exhausted") == []
     end
   end
 
-  describe "the limit of four releases" do
-    # Regression: a release chosen by a plan or a person counted once when it
-    # was chosen and again when it failed, so units gave up after three.
-    test "the third failed release is replaced" do
-      {pursuit, target} = acquired(%{tried_release_guids: ["a", "b", "dead-release"]})
+  describe "a release Prowlarr refused" do
+    defp refused_before(pursuit) do
+      create_covering_target(pursuit, [Units.single!(pursuit.id)], %{
+        status: "failed",
+        cancelled_reason: "grab_refused",
+        prowlarr_guid: "refused-first"
+      })
+    end
 
-      assert {:ok, %Pursuit{state: "active"}} = fail(target)
+    test "is replaced when the release before it was not refused" do
+      {pursuit, target} = acquired(%{status: "grabbing", tried_release_guids: ["a", "dead-release"]})
+
+      assert {:ok, %Pursuit{state: "active"}} = fail(target, :grab_refused)
+
       assert [_search] = enqueued_searches()
       assert Units.single!(pursuit.id).state == "active"
     end
 
-    test "the fourth gives the unit up and starts no search" do
-      {pursuit, target} = acquired(%{tried_release_guids: ["a", "b", "c", "dead-release"]})
+    # Replacing would mark every release of the episode failed within seconds
+    # when the cause is the indexer, a grab limit for one.
+    test "ends the unit when the release before it was refused too" do
+      {pursuit, target} =
+        acquired(%{status: "grabbing", tried_release_guids: ["refused-first", "dead-release"]})
 
-      assert {:ok, %Pursuit{state: "exhausted"}} = fail(target)
+      refused_before(pursuit)
+      # The unit points at the release being refused now.
+      force_attrs(Units.single!(pursuit.id), %{current_target_id: target.id})
+
+      assert {:ok, %Pursuit{state: "exhausted"}} = fail(target, :grab_refused)
 
       assert Units.single!(pursuit.id).state == "exhausted"
       assert enqueued_searches() == []
-      assert events(pursuit, "target_changed") == []
       assert [event] = events(pursuit, "pursuit_exhausted")
-      assert event.payload["attempt_count"] == 4
+      assert event.payload["reason"] == "grab_refused"
+      assert event.payload["attempt_count"] == 2
     end
   end
 

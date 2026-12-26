@@ -1424,7 +1424,7 @@ defmodule MediaCentaur.TestFactory do
 
   Pursuit-level overrides (recipe_type, tmdb_id, tmdb_type, season_number,
   episode_number, year, title, origin, manual_query, state) and
-  target-level overrides (status, release_title, attempt_count, etc.)
+  target-level overrides (status, release_title, etc.)
   may both be supplied via `attrs` — keys are routed by their place
   on the schema.
   """
@@ -1450,7 +1450,6 @@ defmodule MediaCentaur.TestFactory do
       :status,
       :release_title,
       :quality,
-      :attempt_count,
       :acquired_at,
       :last_attempt_at,
       :last_attempt_outcome,

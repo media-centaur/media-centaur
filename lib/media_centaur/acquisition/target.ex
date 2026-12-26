@@ -51,14 +51,14 @@ defmodule MediaCentaur.Acquisition.Target do
   grab, or the user picked the release. It says nothing about the download
   client having the item. `first_seen_in_queue_at` is the fact that does.
 
-  ## Attempt accounting
+  ## What the latest run came to
 
-  - `attempt_count` increments on every "no acceptable result" outcome.
-    Infrastructure outcomes (`prowlarr_error`, `download_client_unavailable`)
-    do NOT increment — Prowlarr or the download client being unavailable
-    says nothing about the release and shouldn't burn the patience budget.
-  - `last_attempt_at` and `last_attempt_outcome` capture the most
-    recent attempt regardless of whether it bumped `attempt_count`.
+  `last_attempt_at` and `last_attempt_outcome` record the target's most
+  recent run for the status line: `acquired`, a hold
+  (`prowlarr_error`, `download_client_unavailable`), or a search that stopped
+  to ask (`needs_decision`, `pack_offered`). Nothing counts runs. A search
+  runs once: it chooses a release, asks, or ends its unit
+  (`Jobs.PursueTarget`).
 
   ## Pillar placement (ADR-041)
 
@@ -90,7 +90,6 @@ defmodule MediaCentaur.Acquisition.Target do
     # `quality` is the OUTCOME — captured tier of the actual acquired
     # release. The bounds live on the pursuit's recipe.
     field :quality, :string
-    field :attempt_count, :integer, default: 0
     field :acquired_at, :utc_datetime
     field :last_attempt_at, :utc_datetime
     field :last_attempt_outcome, :string
@@ -285,6 +284,23 @@ defmodule MediaCentaur.Acquisition.Target do
     )
   end
 
+  @doc """
+  Moves a `seeking` target to `grabbing` for the release its search chose:
+  the release is stored and its grab is owed (`Jobs.GrabTarget`), as for a
+  target born grabbing (`grabbing_changeset/2`).
+  """
+  @spec choose_changeset(t(), SearchResult.t()) :: Ecto.Changeset.t()
+  def choose_changeset(%__MODULE__{status: "seeking"} = target, %SearchResult{} = result) do
+    change(target,
+      status: "grabbing",
+      prowlarr_guid: result.guid,
+      release_title: result.title,
+      release: SearchResult.to_map(result),
+      last_attempt_outcome: nil,
+      next_attempt_at: nil
+    )
+  end
+
   @doc "The release a `grabbing` target was written for."
   @spec chosen_release(t()) :: SearchResult.t()
   def chosen_release(%__MODULE__{release: release}) when is_map(release),
@@ -366,26 +382,9 @@ defmodule MediaCentaur.Acquisition.Target do
     do: put_change(changeset, :torrent_hash, hash)
 
   @doc """
-  Records a failed-attempt outcome that should bump `attempt_count`.
-
-  Used for "no results" and "no acceptable quality" outcomes — the kind
-  of miss that consumes the patience budget toward eventual failure.
-  """
-  def attempt_changeset(target, outcome) do
-    change(target,
-      attempt_count: target.attempt_count + 1,
-      last_attempt_at: DateTime.utc_now(:second),
-      last_attempt_outcome: outcome
-    )
-  end
-
-  @doc """
-  Records an attempt outcome WITHOUT bumping `attempt_count`.
-
-  For outcomes that say nothing against the release: the search
+  Records what the target's latest run came to, for the status line: the
   infrastructure was unavailable (Prowlarr down, the download client
-  unreachable), or the attempt ended by handing a decision to the user.
-  The attempt stays visible on the row without counting toward failure.
+  unreachable), or the search ended by handing a decision to the user.
   """
   def outcome_changeset(target, outcome) do
     change(target,
@@ -404,10 +403,10 @@ defmodule MediaCentaur.Acquisition.Target do
 
   def stopped_to_ask?(%__MODULE__{}), do: false
 
-  @doc "Takes a search back to its first attempt. Its job is the caller's (`Targets.start_seeking/1`)."
+  @doc "Makes a search that stopped to ask a search again. Its job is the caller's (`Targets.start_seeking/1`)."
   @spec search_afresh_changeset(t()) :: Ecto.Changeset.t()
   def search_afresh_changeset(%__MODULE__{} = target) do
-    change(target, status: "seeking", attempt_count: 0, last_attempt_outcome: nil, next_attempt_at: nil)
+    change(target, status: "seeking", last_attempt_outcome: nil, next_attempt_at: nil)
   end
 
   @doc "Starts the stall window afresh; a download that still stalls opens it again."
@@ -415,7 +414,7 @@ defmodule MediaCentaur.Acquisition.Target do
   def restart_stall_window_changeset(%__MODULE__{} = target),
     do: change(target, stall_first_seen_at: nil)
 
-  @doc "Terminal-failure transition for an exhausted target."
+  @doc "Terminal-failure transition, with the reason (`CancelReasons`)."
   def failed_changeset(target, reason) when is_binary(reason) do
     change(target,
       status: "failed",
@@ -433,16 +432,5 @@ defmodule MediaCentaur.Acquisition.Target do
       cancelled_reason: reason,
       next_attempt_at: nil
     )
-  end
-
-  @doc """
-  Records when the next snooze will fire. Called by the PursueTarget
-  worker right before it returns `{:snooze, seconds}` to Oban, so the
-  target row stays in sync with the scheduled job's `scheduled_at`
-  without the read path having to query Oban.
-  """
-  @spec schedule_next_attempt_changeset(t(), DateTime.t()) :: Ecto.Changeset.t()
-  def schedule_next_attempt_changeset(%__MODULE__{} = target, %DateTime{} = next_attempt_at) do
-    change(target, next_attempt_at: DateTime.truncate(next_attempt_at, :second))
   end
 end

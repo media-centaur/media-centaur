@@ -9,7 +9,6 @@ defmodule MediaCentaur.Acquisition.AutoGrabSettingsTest do
       settings = AutoGrabSettings.load()
 
       assert settings.default_max_quality == "uhd_4k"
-      assert settings.max_attempts == 12
       assert settings.pack_min_fit == 75
       assert settings.size_preference == "fidelity"
     end
@@ -22,11 +21,6 @@ defmodule MediaCentaur.Acquisition.AutoGrabSettingsTest do
   end
 
   describe "load/0 — values overridden by Settings entries" do
-    test "respects integer overrides" do
-      Settings.find_or_create_entry!(%{key: "auto_grab.max_attempts", value: %{"value" => 6}})
-      assert %{max_attempts: 6} = AutoGrabSettings.load()
-    end
-
     test "respects pack-fit override" do
       Settings.find_or_create_entry!(%{key: "auto_grab.pack_min_fit", value: %{"value" => 50}})
       assert %{pack_min_fit: 50} = AutoGrabSettings.load()
@@ -60,16 +54,12 @@ defmodule MediaCentaur.Acquisition.AutoGrabSettingsTest do
 
     test "persists an integer on its ladder" do
       assert :ok = AutoGrabSettings.put(:pack_min_fit, 80)
-      assert :ok = AutoGrabSettings.put(:max_attempts, 3)
-      settings = AutoGrabSettings.load()
-      assert settings.pack_min_fit == 80
-      assert settings.max_attempts == 3
+      assert AutoGrabSettings.load().pack_min_fit == 80
     end
 
     test "refuses a value outside the enum or off the ladder" do
       assert {:error, :invalid} = AutoGrabSettings.put(:default_mode, "all_releases")
       assert {:error, :invalid} = AutoGrabSettings.put(:pack_min_fit, 77)
-      assert {:error, :invalid} = AutoGrabSettings.put(:max_attempts, 0)
       assert {:error, :invalid} = AutoGrabSettings.put(:size_preference, 3)
       assert AutoGrabSettings.load() == %AutoGrabSettings{}
     end
@@ -80,9 +70,8 @@ defmodule MediaCentaur.Acquisition.AutoGrabSettingsTest do
   end
 
   describe "ladders" do
-    test "pack fit runs 5–100 by 5; attempts 1–50" do
+    test "pack fit runs 5–100 by 5" do
       assert AutoGrabSettings.pack_fit_ladder() == Enum.to_list(5..100//5)
-      assert AutoGrabSettings.attempts_ladder() == Enum.to_list(1..50)
     end
   end
 end

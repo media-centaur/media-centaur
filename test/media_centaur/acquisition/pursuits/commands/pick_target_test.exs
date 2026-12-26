@@ -168,7 +168,6 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.PickTargetTest do
       stopped =
         create_covering_target(pursuit, [second], %{
           status: "seeking",
-          attempt_count: 12,
           last_attempt_outcome: "pack_offered"
         })
 
@@ -178,7 +177,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.PickTargetTest do
       assert {:ok, _pursuit} = pick(pursuit, "Sample.Show.S01E01.1080p.WEB-DL")
 
       assert_enqueued(worker: PursueTarget, args: %{"target_id" => stopped.id})
-      assert Repo.reload!(stopped).attempt_count == 0
+      assert Repo.reload!(stopped).last_attempt_outcome == nil
       refute Repo.reload!(second).awaiting_decision_at
     end
 

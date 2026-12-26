@@ -6,7 +6,7 @@ defmodule MediaCentaur.Acquisition.Jobs.GrabTargetTest do
 
   alias MediaCentaur.Acquisition.Jobs.{GrabTarget, PursueTarget}
   alias MediaCentaur.Acquisition.Pursuits.Units
-  alias MediaCentaur.Acquisition.{Target, TargetEvents, Targets}
+  alias MediaCentaur.Acquisition.{Corpus, Target, TargetEvents, Targets}
   alias MediaCentaur.IntegrationAvailability
   alias MediaCentaur.JobRuns
   alias MediaCentaur.ProwlarrStubs
@@ -117,6 +117,39 @@ defmodule MediaCentaur.Acquisition.Jobs.GrabTargetTest do
         refute seeking.id == target.id
         assert_enqueued(worker: PursueTarget, args: %{"target_id" => seeking.id})
       end
+    end
+
+    # Prowlarr grabs only from its own cache of recent searches and loses it
+    # when it restarts. Every release the corpus still calls fresh is then
+    # refused the same way, and two refusals in a row end the unit.
+    test "a release missing from Prowlarr's cache makes the next search a live one" do
+      Corpus.record!("Sample Show S01", [categories: :tv], [chosen_release()])
+
+      Req.Test.stub(:prowlarr, fn conn ->
+        case {conn.method, conn.request_path} do
+          {"POST", "/api/v1/search"} ->
+            conn
+            |> Plug.Conn.put_status(404)
+            |> Req.Test.json(%{
+              "description" => "Couldn't find requested release in cache, try searching again"
+            })
+
+          {"GET", "/api/v1/search"} ->
+            send(self(), :live_search)
+            Req.Test.json(conn, [])
+
+          _other ->
+            Req.Test.json(conn, [])
+        end
+      end)
+
+      {target, _units} = grabbing_target()
+
+      assert :ok = perform(target)
+
+      assert Repo.reload!(target).status == "failed"
+      assert {:ok, _results} = Corpus.search("Sample Show S01", categories: :tv)
+      assert_received :live_search
     end
 
     test "Prowlarr down: no grab, the target waits at the probe cadence" do
