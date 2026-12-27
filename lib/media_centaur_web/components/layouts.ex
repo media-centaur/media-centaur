@@ -216,7 +216,7 @@ defmodule MediaCentaurWeb.Layouts do
             label="Downloads"
             icon="hero-arrow-down-tray"
             active={current?(@current_path, "/downloads")}
-            count={@badges.plans_awaiting_review}
+            count={@badges.downloads_waiting}
             remember
           />
           <%!-- The profile switcher (UIDR-053 rule 3): a System entry like

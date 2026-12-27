@@ -76,7 +76,7 @@ defmodule MediaCentaur.Acquisition.PickListTest do
     assert Enum.sort(list.left_out) == [coverage: 1, identity: 1]
   end
 
-  test "is no longer than twelve releases" do
+  test "holds at most twelve releases" do
     results = for number <- 1..20, do: release("r#{number}", %{seeders: number})
 
     assert length(build(results).offered) == 12

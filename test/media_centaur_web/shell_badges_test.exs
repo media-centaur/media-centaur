@@ -54,7 +54,7 @@ defmodule MediaCentaurWeb.ShellBadgesTest do
       assert_receive {:shell_badges_updated}
     end
 
-    test "counts/0 returns a Counts struct carrying plans_awaiting_review" do
+    test "counts/0 carries what waits on a person in Downloads" do
       Req.Test.stub(:prowlarr, fn conn -> Req.Test.json(conn, []) end)
 
       # Configured *and* tested green: a plan run holds while Prowlarr is
@@ -70,7 +70,7 @@ defmodule MediaCentaurWeb.ShellBadgesTest do
 
       MediaCentaur.JobRuns.run_enqueued_jobs()
 
-      assert %ShellBadges.Counts{plans_awaiting_review: 1} = ShellBadges.counts()
+      assert %ShellBadges.Counts{downloads_waiting: 1} = ShellBadges.counts()
     end
 
     test "relevant?/1 accepts a plan status change" do
@@ -78,6 +78,13 @@ defmodule MediaCentaurWeb.ShellBadgesTest do
                plan_id: "id",
                status: "ready"
              })
+    end
+
+    test "relevant?/1 accepts a download giving up, and not its telemetry" do
+      alias MediaCentaur.Acquisition.Pursuits.Events
+
+      assert ShellBadges.relevant?(struct(Events.PursuitExhausted, pursuit_id: "id"))
+      refute ShellBadges.relevant?(struct(Events.HealthChanged, pursuit_id: "id"))
     end
 
     test "relevant?/1 accepts the source events feeding the counts" do

@@ -554,7 +554,8 @@ defmodule MediaCentaur.Acquisition.Plans do
 
   @doc """
   How many plans are waiting on a person: status `ready`, any origin.
-  The Downloads follow-up pill's source (`MediaCentaurWeb.ShellBadges`).
+  One of the three things the Downloads follow-up pill counts
+  (`Acquisition.WaitingOnPerson`).
   """
   @spec count_awaiting_review() :: non_neg_integer()
   def count_awaiting_review do

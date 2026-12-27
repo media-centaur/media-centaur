@@ -193,8 +193,8 @@ defmodule MediaCentaurWeb.NoDbOnRenderTest do
       mount_and_assert(
         conn,
         "/history",
-        40,
-        "WatchHistory.list_recent + on_mount hooks (settings cache-miss in test mode)"
+        44,
+        "WatchHistory.list_recent + on_mount hooks (settings cache-miss in test mode; the Downloads pill's three reads per mount phase)"
       )
     end
   end
@@ -318,9 +318,11 @@ defmodule MediaCentaurWeb.NoDbOnRenderTest do
       # each mount phase = +4 aggregates on every page.
       # FeaturesAware (session-wide on_mount, ADR-081) reads every feature
       # flag in one query on each mount phase = +2 cache-miss reads.
-      # ShellBadges' Downloads follow-up pill (UIDR-030) adds one bounded
-      # count (plans awaiting review) on each mount phase = +2 aggregates.
-      mount_and_assert(conn, "/setup", 25, "Initial setup wizard — minimal reads")
+      # ShellBadges' Downloads follow-up pill (UIDR-030) adds three bounded
+      # reads on each mount phase (`Acquisition.WaitingOnPerson`: plans to
+      # approve, downloads with an open question, downloads that gave up)
+      # = +6.
+      mount_and_assert(conn, "/setup", 29, "Initial setup wizard — minimal reads")
     end
 
     test "GET /review mounts within budget", %{conn: conn} do
@@ -336,11 +338,12 @@ defmodule MediaCentaurWeb.NoDbOnRenderTest do
       # Console is a debug surface backed by an in-memory buffer; its own
       # render path reads no rows. It renders in the app shell, so the
       # sidebar's bounded badge counts (incidents, review, episode mapping,
-      # plans awaiting review) run on each mount phase like every shell page.
+      # and the three reads of what waits in Downloads) run on each mount
+      # phase like every shell page.
       mount_and_assert(
         conn,
         "/console",
-        20,
+        24,
         "Console in-memory buffer + on_mount hooks + shell badge counts"
       )
     end
