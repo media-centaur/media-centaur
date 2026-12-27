@@ -84,7 +84,8 @@ defmodule MediaCentaur.BootHeal do
   @doc """
   Judges every episode file's link against the episode lists the TMDB
   store holds (`EpisodeMapping.rejudge/1`): links made before import
-  weighed evidence, and any a dropped file event left unjudged.
+  weighed evidence or read episode ranges, and any a dropped file event
+  left unjudged.
   """
   @spec rejudge_episode_links() :: :started
   def rejudge_episode_links do

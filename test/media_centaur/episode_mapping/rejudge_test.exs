@@ -169,6 +169,88 @@ defmodule MediaCentaur.EpisodeMapping.RejudgeTest do
     end
   end
 
+  describe "a link import made, before it read ranges, for a name that states one" do
+    @range_path "/media/tv/Sample Show/Sample.Show.S01E05-E06.1080p.WEB-DL.mkv"
+
+    # Episode 4 by its name, and a file named for episodes 5 to 6 linked
+    # to episode 5 alone.
+    defp range_named(duration_seconds) do
+      series = link_by_name([{4, 1270}])
+      season = hd(Library.Seasons.list_for_tv_series(series.id))
+      episode = create_episode(%{season_id: season.id, episode_number: 5, name: "Linked"})
+
+      %{
+        playable_item_id: create_playable_item_for_episode(episode).id,
+        file_path: @range_path,
+        media_dir: "/media/tv"
+      }
+      |> create_linked_file()
+      |> describe_file(%{duration_seconds: duration_seconds})
+
+      series
+    end
+
+    defp range_link do
+      [link] =
+        for file <- Library.Files.list_episode_files(tmdb_id: @tmdb_id),
+            file.file_path == @range_path,
+            do: {file.episode_number, file.episode_count}
+
+      link
+    end
+
+    test "is re-made as the range, with what was watched" do
+      series = range_named(2537)
+      profile = create_profile()
+      fifth = Library.Episodes.find_by_season_episode(series.id, 1, 5)
+      create_watch_progress(%{profile_id: profile.id, episode_id: fifth.id, completed: true})
+
+      assert EpisodeMapping.rejudge(@tmdb_id) == %{flagged: 0, cleared: 0}
+
+      assert range_link() == {5, 2}
+      assert queued_paths() == []
+
+      for number <- [5, 6] do
+        episode = Library.Episodes.find_by_season_episode(series.id, 1, number)
+
+        assert {:ok, %{completed: true}} =
+                 Library.ProgressRecords.fetch_for_container(profile.id, :episode, episode.id)
+      end
+
+      # Where its name puts it now: judged like any other, and it holds up.
+      assert EpisodeMapping.rejudge(@tmdb_id) == %{flagged: 0, cleared: 0}
+      assert range_link() == {5, 2}
+    end
+
+    test "waits for a person when its length is one episode's" do
+      range_named(1270)
+
+      assert EpisodeMapping.rejudge(@tmdb_id) == %{flagged: 1, cleared: 0}
+
+      assert range_link() == {5, 1}
+      assert queued_paths() == [@range_path]
+    end
+
+    test "is left where a person kept it" do
+      range_named(2537)
+
+      {:ok, row} =
+        EpisodeMapping.divert(%{
+          file_path: @range_path,
+          media_dir: "/media/tv",
+          tmdb_id: @tmdb_id,
+          series_title: "Sample Show",
+          claimed_season: 1,
+          claimed_episode: 5
+        })
+
+      {:ok, _kept} = EpisodeMapping.dismiss_awaiting(row)
+
+      assert EpisodeMapping.rejudge(@tmdb_id) == %{flagged: 0, cleared: 0}
+      assert range_link() == {5, 1}
+    end
+  end
+
   describe "confirming flagged links" do
     setup do
       TmdbStubs.setup_tmdb_client(self())
