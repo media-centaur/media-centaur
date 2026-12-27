@@ -1,6 +1,6 @@
 defmodule MediaCentaur.Acquisition.Plans.SearchOrder do
   @moduledoc """
-  The order a TV plan searches its scopes, decided by fit (spec
+  The order a TV want searches its scopes, decided by fit (spec
   `docs/superpowers/specs/2026-09-17-planning-descent-design.md`):
   search the scopes whose pack could be assigned, widest first; then,
   only for units still unfound, the remaining scopes narrowest first,
@@ -24,8 +24,11 @@ defmodule MediaCentaur.Acquisition.Plans.SearchOrder do
   the runner spends only the terms the residual justifies; a step whose
   terms come back empty is skipped. A step that could never yield a
   term for this want is not returned at all. The strings come from
-  `Search.SearchTerms`, the one place a term is spelled, through the
-  plan's identity criteria (`MatchCriteria`). Pure — no I/O, no DB.
+  `Search.SearchTerms`, the one place a term is spelled, for the
+  title's identity criteria (`MatchCriteria`). The order is a matter of
+  the title and the wanted units, so `steps/3`, `terms/3` and
+  `fit_prefs/2` take criteria; `search_opts/1` and `terms_for_unit/3`
+  are the same readings for a caller that holds a plan.
   """
 
   alias MediaCentaur.Acquisition.Plans.{Fit, MatchCriteria, Plan, PlanUnit}
@@ -52,16 +55,16 @@ defmodule MediaCentaur.Acquisition.Plans.SearchOrder do
   @doc """
   The Prowlarr/corpus options every one of this plan's terms is searched
   with (`Search.SearchTerms.search_opts/1` for the plan's identity).
-  Part of the corpus key: the plan runner, the alternatives picker and
-  the commit path must all pass these when addressing a plan's terms.
+  Part of the corpus key: `Acquisition.Choosing` (which reads the same
+  options off the want's identity), the alternatives picker and the
+  commit path must all pass these when addressing a plan's terms.
   """
   @spec search_opts(Plan.t()) :: keyword()
   def search_opts(%Plan{} = plan), do: plan |> MatchCriteria.from() |> SearchTerms.search_opts()
 
-  @doc "The ordered steps for a TV plan's want."
-  @spec steps(Plan.t(), [ReleaseCoverage.unit()], prefs()) :: [step()]
-  def steps(%Plan{tmdb_type: "tv"} = plan, wanted, prefs) do
-    criteria = MatchCriteria.from(plan)
+  @doc "The ordered steps for the wanted units of a series."
+  @spec steps(Criteria.t(), [ReleaseCoverage.unit()], prefs()) :: [step()]
+  def steps(%Criteria{tmdb_type: :tv} = criteria, wanted, prefs) do
     %{pack_min_fit: threshold, span_sizes: span_sizes} = prefs
 
     series_fits? = Fit.fits?(length(wanted), Fit.span_total(:series, span_sizes), threshold)
@@ -92,36 +95,37 @@ defmodule MediaCentaur.Acquisition.Plans.SearchOrder do
   the order the run filled it. Movie terms have no scope and come
   straight from `SearchTerms`.
   """
-  @spec terms(Plan.t(), [ReleaseCoverage.unit()], prefs()) :: [SearchTerms.search_term()]
-  def terms(%Plan{tmdb_type: "movie"} = plan, _wanted, _prefs),
-    do: plan |> MatchCriteria.from() |> SearchTerms.movie_terms()
+  @spec terms(Criteria.t(), [ReleaseCoverage.unit()], prefs()) :: [SearchTerms.search_term()]
+  def terms(%Criteria{tmdb_type: :movie} = criteria, _wanted, _prefs),
+    do: SearchTerms.movie_terms(criteria)
 
-  def terms(%Plan{tmdb_type: "tv"} = plan, wanted, prefs) do
-    plan
+  def terms(%Criteria{tmdb_type: :tv} = criteria, wanted, prefs) do
+    criteria
     |> steps(wanted, prefs)
     |> Enum.flat_map(& &1.terms.(wanted))
   end
 
   @doc "`terms/3` for one plan unit's own want."
   @spec terms_for_unit(Plan.t(), PlanUnit.t(), prefs()) :: [SearchTerms.search_term()]
-  def terms_for_unit(%Plan{tmdb_type: "movie"} = plan, %PlanUnit{}, prefs), do: terms(plan, [], prefs)
+  def terms_for_unit(%Plan{tmdb_type: "movie"} = plan, %PlanUnit{}, prefs),
+    do: plan |> MatchCriteria.from() |> terms([], prefs)
 
   def terms_for_unit(%Plan{tmdb_type: "tv"} = plan, %PlanUnit{} = unit, prefs) do
-    terms(plan, [{unit.season_number, unit.episode_number}], prefs)
+    plan |> MatchCriteria.from() |> terms([{unit.season_number, unit.episode_number}], prefs)
   end
 
   @doc """
-  The fit inputs for a plan, read the one way every caller must read
+  The fit inputs for a title, read the one way every caller must read
   them: the title's season sizes from the TMDB store
   (`StoredFacts.season_sizes/1`) and the threshold from the auto-grab
   settings as a fraction. A film has no spans and nothing reads its.
   """
-  @spec fit_prefs(Plan.t(), %{required(:pack_min_fit) => number(), optional(atom()) => term()}) ::
+  @spec fit_prefs(Criteria.t(), %{required(:pack_min_fit) => number(), optional(atom()) => term()}) ::
           prefs()
-  def fit_prefs(%Plan{tmdb_type: "tv", tmdb_id: tmdb_id}, %{pack_min_fit: percent}),
+  def fit_prefs(%Criteria{tmdb_type: :tv, tmdb_id: tmdb_id}, %{pack_min_fit: percent}),
     do: %{span_sizes: StoredFacts.season_sizes(tmdb_id), pack_min_fit: percent / 100}
 
-  def fit_prefs(%Plan{tmdb_type: "movie"}, %{pack_min_fit: percent}),
+  def fit_prefs(%Criteria{tmdb_type: :movie}, %{pack_min_fit: percent}),
     do: %{span_sizes: %{}, pack_min_fit: percent / 100}
 
   defp series_step(_criteria, _kind, false), do: nil

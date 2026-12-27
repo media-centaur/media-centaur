@@ -1,14 +1,15 @@
 defmodule MediaCentaur.Acquisition.Plans.SearchOrderTest do
   use MediaCentaur.Case, async: true
 
-  alias MediaCentaur.Acquisition.Plans.{Plan, SearchOrder}
+  alias MediaCentaur.Acquisition.Plans.SearchOrder
+  alias MediaCentaur.Search.Criteria
 
   # The spec's use-case table (2026-09-17-planning-descent-design.md):
   # a seven-season show, 22 aired episodes per season, the default
   # 75% pack fit.
   @span_sizes Map.new(1..7, &{Integer.to_string(&1), 22})
 
-  defp plan, do: %Plan{title: "Sample Show", tmdb_type: "tv"}
+  defp series, do: %Criteria{type: :tmdb, title: "Sample Show", tmdb_type: :tv}
 
   defp prefs(overrides \\ %{}), do: Map.merge(%{span_sizes: @span_sizes, pack_min_fit: 0.75}, overrides)
 
@@ -17,7 +18,7 @@ defmodule MediaCentaur.Acquisition.Plans.SearchOrderTest do
   # The {scope, kind} sequence, each step's terms taken against the
   # whole want (the residual before anything is found).
   defp walk(wanted, prefs) do
-    for step <- SearchOrder.steps(plan(), wanted, prefs),
+    for step <- SearchOrder.steps(series(), wanted, prefs),
         do: {step.scope, step.kind, step.terms.(wanted)}
   end
 
@@ -84,7 +85,7 @@ defmodule MediaCentaur.Acquisition.Plans.SearchOrderTest do
 
     test "a step's terms follow the residual, not the whole want" do
       wanted = season(1) ++ season(2)
-      steps = SearchOrder.steps(plan(), wanted, prefs())
+      steps = SearchOrder.steps(series(), wanted, prefs())
       season_step = Enum.find(steps, &(&1.scope == :season and &1.kind == :primary))
       episode_step = Enum.find(steps, &(&1.scope == :episode))
 
@@ -97,7 +98,7 @@ defmodule MediaCentaur.Acquisition.Plans.SearchOrderTest do
   describe "steps/3 — when a size is not known" do
     test "no season sizes: only the episode fits; the wider scopes are fallback, for offers" do
       steps =
-        for step <- SearchOrder.steps(plan(), season(7), prefs(%{span_sizes: %{}})),
+        for step <- SearchOrder.steps(series(), season(7), prefs(%{span_sizes: %{}})),
             do: {step.scope, step.kind}
 
       assert steps == [{:episode, :primary}, {:season, :fallback}, {:series, :fallback}]
