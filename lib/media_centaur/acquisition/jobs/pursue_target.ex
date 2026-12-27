@@ -207,20 +207,9 @@ defmodule MediaCentaur.Acquisition.Jobs.PursueTarget do
     end
   end
 
-  # Quality bounds live on the pursuit's `criteria` map, read as-is; a
-  # `min_quality` there is the title's lower-quality acceptance (ADR-063
-  # §2). Nothing else sets one — there is no patience window (UIDR-041
-  # §6).
-  defp effective_prefs(%Pursuit{} = pursuit) do
-    settings = AutoGrabSettings.load()
-    criteria = pursuit.criteria || %{}
-
-    %{
-      min_quality: Map.get(criteria, "min_quality") || AutoGrabSettings.floor(),
-      max_quality: Map.get(criteria, "max_quality") || settings.default_max_quality,
-      size_preference: settings.size_preference
-    }
-  end
+  # The pursuit's bounds, read the way a plan's are.
+  defp effective_prefs(%Pursuit{} = pursuit),
+    do: AutoGrabSettings.release_prefs(pursuit.criteria, AutoGrabSettings.load())
 
   @outcome_rank %{
     "no_results" => 0,

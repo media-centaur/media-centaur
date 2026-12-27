@@ -337,9 +337,7 @@ defmodule MediaCentaur.Acquisition.Plans do
   @doc """
   Creates a release-tracking drop plan (ADR-056 Phase 2) and starts the
   planning run. `plan_attrs` carries the tmdb identity and
-  `tracking_item_id`; `unit_specs` come from the item's due wants. A
-  per-unit `min_quality` is a title's lower-quality acceptance (ADR-063
-  §2); nothing else sets one.
+  `tracking_item_id`; `unit_specs` come from the item's due wants.
   """
   @spec create_tracking_plan(map(), [map()]) :: {:ok, Plan.t()} | {:error, term()}
   def create_tracking_plan(plan_attrs, unit_specs) do

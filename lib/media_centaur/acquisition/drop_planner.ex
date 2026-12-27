@@ -120,8 +120,7 @@ defmodule MediaCentaur.Acquisition.DropPlanner do
             season_number: want.season_number,
             episode_number: want.episode_number,
             label: unit_label(want),
-            position: index,
-            min_quality: nil
+            position: index
           }
         end)
 
@@ -164,8 +163,7 @@ defmodule MediaCentaur.Acquisition.DropPlanner do
         season_number: nil,
         episode_number: nil,
         label: want.title || item.name,
-        position: 0,
-        min_quality: nil
+        position: 0
       }
 
       case Plans.create_tracking_plan(

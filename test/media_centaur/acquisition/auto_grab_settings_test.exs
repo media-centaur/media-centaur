@@ -32,6 +32,31 @@ defmodule MediaCentaur.Acquisition.AutoGrabSettingsTest do
     end
   end
 
+  describe "release_prefs/2 — the one reading of a plan's or a download's bounds" do
+    test "no criteria: the floor, the default maximum and the size preference" do
+      settings = %AutoGrabSettings{default_max_quality: "hd_1080p", size_preference: "space"}
+
+      for criteria <- [nil, %{}] do
+        assert AutoGrabSettings.release_prefs(criteria, settings) == %{
+                 min_quality: "hd_1080p",
+                 max_quality: "hd_1080p",
+                 size_preference: "space"
+               }
+      end
+    end
+
+    test "a title's lower-quality acceptance and its cap come from the criteria" do
+      prefs =
+        AutoGrabSettings.release_prefs(
+          %{"min_quality" => "any", "max_quality" => "hd_1080p"},
+          %AutoGrabSettings{}
+        )
+
+      assert prefs.min_quality == "any"
+      assert prefs.max_quality == "hd_1080p"
+    end
+  end
+
   describe "floor/0 and effective_min_quality/1" do
     test "the automatic floor is 1080p" do
       assert AutoGrabSettings.floor() == "hd_1080p"

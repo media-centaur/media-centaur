@@ -16,8 +16,8 @@ defmodule MediaCentaur.Acquisition.TargetStatus do
   Centralising the categorization here, paired with the `MC0014`
   Credo check, makes that class of bug structurally harder:
 
-    * downstream code calls `in_flight?/1`, `terminal?/1`,
-      `rearmable?/1` instead of inlining string lists, so adding a new
+    * downstream code calls `in_flight?/1`, `terminal?/1` and the
+      other predicates instead of inlining string lists, so adding a new
       status requires exactly one edit (this file) — not a
       hunt-and-update across the codebase
     * the Credo check flags any inline `status in [...]` literal-list
@@ -26,20 +26,20 @@ defmodule MediaCentaur.Acquisition.TargetStatus do
 
   ## Buckets
 
-  | atom          | string        | bucket             | rearmable? |
-  |---------------|---------------|--------------------|------------|
-  | `:seeking`    | `"seeking"`   | `:in_flight`       | no         |
-  | `:grabbing`   | `"grabbing"`  | `:in_flight`       | no         |
-  | `:acquired`   | `"acquired"`  | `:terminal_success`| yes        |
-  | `:succeeded`  | `"succeeded"` | `:terminal_success`| no         |
-  | `:failed`     | `"failed"`    | `:terminal_failure`| yes        |
-  | `:cancelled`  | `"cancelled"` | `:terminal_failure`| yes        |
+  | atom          | string        | bucket             |
+  |---------------|---------------|--------------------|
+  | `:seeking`    | `"seeking"`   | `:in_flight`       |
+  | `:grabbing`   | `"grabbing"`  | `:in_flight`       |
+  | `:acquired`   | `"acquired"`  | `:terminal_success`|
+  | `:succeeded`  | `"succeeded"` | `:terminal_success`|
+  | `:failed`     | `"failed"`    | `:terminal_failure`|
+  | `:cancelled`  | `"cancelled"` | `:terminal_failure`|
 
   `acquired` sits in `:terminal_success` because the search half of the
   worker's job has succeeded — Prowlarr accepted the release and the
   download client has it. The pursuit is now waiting for the file to
   land; if the download fails, `FailTarget` moves the target to
-  `:failed`, so the row is still considered rearmable.
+  `:failed`.
 
   `succeeded` is the *file-landed* terminal — no further attempts are
   ever made.
@@ -51,7 +51,6 @@ defmodule MediaCentaur.Acquisition.TargetStatus do
   @in_flight_strings ~w(seeking grabbing)
   @terminal_success_strings ~w(acquired succeeded)
   @terminal_failure_strings ~w(failed cancelled)
-  @rearmable_strings ~w(acquired failed cancelled)
   # "Cancel command can still flip this row" — `seeking` and `grabbing`
   # (worker alive) and `acquired` (Prowlarr accepted, download in progress).
   # Excludes `succeeded` (file landed; nothing to cancel) and the
@@ -90,10 +89,6 @@ defmodule MediaCentaur.Acquisition.TargetStatus do
   @spec terminal() :: [String.t()]
   def terminal, do: @terminal_strings
 
-  @doc "Statuses that `Targets.rearm_target/1` will revive into `seeking`."
-  @spec rearmable() :: [String.t()]
-  def rearmable, do: @rearmable_strings
-
   @doc """
   Statuses where a cancel command should flip the row to `cancelled` —
   `seeking` (worker alive) and `acquired` (Prowlarr accepted, download
@@ -118,14 +113,6 @@ defmodule MediaCentaur.Acquisition.TargetStatus do
 
   @spec terminal_failure?(String.t() | atom()) :: boolean()
   def terminal_failure?(status), do: normalize(status) in @terminal_failure_strings
-
-  @doc """
-  True for rows that `Targets.rearm_target/1` will revive — every
-  terminal status except `succeeded` (the file is here; nothing to
-  rearm).
-  """
-  @spec rearmable?(String.t() | atom()) :: boolean()
-  def rearmable?(status), do: normalize(status) in @rearmable_strings
 
   @doc """
   True for rows a cancel command can still flip to `cancelled` — see

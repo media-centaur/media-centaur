@@ -7,8 +7,7 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlan do
   One run walks the steps `Plans.SearchOrder` lays out for the want —
   the scopes whose pack could fit, widest first, then the rest as
   offers — but each step is searched **only for the units the previous
-  steps' solve left uncovered** (the solver's residual — the wanted
-  units no quality-floor group's solve assigned), and the run halts the
+  steps' solve left uncovered** (the solver's residual), and the run halts the
   moment the residual is empty. Wanting one episode of a finished
   season searches that episode's term and, when the single exists,
   nothing else; wanting most of a season starts at the season pack;
@@ -214,9 +213,7 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlan do
     unit_air_dates = plan.tmdb_id |> StoredFacts.air_dates(wanted) |> Map.to_list()
     excluded = units |> Enum.flat_map(& &1.excluded_release_guids) |> MapSet.new()
     identity = series_criteria(plan)
-    # `all_wanted` is the whole plan's want, used as the fit numerator so
-    # a season's density reads the same across quality-floor groups.
-    plan_prefs = Map.put(prefs(plan), :all_wanted, wanted)
+    plan_prefs = prefs(plan)
 
     search_context = %{
       identity: identity,
@@ -224,17 +221,6 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlan do
       unit_air_dates: unit_air_dates,
       force?: force?
     }
-
-    # One solve per quality-floor group: a unit's own `min_quality` is
-    # the title's lower-quality acceptance (ADR-063 §2); nothing else
-    # sets one. Grouping keeps the planner blind to where a floor came
-    # from.
-    floor_groups =
-      units
-      |> Enum.group_by(&(&1.min_quality || plan_prefs.min_quality))
-      |> Map.new(fn {floor, group_units} ->
-        {floor, Enum.map(group_units, &{&1.season_number, &1.episode_number})}
-      end)
 
     # `steps` (walked, done) and `passed` (reached with nothing to
     # search for the residual) together say which of the order's steps
@@ -275,7 +261,7 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlan do
             if state.halted? do
               {:halt, state}
             else
-              state = solve_groups(state, wanted, floor_groups, plan_prefs)
+              state = solve(state, wanted, plan_prefs)
               done = %{active | state: :done, residual_after: length(state.residual)}
               state = %{state | steps: state.steps ++ [done]}
 
@@ -372,31 +358,20 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlan do
     end)
   end
 
-  # Re-solves every floor group over the cumulative pool and recomputes
-  # the residual. Rebuilt from scratch each step — the planner is pure
-  # and cheap, and a later step's options only ever improve coverage.
-  defp solve_groups(state, wanted, floor_groups, plan_prefs) do
-    options = Enum.reverse(state.options)
+  # Re-solves the want over the cumulative pool and recomputes the
+  # residual. Rebuilt from scratch each step — the planner is pure and
+  # cheap, and a later step's options only ever improve coverage.
+  defp solve(state, wanted, plan_prefs) do
+    solution = Planner.solve(wanted, Enum.reverse(state.options), plan_prefs)
 
-    {assignment_by_unit, offers_by_unit, below_floor_by_unit} =
-      Enum.reduce(floor_groups, {%{}, %{}, %{}}, fn {group_min, group_wanted},
-                                                    {assigns, offers, below} ->
-        solution = Planner.solve(group_wanted, options, %{plan_prefs | min_quality: group_min})
-
-        assigns =
-          for assignment <- solution.assignments,
-              unit <- assignment.units,
-              into: assigns,
-              do: {unit, assignment}
-
-        {assigns, Map.merge(offers, solution.offers), Map.merge(below, solution.below_floor)}
-      end)
+    assignment_by_unit =
+      for assignment <- solution.assignments, unit <- assignment.units, into: %{}, do: {unit, assignment}
 
     %{
       state
       | assignment_by_unit: assignment_by_unit,
-        offers_by_unit: offers_by_unit,
-        below_floor_by_unit: below_floor_by_unit,
+        offers_by_unit: solution.offers,
+        below_floor_by_unit: solution.below_floor,
         residual: Enum.reject(wanted, &Map.has_key?(assignment_by_unit, &1))
     }
   end
@@ -515,18 +490,10 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlan do
     criteria = plan |> MatchCriteria.from() |> StoredFacts.stamp()
     plan_prefs = prefs(plan)
 
-    # A movie plan has one unit; its floor override (the title's
-    # lower-quality acceptance) wins over the plan criteria when present.
-    min_quality =
-      case units do
-        [%PlanUnit{min_quality: floor} | _] when is_binary(floor) -> floor
-        _ -> plan_prefs.min_quality
-      end
-
     movie_context = %{
       criteria: criteria,
       excluded: excluded,
-      min_quality: min_quality,
+      min_quality: plan_prefs.min_quality,
       plan_prefs: plan_prefs,
       force?: force?
     }
@@ -717,14 +684,9 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlan do
   # (`SearchOrder.fit_prefs/2`), so the gate and the order agree.
   defp prefs(plan) do
     settings = AutoGrabSettings.load()
-    criteria = plan.criteria || %{}
 
     Map.merge(
-      %{
-        min_quality: Map.get(criteria, "min_quality") || AutoGrabSettings.floor(),
-        max_quality: Map.get(criteria, "max_quality") || settings.default_max_quality,
-        size_preference: settings.size_preference
-      },
+      AutoGrabSettings.release_prefs(plan.criteria, settings),
       SearchOrder.fit_prefs(plan, settings)
     )
   end

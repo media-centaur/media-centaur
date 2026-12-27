@@ -94,6 +94,29 @@ defmodule MediaCentaur.Acquisition.AutoGrabSettings do
   def effective_min_quality(nil), do: @floor
   def effective_min_quality(value) when is_binary(value), do: value
 
+  @doc """
+  What an automatic choice may take and how it ranks, for a plan's or a
+  pursuit's `criteria` map: the quality bounds and the size preference.
+  A `"min_quality"` in the criteria is the title's lower-quality
+  acceptance (ADR-063 §2) and a `"max_quality"` its cap; without them
+  the floor and the default maximum apply. The one reading, so a plan
+  and the download it becomes cannot disagree about the bounds.
+  """
+  @spec release_prefs(map() | nil, t()) :: %{
+          min_quality: quality(),
+          max_quality: quality(),
+          size_preference: String.t()
+        }
+  def release_prefs(criteria, %__MODULE__{} = settings) do
+    criteria = criteria || %{}
+
+    %{
+      min_quality: effective_min_quality(Map.get(criteria, "min_quality")),
+      max_quality: Map.get(criteria, "max_quality") || settings.default_max_quality,
+      size_preference: settings.size_preference
+    }
+  end
+
   @doc "The stepper ladder for `pack_min_fit`: 5–100 in steps of 5."
   @spec pack_fit_ladder() :: [pos_integer()]
   def pack_fit_ladder, do: @pack_fit_ladder
