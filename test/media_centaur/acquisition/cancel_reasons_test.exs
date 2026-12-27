@@ -24,6 +24,7 @@ defmodule MediaCentaur.Acquisition.CancelReasonsTest do
     :orphan_target,
     :no_release_left,
     :outside_quality,
+    :only_a_pack,
     :download_failed,
     :zero_seeders,
     :grab_refused,

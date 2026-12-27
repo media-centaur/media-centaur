@@ -785,6 +785,8 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatusTest do
       assert gave_up_for.("grab_refused", ~w(a b)) ==
                "Prowlarr refused the last two releases, so the indexer may be limiting grabs."
 
+      assert gave_up_for.("only_a_pack", ~w(a)) == "Only a pack has this episode."
+
       assert gave_up_for.("never_taken", ~w(a b)) ==
                "Your download client did not take the last two releases."
 

@@ -27,10 +27,10 @@ defmodule MediaCentaurWeb.Components.Acquisition.DecisionCard do
 
   attr :withdrawal, :atom,
     default: nil,
-    values: [nil, :keep, :search],
+    values: [nil, :keep, :skip, :search],
     doc:
-      "What not picking leads to (`Pursuits.withdrawal/1`): the release in hand is kept, or the " <>
-        "search goes on. Nil draws no button."
+      "What not picking leads to (`Pursuits.withdrawal/1`): the release in hand is kept, the " <>
+        "episode only a pack has is skipped, or the search goes on. Nil draws no button."
 
   attr :cancel_armed, :boolean, default: false, doc: "Cancel download is one click from firing."
 
@@ -180,6 +180,7 @@ defmodule MediaCentaurWeb.Components.Acquisition.DecisionCard do
   end
 
   defp withdrawal_label(:keep), do: "Keep this release"
+  defp withdrawal_label(:skip), do: "Skip, do not download the pack"
   defp withdrawal_label(:search), do: "Let the app pick"
 
   defp search_label([_]), do: "Search query"

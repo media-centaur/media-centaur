@@ -114,6 +114,9 @@ defmodule MediaCentaur.Acquisition.ViewModels.TimelineEntry do
   defp summary_for("pursuit_exhausted", %{"reason" => "grab_refused"}),
     do: "Gave up — Prowlarr refused two releases in a row"
 
+  defp summary_for("pursuit_exhausted", %{"reason" => "only_a_pack"}),
+    do: "Stopped — only a pack has this episode"
+
   defp summary_for("pursuit_exhausted", %{"reason" => "never_taken"}),
     do: "Gave up — your download client did not take two releases in a row"
 

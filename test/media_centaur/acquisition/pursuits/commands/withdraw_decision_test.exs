@@ -57,6 +57,40 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.WithdrawDecisionTest do
     assert "user_decision_withdrawn" in kinds(pursuit)
   end
 
+  describe "a question about a pack, the only release that has the episode" do
+    # A search that found only a pack leaves the unit's seeking target
+    # marked `pack_offered` and the unit waiting for a pick.
+    defp pack_question do
+      pursuit = season(1)
+      search = target(pursuit, %{status: "seeking", last_attempt_outcome: "pack_offered"})
+      ask(pursuit)
+      {pursuit, search}
+    end
+
+    # Regression: "Let the app pick" started a search whose only finding
+    # was the same pack, so the question came straight back.
+    test "declining it ends the episode with that reason and searches nothing" do
+      {pursuit, search} = pack_question()
+
+      assert Pursuits.withdrawal(pursuit) == :skip
+      assert {:ok, :skip} = Acquisition.withdraw_decision(pursuit.id)
+
+      assert [%{state: "exhausted", awaiting_decision_at: nil}] = units(pursuit)
+      assert %{status: "failed", cancelled_reason: "only_a_pack"} = Repo.reload!(search)
+      assert Repo.reload!(pursuit).state == "exhausted"
+      refute_enqueued(worker: PursueTarget)
+      assert "user_decision_withdrawn" in kinds(pursuit)
+    end
+
+    test "the pack is not recorded as a release that failed" do
+      {pursuit, _search} = pack_question()
+
+      assert {:ok, :skip} = Acquisition.withdraw_decision(pursuit.id)
+
+      assert [%{tried_release_guids: []}] = units(pursuit)
+    end
+  end
+
   test "a stalled release kept is given the whole wait again before the next question" do
     pursuit = season(2)
 
@@ -86,17 +120,6 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.WithdrawDecisionTest do
     targets = Enum.map(units(pursuit), &Units.current_target/1)
     assert Enum.map(targets, & &1.status) == ["seeking", "seeking"]
     for target <- targets, do: assert_enqueued(worker: PursueTarget, args: %{"target_id" => target.id})
-  end
-
-  test "starts a search that had stopped to ask" do
-    pursuit = season(1)
-    target = target(pursuit, %{status: "seeking", last_attempt_outcome: "pack_offered"})
-    ask(pursuit)
-
-    assert {:ok, :search} = Acquisition.withdraw_decision(pursuit.id)
-
-    assert_enqueued(worker: PursueTarget, args: %{"target_id" => target.id})
-    assert Repo.reload!(target).last_attempt_outcome == nil
   end
 
   test "a search owed its run is left to it" do

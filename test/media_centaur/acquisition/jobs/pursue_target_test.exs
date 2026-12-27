@@ -18,6 +18,7 @@ defmodule MediaCentaur.Acquisition.Jobs.PursueTargetTest do
   alias MediaCentaur.Acquisition.Jobs.{GrabTarget, PursueTarget}
   alias MediaCentaur.Acquisition.Pursuits
   alias MediaCentaur.Acquisition.Pursuits.Units
+  alias MediaCentaur.Acquisition.Targets
   alias MediaCentaur.IntegrationAvailability
   alias MediaCentaur.ProwlarrStubs
 
@@ -369,6 +370,152 @@ defmodule MediaCentaur.Acquisition.Jobs.PursueTargetTest do
 
       assert :ok = PursueTarget.perform(%Oban.Job{args: %{"target_id" => target.id}})
       assert MediaCentaur.Repo.reload!(target).status == "failed"
+    end
+  end
+
+  describe "the episodes of one failed release" do
+    setup do
+      MediaCentaur.TmdbStubs.setup_tmdb_client()
+      :ok = create_stored_series("500", %{1 => 3})
+    end
+
+    # Three episodes whose season pack failed: each is left searching, as
+    # `FailTarget` leaves them.
+    defp searching_episodes do
+      attrs = %{season_number: 1, tried_release_guids: ["dead-pack"]}
+
+      pursuit =
+        create_pursuit(
+          Map.merge(attrs, %{
+            tmdb_id: "500",
+            tmdb_type: "tv",
+            title: "Sample Show",
+            origin: "manual",
+            episode_number: 1
+          })
+        )
+
+      for position <- 1..2 do
+        create_pursuit_unit(
+          pursuit,
+          Map.merge(attrs, %{episode_number: position + 1, position: position})
+        )
+      end
+
+      {:ok, targets} = Targets.seek_again(pursuit, Units.for_pursuit(pursuit.id))
+      {pursuit, targets}
+    end
+
+    defp pack(guid) do
+      %{
+        "title" => "Sample.Show.S01.1080p.WEB-DL-#{guid}",
+        "guid" => guid,
+        "indexerId" => 1,
+        "indexer" => "indexer-a",
+        "size" => 20_000_000_000,
+        "grabs" => 40
+      }
+    end
+
+    defp episode(number, guid) do
+      %{
+        "title" => "Sample.Show.S01E0#{number}.1080p.WEB-DL-#{guid}",
+        "guid" => guid,
+        "indexerId" => 1,
+        "indexer" => "indexer-a",
+        "size" => 2_000_000_000,
+        "grabs" => 40
+      }
+    end
+
+    defp stub_queries(results_by_query) do
+      Req.Test.stub(:prowlarr, fn conn ->
+        case {conn.method, conn.request_path} do
+          {"GET", "/api/v1/search"} ->
+            %{"query" => query} = URI.decode_query(conn.query_string)
+            Req.Test.json(conn, Map.get(results_by_query, query, []))
+
+          _other ->
+            Req.Test.json(conn, [])
+        end
+      end)
+    end
+
+    defp run(target), do: PursueTarget.perform(%Oban.Job{args: %{"target_id" => target.id}})
+
+    defp current_targets(pursuit),
+      do: pursuit.id |> Units.for_pursuit() |> Enum.map(&Units.current_target/1)
+
+    # The opening case of the campaign: a failed ten-episode pack was
+    # replaced by nine single episodes, which failed for the same reason.
+    test "get one pack together when another fits them" do
+      {pursuit, [first | followers]} = searching_episodes()
+      stub_queries(%{"Sample Show S01" => [pack("dead-pack"), pack("pack-2")]})
+
+      assert :ok = run(first)
+
+      assert [%{id: id, status: "grabbing", prowlarr_guid: "pack-2"}, %{id: id}, %{id: id}] =
+               current_targets(pursuit)
+
+      assert [_one_grab] = all_enqueued(worker: GrabTarget)
+      assert Enum.all?(Units.for_pursuit(pursuit.id), &("pack-2" in &1.tried_release_guids))
+
+      # The other episodes' searches have nothing left to do.
+      for follower <- followers, do: assert({:ok, _done} = run(follower))
+      assert [_still_one] = all_enqueued(worker: GrabTarget)
+    end
+
+    test "each get a release of their own when no pack is left, and one with none gives up" do
+      {pursuit, [first | _followers]} = searching_episodes()
+
+      stub_queries(%{
+        "Sample Show S01" => [pack("dead-pack")],
+        "Sample Show S01E01" => [episode(1, "single-1")],
+        "Sample Show S01E02" => [episode(2, "single-2")]
+      })
+
+      assert :ok = run(first)
+
+      assert [
+               %{status: "grabbing", prowlarr_guid: "single-1"},
+               %{status: "grabbing", prowlarr_guid: "single-2"},
+               %{status: "failed", cancelled_reason: "no_release_left"}
+             ] = current_targets(pursuit)
+
+      assert [_first, _second] = all_enqueued(worker: GrabTarget)
+
+      assert [%{state: "active"}, %{state: "active"}, %{state: "exhausted"}] =
+               Units.for_pursuit(pursuit.id)
+    end
+
+    # A search that did not run says nothing about what exists.
+    test "a search the indexer fails holds the run: nothing gives up" do
+      {pursuit, [first | _followers]} = searching_episodes()
+      Req.Test.stub(:prowlarr, fn conn -> Plug.Conn.send_resp(conn, 500, "boom") end)
+
+      assert {:snooze, 60} = run(first)
+
+      assert Enum.all?(current_targets(pursuit), &(&1.status == "seeking"))
+      assert Enum.all?(Units.for_pursuit(pursuit.id), &(&1.state == "active"))
+      assert Repo.reload!(first).last_attempt_outcome == "prowlarr_error"
+    end
+
+    test "an episode waiting for a person's pick is left to them" do
+      {pursuit, [first | _followers]} = searching_episodes()
+      [_one, _two, asked] = Units.for_pursuit(pursuit.id)
+      force_attrs(asked, %{awaiting_decision_at: ~U[2026-12-27 00:00:00Z]})
+
+      stub_queries(%{
+        "Sample Show S01E01" => [episode(1, "single-1")],
+        "Sample Show S01E02" => [episode(2, "single-2")]
+      })
+
+      assert :ok = run(first)
+
+      assert [%{status: "grabbing"}, %{status: "grabbing"}, %{status: "seeking"}] =
+               current_targets(pursuit)
+
+      assert Repo.reload!(asked).state == "active"
     end
   end
 

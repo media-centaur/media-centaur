@@ -25,6 +25,7 @@ defmodule MediaCentaur.Acquisition.CancelReasons do
   | `orphan_target`          | `Jobs.PursueTarget` — no owning pursuit          |
   | `no_release_left`        | `Commands.Exhaust` — the search found none untried |
   | `outside_quality`        | `Commands.Exhaust` — those left miss the quality bounds |
+  | `only_a_pack`            | `Commands.Exhaust` — a person declined the pack that has it |
   | `download_failed`        | `Commands.FailTarget` — `Policy` rule 2          |
   | `zero_seeders`           | `Commands.FailTarget` — `Policy` rule 3          |
   | `grab_refused`           | `Commands.FailTarget` — Prowlarr refused it      |
@@ -48,6 +49,7 @@ defmodule MediaCentaur.Acquisition.CancelReasons do
   @orphan_target "orphan_target"
   @no_release_left "no_release_left"
   @outside_quality "outside_quality"
+  @only_a_pack "only_a_pack"
   @download_failed "download_failed"
   @zero_seeders "zero_seeders"
   @grab_refused "grab_refused"
@@ -63,6 +65,7 @@ defmodule MediaCentaur.Acquisition.CancelReasons do
     @orphan_target,
     @no_release_left,
     @outside_quality,
+    @only_a_pack,
     @download_failed,
     @zero_seeders,
     @grab_refused,
@@ -98,14 +101,18 @@ defmodule MediaCentaur.Acquisition.CancelReasons do
   @spec outside_quality() :: t()
   def outside_quality, do: @outside_quality
 
+  @spec only_a_pack() :: t()
+  def only_a_pack, do: @only_a_pack
+
   @doc """
   The stored reason for a target whose search ended its unit
   (`Commands.Exhaust`): nothing acceptable is left untried, or what is left
   misses the quality bounds.
   """
-  @spec for_give_up(:no_release_left | :outside_quality) :: t()
+  @spec for_give_up(:no_release_left | :outside_quality | :only_a_pack) :: t()
   def for_give_up(:no_release_left), do: @no_release_left
   def for_give_up(:outside_quality), do: @outside_quality
+  def for_give_up(:only_a_pack), do: @only_a_pack
 
   @spec grab_refused() :: t()
   def grab_refused, do: @grab_refused

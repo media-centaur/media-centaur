@@ -701,7 +701,7 @@ defmodule MediaCentaur.Acquisition do
   by itself (`Pursuits.Commands.WithdrawDecision`). `Pursuits.withdrawal/1`
   says beforehand what that means, or that it cannot be done.
   """
-  @spec withdraw_decision(String.t()) :: {:ok, :keep | :search} | {:error, term()}
+  @spec withdraw_decision(String.t()) :: {:ok, :keep | :skip | :search} | {:error, term()}
   def withdraw_decision(id), do: WithdrawDecision.execute(%{pursuit_id: id})
 
   @doc """

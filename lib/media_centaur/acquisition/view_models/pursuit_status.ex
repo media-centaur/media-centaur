@@ -254,6 +254,8 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatus do
   defp gave_up_sentence("grab_refused", _tried),
     do: "Prowlarr refused the last two releases, so the indexer may be limiting grabs."
 
+  defp gave_up_sentence("only_a_pack", _tried), do: "Only a pack has this episode."
+
   defp gave_up_sentence("never_taken", _tried),
     do: "Your download client did not take the last two releases."
 
