@@ -94,21 +94,13 @@ defmodule MediaCentaur.Acquisition.Plans.SearchOrderTest do
     end
   end
 
-  describe "steps/3 — when fit cannot be judged" do
-    test "no span sizes: every scope fits, widest first, no fallback (today's order)" do
-      assert walk([{7, 13}], prefs(%{span_sizes: %{}, pack_min_fit: nil})) == [
-               {:series, :primary, ["Sample Show"]},
-               {:season, :primary, ["Sample Show Season 7", "Sample Show S07"]},
-               {:episode, :primary, ["Sample Show S07E13"]}
-             ]
-    end
+  describe "steps/3 — when a size is not known" do
+    test "no season sizes: only the episode fits; the wider scopes are fallback, for offers" do
+      steps =
+        for step <- SearchOrder.steps(plan(), season(7), prefs(%{span_sizes: %{}})),
+            do: {step.scope, step.kind}
 
-    test "a nil threshold with span sizes reads the same" do
-      assert walk([{7, 13}], prefs(%{pack_min_fit: nil})) == [
-               {:series, :primary, ["Sample Show"]},
-               {:season, :primary, ["Sample Show Season 7", "Sample Show S07"]},
-               {:episode, :primary, ["Sample Show S07E13"]}
-             ]
+      assert steps == [{:episode, :primary}, {:season, :fallback}, {:series, :fallback}]
     end
   end
 end

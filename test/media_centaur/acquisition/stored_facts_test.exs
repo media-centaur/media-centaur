@@ -30,6 +30,91 @@ defmodule MediaCentaur.Acquisition.StoredFactsTest do
     end
   end
 
+  describe "season_sizes/1" do
+    test "is the aired count of each stored season, and TMDB's count of one not stored" do
+      create_stored_series(4110, %{1 => 10})
+
+      create_title_record(%{
+        tmdb_id: 4110,
+        media_type: :tv_series,
+        payload: %{
+          "id" => 4110,
+          "name" => "Sample Show",
+          "seasons" => [
+            %{"season_number" => 0, "episode_count" => 3},
+            %{"season_number" => 1, "episode_count" => 12},
+            %{"season_number" => 2, "episode_count" => 8}
+          ]
+        }
+      })
+
+      # Season 1 is stored with ten aired episodes, whatever the show
+      # payload announces; specials are not a season.
+      assert StoredFacts.season_sizes("4110") == %{"1" => 10, "2" => 8}
+    end
+
+    test "is empty for a show the store does not hold, and for no id" do
+      assert StoredFacts.season_sizes("4199") == %{}
+      assert StoredFacts.season_sizes(nil) == %{}
+    end
+  end
+
+  describe "air_dates/2" do
+    test "is each episode's stored air date; nil where the store has none" do
+      create_stored_series(4111, %{
+        1 => [
+          %{"episode_number" => 1, "air_date" => "2023-10-01", "name" => "A"},
+          %{"episode_number" => 2, "air_date" => nil, "name" => "B"}
+        ]
+      })
+
+      assert StoredFacts.air_dates("4111", [{1, 1}, {1, 2}, {2, 1}]) == %{
+               {1, 1} => ~D[2023-10-01],
+               {1, 2} => nil,
+               {2, 1} => nil
+             }
+    end
+  end
+
+  describe "ensure_stored/2" do
+    setup do
+      MediaCentaur.TmdbStubs.setup_tmdb_client(self())
+      :ok
+    end
+
+    test "fetches a show and a season the store has never held" do
+      MediaCentaur.TmdbStubs.stub_get_tv_with_seasons(
+        4112,
+        MediaCentaur.TmdbStubs.tv_detail(%{
+          "id" => 4112,
+          "seasons" => [%{"season_number" => 1, "episode_count" => 2}]
+        }),
+        %{
+          1 =>
+            MediaCentaur.TmdbStubs.season_detail(%{
+              "episodes" => [
+                %{"episode_number" => 1, "air_date" => "2023-10-01", "name" => "A"},
+                %{"episode_number" => 2, "air_date" => "2023-10-08", "name" => "B"}
+              ]
+            })
+        }
+      )
+
+      assert :ok = StoredFacts.ensure_stored("4112", [1])
+
+      assert StoredFacts.season_sizes("4112") == %{"1" => 2}
+      assert StoredFacts.air_dates("4112", [{1, 2}]) == %{{1, 2} => ~D[2023-10-08]}
+    end
+
+    test "a failed fetch leaves the facts unknown" do
+      MediaCentaur.TmdbStubs.stub_tmdb_error("/tv/4113", 500)
+
+      assert :ok = StoredFacts.ensure_stored("4113", [1])
+
+      assert StoredFacts.season_sizes("4113") == %{}
+    end
+  end
+
   describe "stamp/1" do
     test "stamps TV criteria with the stored season count" do
       store_show(4103, 1)

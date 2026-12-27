@@ -20,13 +20,10 @@ defmodule MediaCentaur.Acquisition.Planner do
   threshold; below it, the pack is set aside as an *offer* (surfaced to
   the user with the over-grab spelled out, never auto-assigned).
 
-  Gating is opt-in and monotonic: it activates only when `prefs` carry
-  a numeric `pack_min_fit`, and a pack is gated out only when its
-  span-total is *known* (from `prefs.span_sizes`) and the fit falls
-  short. Unknown span-total → no gate (legacy broad-first). So a caller
-  with span sizes (media search) gets fit-aware planning; a caller
-  without (movies, legacy) is unchanged. Episode spans need no span
-  sizes — their breadth is intrinsic (`last - first + 1`). Fit is
+  A pack whose span-total is not known (no size for its season in
+  `prefs.span_sizes`) does not fit and is an offer too: unknown is not
+  yes (`Plans.Fit`). Episode spans need no span sizes — their breadth
+  is intrinsic (`last - first + 1`). Fit is
   judged against `prefs.all_wanted` (the full plan want) so a season's
   density reads the same across quality-floor groups.
 
@@ -125,8 +122,8 @@ defmodule MediaCentaur.Acquisition.Planner do
           :min_quality => String.t(),
           :max_quality => String.t(),
           optional(:size_preference) => Quality.size_preference(),
-          optional(:pack_min_fit) => number() | nil,
-          optional(:span_sizes) => %{String.t() => pos_integer()},
+          required(:pack_min_fit) => number(),
+          required(:span_sizes) => %{String.t() => non_neg_integer()},
           optional(:all_wanted) => [ReleaseCoverage.unit()]
         }
 
@@ -240,16 +237,14 @@ defmodule MediaCentaur.Acquisition.Planner do
 
   # ---------------------------------------------------------------------------
   # Fit gating — packs whose span is mostly unwanted are set aside as
-  # offers, not assigned. Gating is off unless `pack_min_fit` is numeric;
-  # a pack is gated only when its span-total is known and the fit falls
-  # short, so unknown spans (and every single episode) always survive.
+  # offers, not assigned, and so are packs whose span-total is not known.
+  # A single episode always fits.
   # ---------------------------------------------------------------------------
 
   # `Plans.Fit` owns the arithmetic so the search order judges a scope
   # exactly as this gate judges a pack.
   defp partition_by_fit(options, all_wanted, prefs) do
-    threshold = Map.get(prefs, :pack_min_fit)
-    span_sizes = Map.get(prefs, :span_sizes, %{})
+    %{pack_min_fit: threshold, span_sizes: span_sizes} = prefs
 
     Enum.split_with(options, fn %Option{scope: scope} = option ->
       wanted_in_span = length(option_covered_units(option, all_wanted))

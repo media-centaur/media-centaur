@@ -293,7 +293,7 @@ defmodule MediaCentaurWeb.DownloadsLiveTest do
     setup {TmdbStubs, :setup_artwork_cache}
 
     defp stub_selection do
-      %MediaCentaur.Acquisition.Targeting.Selection{
+      store_selection(%MediaCentaur.Acquisition.Targeting.Selection{
         tmdb_id: "246810",
         title: "Sample Show",
         tracked?: false,
@@ -312,7 +312,7 @@ defmodule MediaCentaurWeb.DownloadsLiveTest do
               end
           }
         ]
-      }
+      })
     end
 
     defp stub_plan_tmdb do

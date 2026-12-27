@@ -20,7 +20,6 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlanTest do
   alias MediaCentaur.Acquisition.Targeting
   alias MediaCentaur.IntegrationAvailability
   alias MediaCentaur.ProwlarrStubs
-  alias MediaCentaur.TmdbStubs
 
   setup do
     Req.Test.stub(:prowlarr, fn conn -> Req.Test.json(conn, []) end)
@@ -33,7 +32,7 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlanTest do
   end
 
   defp selection do
-    %Targeting.Selection{
+    store_selection(%Targeting.Selection{
       tmdb_id: "246810",
       title: "Sample Show",
       tracked?: false,
@@ -64,14 +63,14 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlanTest do
           ]
         }
       ]
-    }
+    })
   end
 
   # Two seasons of ten aired episodes: wide enough that one season is
   # half the show (the series pack never fits a one-season want) and one
   # episode is a twentieth of it.
   defp wide_selection do
-    %Targeting.Selection{
+    store_selection(%Targeting.Selection{
       tmdb_id: "246810",
       title: "Sample Show",
       tracked?: false,
@@ -91,7 +90,7 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlanTest do
               end
           }
         end
-    }
+    })
   end
 
   defp release(title, guid, attrs) do
@@ -379,6 +378,69 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlanTest do
       assert unit.offered_size_bytes == 9_000_000_000
     end
 
+    # Regression (2026-12-27): Search again built its plan with no season
+    # sizes, which switched the fit rule off, so one episode took the
+    # whole season pack without asking.
+    test "Search again for one episode does not take a season pack without asking" do
+      create_stored_series(246_810, %{1 => 10})
+
+      {pursuit, _target} =
+        create_pursuit_with_target(%{
+          recipe_type: "tmdb",
+          tmdb_id: "246810",
+          tmdb_type: "tv",
+          title: "Sample Show",
+          season_number: 1,
+          episode_number: 1,
+          state: "exhausted",
+          status: "cancelled"
+        })
+
+      [given_up] = MediaCentaur.Acquisition.Pursuits.Units.for_pursuit(pursuit.id)
+      force_attrs(given_up, state: "exhausted")
+
+      stub_recording_searches(%{
+        "Sample Show Season 1" => [
+          release("Sample.Show.S01.COMPLETE.1080p.WEB-DL", "pack-s1", %{seeders: 30})
+        ]
+      })
+
+      {:ok, plan} = Plans.search_again(pursuit.id)
+      MediaCentaur.JobRuns.run_enqueued_jobs()
+
+      assert [unit] = Plans.units_for(plan.id)
+      assert unit.status == "unfound"
+      assert unit.assigned_guid == nil
+      assert unit.offered_guid == "pack-s1"
+    end
+
+    test "a season whose size TMDB will not give makes its pack an offer, never an assignment" do
+      MediaCentaur.TmdbStubs.setup_tmdb_client(self())
+      MediaCentaur.TmdbStubs.stub_tmdb_error("/tv/246810", 500)
+
+      stub_recording_searches(%{
+        "Sample Show Season 1" => [
+          release("Sample.Show.S01.COMPLETE.1080p.WEB-DL", "pack-s1", %{seeders: 30})
+        ]
+      })
+
+      # Every episode the plan names is wanted, and the title is not in
+      # the store: nothing says the three are most of the season.
+      {:ok, plan} =
+        Plans.create_tracking_plan(
+          %{identity: tv_identity()},
+          for episode <- 1..3 do
+            %{season_number: 1, episode_number: episode, label: "S01E0#{episode}", position: episode - 1}
+          end
+        )
+
+      MediaCentaur.JobRuns.run_enqueued_jobs()
+
+      units = Plans.units_for(plan.id)
+      assert Enum.all?(units, &(&1.status == "unfound"))
+      assert Enum.all?(units, &(&1.offered_guid == "pack-s1"))
+    end
+
     test "a dry show searches every scope and reports every unit unfound" do
       stub_recording_searches(%{})
 
@@ -395,6 +457,8 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlanTest do
     end
 
     test "an elevated per-unit floor keeps that unit in the residual past an acceptable pack" do
+      create_stored_series(246_810, %{1 => 3})
+
       stub_recording_searches(%{
         "Sample Show Season 1" => [
           release("Sample.Show.S01.COMPLETE.1080p.WEB-DL", "pack-s1", %{seeders: 30})
@@ -960,13 +1024,12 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlanTest do
     # cour aired. The guard caps each candidate to what it could
     # physically contain (aired on or before its publish date).
 
-    # Season 1 spans two cours — E1–E3 (2023) and E4–E5 (2026). Stubbed
-    # so the post-search cour pass can segment and detect the later run.
+    # Season 1 spans two cours — E1–E3 (2023) and E4–E5 (2026). Stored,
+    # as a title's facts are: the guard reads each episode's air date and
+    # the post-search cour pass segments the season from the same record.
     setup do
-      TmdbStubs.setup_tmdb_client(self())
-
-      TmdbStubs.stub_get_season("246810", 1, %{
-        "episodes" => [
+      create_stored_series(246_810, %{
+        1 => [
           %{"episode_number" => 1, "air_date" => "2023-10-01", "name" => "A"},
           %{"episode_number" => 2, "air_date" => "2023-10-08", "name" => "B"},
           %{"episode_number" => 3, "air_date" => "2023-10-15", "name" => "C"},
@@ -974,8 +1037,6 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlanTest do
           %{"episode_number" => 5, "air_date" => "2026-01-23", "name" => "E"}
         ]
       })
-
-      :ok
     end
 
     test "a season pack is not credited with episodes that aired after it was published" do
@@ -997,14 +1058,12 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlanTest do
             %{
               season_number: 1,
               episode_number: 4,
-              air_date: ~D[2026-01-16],
               label: "S01E04",
               position: 0
             },
             %{
               season_number: 1,
               episode_number: 5,
-              air_date: ~D[2026-01-23],
               label: "S01E05",
               position: 1
             }
@@ -1025,6 +1084,17 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlanTest do
     end
 
     test "the guard trims only the post-publish episodes — the pack still delivers the early ones" do
+      # A four-episode season here, so the pack's three early episodes are
+      # most of it and the pack fits.
+      create_stored_series(246_810, %{
+        1 => [
+          %{"episode_number" => 1, "air_date" => "2023-10-01", "name" => "A"},
+          %{"episode_number" => 2, "air_date" => "2023-10-08", "name" => "B"},
+          %{"episode_number" => 3, "air_date" => "2023-10-15", "name" => "C"},
+          %{"episode_number" => 4, "air_date" => "2026-01-16", "name" => "D"}
+        ]
+      })
+
       stub_recording_searches(%{
         "Sample Show Season 1" => [
           release("Sample.Show.S01.COMPLETE.1080p.WEB-DL", "early-pack", %{
@@ -1037,35 +1107,15 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlanTest do
       {:ok, plan} =
         Plans.create_tracking_plan(
           %{identity: tv_identity()},
-          [
-            %{
-              season_number: 1,
-              episode_number: 1,
-              air_date: ~D[2023-10-01],
-              label: "S01E01",
-              position: 0
-            },
-            %{
-              season_number: 1,
-              episode_number: 2,
-              air_date: ~D[2023-10-08],
-              label: "S01E02",
-              position: 1
-            },
-            %{
-              season_number: 1,
-              episode_number: 4,
-              air_date: ~D[2026-01-16],
-              label: "S01E04",
-              position: 2
-            }
-          ]
+          for episode <- 1..4 do
+            %{season_number: 1, episode_number: episode, label: "S01E0#{episode}", position: episode - 1}
+          end
         )
 
       MediaCentaur.JobRuns.run_enqueued_jobs()
 
       units = Plans.units_for(plan.id)
-      early = Enum.filter(units, &(&1.episode_number in [1, 2]))
+      early = Enum.filter(units, &(&1.episode_number in [1, 2, 3]))
       late = Enum.find(units, &(&1.episode_number == 4))
 
       assert Enum.all?(early, &(&1.assigned_guid == "early-pack"))
@@ -1080,25 +1130,14 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlanTest do
         ]
       })
 
+      # The whole season is wanted, later cour included: with no publish
+      # date the pack is credited with all of it.
       {:ok, plan} =
         Plans.create_tracking_plan(
           %{identity: tv_identity()},
-          [
-            %{
-              season_number: 1,
-              episode_number: 4,
-              air_date: ~D[2026-01-16],
-              label: "S01E04",
-              position: 0
-            },
-            %{
-              season_number: 1,
-              episode_number: 5,
-              air_date: ~D[2026-01-23],
-              label: "S01E05",
-              position: 1
-            }
-          ]
+          for episode <- 1..5 do
+            %{season_number: 1, episode_number: episode, label: "S01E0#{episode}", position: episode - 1}
+          end
         )
 
       MediaCentaur.JobRuns.run_enqueued_jobs()
@@ -1131,14 +1170,12 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlanTest do
             %{
               season_number: 1,
               episode_number: 4,
-              air_date: ~D[2026-01-16],
               label: "S01E04",
               position: 0
             },
             %{
               season_number: 1,
               episode_number: 5,
-              air_date: ~D[2026-01-23],
               label: "S01E05",
               position: 1
             }

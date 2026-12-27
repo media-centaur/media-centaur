@@ -171,7 +171,8 @@ defmodule MediaCentaur.Acquisition.Plans.GateTest do
     # is `drop_planner_test`'s job.
     defp ready_tracking_draft(unit_attrs) do
       stub_search([])
-      item = create_tracking_item(%{name: "Sample Show"})
+      item = create_tracking_item(%{name: "Sample Show", media_type: :tv_series})
+      :ok = create_stored_seasons(item.tmdb_id, %{1 => 13})
 
       {:ok, plan} =
         Plans.create_tracking_plan(

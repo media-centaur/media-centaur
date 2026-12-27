@@ -203,10 +203,15 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlan do
 
   defp run_tv(plan, units, force?) do
     wanted = Enum.map(units, &{&1.season_number, &1.episode_number})
+    # The title's facts (season sizes, air dates) are read from the TMDB
+    # store here, where the want is built, so no door can leave one out.
+    # A title or season the store never held is asked for once; what
+    # stays unknown makes a pack an offer (`Plans.Fit`).
+    :ok = StoredFacts.ensure_stored(plan.tmdb_id, wanted |> Enum.map(&elem(&1, 0)) |> Enum.uniq())
     # `{unit, air_date}` pairs drive the cour-aware coverage guard: a
     # candidate is capped to the units it could physically contain (aired
     # on or before its publish date).
-    unit_air_dates = Enum.map(units, &{{&1.season_number, &1.episode_number}, &1.air_date})
+    unit_air_dates = plan.tmdb_id |> StoredFacts.air_dates(wanted) |> Map.to_list()
     excluded = units |> Enum.flat_map(& &1.excluded_release_guids) |> MapSet.new()
     identity = series_criteria(plan)
     # `all_wanted` is the whole plan's want, used as the fit numerator so

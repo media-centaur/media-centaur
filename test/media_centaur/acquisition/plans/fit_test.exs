@@ -35,10 +35,9 @@ defmodule MediaCentaur.Acquisition.Plans.FitTest do
       refute Fit.fits?(2, 4, 0.75)
     end
 
-    test "an unknown total, an empty span, or no threshold is not judged" do
-      assert Fit.fits?(1, nil, 0.75)
-      assert Fit.fits?(1, 0, 0.75)
-      assert Fit.fits?(1, 22, nil)
+    test "an unknown total or an empty span does not fit: unknown is not yes" do
+      refute Fit.fits?(1, nil, 0.75)
+      refute Fit.fits?(1, 0, 0.75)
     end
   end
 end

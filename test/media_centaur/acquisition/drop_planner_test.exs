@@ -34,7 +34,9 @@ defmodule MediaCentaur.Acquisition.DropPlannerTest do
   # columns (ADR-071): `season_sizes`, `imdb_id`, `tvdb_id` and
   # `original_title` here become that payload.
   defp create_tracked_show(attrs \\ %{}) do
-    {season_sizes, attrs} = Map.pop(attrs, :season_sizes)
+    # Two aired episodes of season 1 unless a test sizes the show: the
+    # solve reads the season sizes from the stored title.
+    {season_sizes, attrs} = Map.pop(attrs, :season_sizes, %{"1" => 2})
     {imdb_id, attrs} = Map.pop(attrs, :imdb_id, "tt0903747")
     {tvdb_id, attrs} = Map.pop(attrs, :tvdb_id, 81_189)
     {original_title, attrs} = Map.pop(attrs, :original_title, "Sample Show")
@@ -47,17 +49,26 @@ defmodule MediaCentaur.Acquisition.DropPlannerTest do
         "status" => "Returning Series",
         "external_ids" => %{"imdb_id" => imdb_id, "tvdb_id" => tvdb_id},
         "seasons" =>
-          Enum.map(season_sizes || %{}, fn {number, count} ->
+          Enum.map(season_sizes, fn {number, count} ->
             %{"season_number" => String.to_integer(number), "episode_count" => count}
           end)
       })
 
-    create_tracking_item(
-      Map.merge(
-        %{tmdb_id: 246_810, media_type: :tv_series, name: "Sample Show", payload: payload},
-        attrs
+    item =
+      create_tracking_item(
+        Map.merge(
+          %{tmdb_id: 246_810, media_type: :tv_series, name: "Sample Show", payload: payload},
+          attrs
+        )
       )
-    )
+
+    :ok =
+      create_stored_seasons(
+        item.tmdb_id,
+        Map.new(season_sizes, fn {number, count} -> {String.to_integer(number), count} end)
+      )
+
+    item
   end
 
   defp create_aired_release(item, season, episode, air_date) do
@@ -270,23 +281,10 @@ defmodule MediaCentaur.Acquisition.DropPlannerTest do
   end
 
   describe "run_tick/0 — fit gating for tracked shows (season sizes)" do
-    # A drop plan used to carry no span sizes, so the planner never
-    # judged a pack's fit and a season pack could be auto-grabbed for one
-    # new episode (spec 2026-09-17, F4). The item now carries the show's
-    # season sizes and hands them to every drop plan.
-
-    test "a drop plan carries the item's season sizes as its span sizes" do
-      item = create_tracked_show(%{season_sizes: %{"1" => 22}})
-      create_aired_release(item, 1, 13, @last_month)
-      :ok = ReleaseTracking.sync_wants(item)
-
-      # Read at creation: the solve and the gate are not run, since the
-      # gate deletes a tracking draft that found nothing.
-      DropPlanner.run_tick()
-
-      [plan] = Repo.all(Plans.Plan)
-      assert plan.span_sizes == %{"1" => 22}
-    end
+    # A drop plan used to be solved with no season sizes, so the planner
+    # never judged a pack's fit and a season pack could be auto-grabbed
+    # for one new episode (spec 2026-09-17, F4). The solve reads the
+    # show's season sizes from the stored title.
 
     test "one new episode takes its single, never the season pack" do
       stub_results(%{

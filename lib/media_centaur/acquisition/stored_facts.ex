@@ -1,9 +1,15 @@
 defmodule MediaCentaur.Acquisition.StoredFacts do
   @moduledoc """
-  Stamps criteria with the facts about the wanted title that matching
-  needs and identity does not carry, read from the TMDB store without a
-  request. `stamp/1` is called wherever criteria are built for matching,
-  so a fact reaches every search or none.
+  The facts about the wanted title that choosing a release needs and
+  identity does not carry, read from the TMDB store. No door passes one
+  in and no plan or pursuit stores one, so a fact reaches every path that
+  chooses or none.
+
+  `stamp/1` puts the facts matching needs on criteria, wherever criteria
+  are built. `season_sizes/1` and `air_dates/2` are the facts the solve
+  needs. All three read without a request; `ensure_stored/2` is the one
+  place that asks TMDB, once, for a title or season the store has never
+  held, and a planning run calls it before it reads.
 
   ## Season count (TV)
 
@@ -20,6 +26,19 @@ defmodule MediaCentaur.Acquisition.StoredFacts do
   can refuse a single-episode release whose name carries another
   episode's title (`:numbering`). Seasons the store does not hold are
   not on it, and a release of one is not judged.
+
+  ## Season sizes (TV)
+
+  How many episodes of each season have aired
+  (`ReleaseTracking.Calendar.season_sizes/3`): the denominator of
+  `Plans.Fit`, which decides whether a pack is taken or offered. A
+  season the store has no size for is absent or 0, and `Fit` then
+  answers no: a pack whose size nobody knows is offered, never taken.
+
+  ## Air dates (TV)
+
+  Each wanted episode's air date, for `CoverageGuard`: a release cannot
+  contain an episode that aired after it was published.
 
   ## First release date
 
@@ -45,11 +64,11 @@ defmodule MediaCentaur.Acquisition.StoredFacts do
   A title or season the store does not hold, or one TMDB has no date
   for, is left unstamped: nothing is rejected on a date nobody knows, and
   a show with no known season count is read as it was before the count
-  existed. Criteria that already carry a date keep it — a plan unit holds
-  its episode's air date, and the caller sets `available_from` from it.
+  existed. Criteria that already carry a date keep it.
   """
 
   alias MediaCentaur.EpisodeMapping.Spine
+  alias MediaCentaur.ReleaseTracking.Calendar
   alias MediaCentaur.Search.Criteria
   alias MediaCentaur.TMDB.{Mapper, ReleaseWindow, Store}
 
@@ -78,6 +97,50 @@ defmodule MediaCentaur.Acquisition.StoredFacts do
   end
 
   def season_count(nil), do: nil
+
+  @doc """
+  First contact for a series and the given seasons: each is fetched once
+  when the store has never held it. A failed fetch leaves the fact
+  unknown, which every reader here answers for.
+  """
+  @spec ensure_stored(String.t(), [pos_integer()]) :: :ok
+  def ensure_stored(tmdb_id, seasons) when is_binary(tmdb_id) do
+    with {:ok, _record} <- Store.ensure({tmdb_id, :tv_series}) do
+      Enum.each(seasons, &Store.ensure_season(tmdb_id, &1))
+    end
+
+    :ok
+  end
+
+  @doc "Aired episodes per season of the stored show, keyed by season-number string; empty when the store does not hold it."
+  @spec season_sizes(String.t() | nil) :: %{String.t() => non_neg_integer()}
+  def season_sizes(tmdb_id) when is_binary(tmdb_id) do
+    case Store.get({tmdb_id, :tv_series}) do
+      %{payload: payload} when is_map(payload) ->
+        season_payloads = tmdb_id |> Store.seasons() |> Enum.map(& &1.payload)
+        Calendar.season_sizes(payload, season_payloads, Date.utc_today())
+
+      _not_stored ->
+        %{}
+    end
+  end
+
+  def season_sizes(nil), do: %{}
+
+  @doc "Each `{season, episode}`'s air date from the stored seasons; `nil` where the store has none."
+  @spec air_dates(String.t() | nil, [{pos_integer(), pos_integer()}]) ::
+          %{{pos_integer(), pos_integer()} => Date.t() | nil}
+  def air_dates(tmdb_id, units) when is_binary(tmdb_id) do
+    stored =
+      for %{season_number: season, payload: %{"episodes" => episodes}} <- Store.seasons(tmdb_id),
+          %{"episode_number" => episode, "air_date" => air_date} <- episodes,
+          into: %{},
+          do: {{season, episode}, Mapper.parse_date(air_date)}
+
+    Map.new(units, &{&1, Map.get(stored, &1)})
+  end
+
+  def air_dates(nil, units), do: Map.new(units, &{&1, nil})
 
   defp first_release(
          %Criteria{type: :tmdb, tmdb_type: :movie, tmdb_id: tmdb_id, available_from: nil} = criteria

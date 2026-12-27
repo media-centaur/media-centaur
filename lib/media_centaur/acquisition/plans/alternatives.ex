@@ -156,8 +156,10 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
     excluded = gap_units |> Enum.flat_map(& &1.excluded_release_guids) |> MapSet.new()
     criteria = plan |> MatchCriteria.from() |> StoredFacts.stamp()
 
+    air_dates = air_dates(plan, gap_units)
+
     for result <- raw,
-        reason = tv_gap_reason(result, criteria, excluded, gap_units),
+        reason = tv_gap_reason(result, criteria, excluded, gap_units, air_dates),
         reason != nil do
       rejected(result, reason)
     end
@@ -174,7 +176,7 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
     end
   end
 
-  defp tv_gap_reason(result, criteria, excluded, gap_units) do
+  defp tv_gap_reason(result, criteria, excluded, gap_units, air_dates) do
     case Assessment.assess(result, criteria, excluded: excluded, scope: :any) do
       %Assessment{reasons: [], scope: scope} ->
         covered =
@@ -182,7 +184,7 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
 
         cond do
           covered == [] -> :coverage
-          Enum.any?(covered, &CoverageGuard.can_contain?(result.publish_date, &1.air_date)) -> nil
+          Enum.any?(covered, &can_contain?(result.publish_date, &1, air_dates)) -> nil
           true -> :published_early
         end
 
@@ -270,12 +272,13 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
     with {:ok, unit} <- Plans.fetch_unit(plan_unit_id),
          {:ok, %Plan{status: "ready"} = plan} <- Plans.fetch(unit.plan_id),
          {:ok, {result, scope, term}} <- find_candidate(plan, unit, guid) do
+      plan_units = Plans.units_for(plan.id)
+      air_dates = air_dates(plan, plan_units)
+
       covered_units =
-        plan.id
-        |> Plans.units_for()
-        |> Enum.filter(fn candidate_unit ->
+        Enum.filter(plan_units, fn candidate_unit ->
           candidate_unit.status != "excluded" and
-            covers_unit?(plan, scope, candidate_unit, unit, result.publish_date)
+            covers_unit?(plan, scope, candidate_unit, unit, result.publish_date, air_dates)
         end)
 
       attrs = %{
@@ -354,14 +357,13 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
   # a candidate here: the picker shows it marked
   # rather than hiding it, and exclusions are the caller's to apply.
   defp verify(%Plan{} = plan, unit, result) do
-    # A TV unit carries its episode's air date; a movie's first release
-    # is read from the stored title.
+    # The episode's air date, or the film's first release, is stamped
+    # from the stored title.
     criteria =
       StoredFacts.stamp(%{
         MatchCriteria.from(plan)
         | season_number: unit.season_number,
-          episode_number: unit.episode_number,
-          available_from: unit.air_date
+          episode_number: unit.episode_number
       })
 
     assessment = Assessment.assess(result, criteria, scope: :covering)
@@ -371,12 +373,31 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
       else: :no_match
   end
 
-  defp covers_unit?(%Plan{tmdb_type: "movie"}, :movie, candidate_unit, chosen_unit, _publish_date),
-    do: candidate_unit.id == chosen_unit.id
+  defp covers_unit?(
+         %Plan{tmdb_type: "movie"},
+         :movie,
+         candidate_unit,
+         chosen_unit,
+         _publish_date,
+         _air_dates
+       ), do: candidate_unit.id == chosen_unit.id
 
-  defp covers_unit?(_plan, scope, candidate_unit, _chosen_unit, publish_date) do
+  defp covers_unit?(_plan, scope, candidate_unit, _chosen_unit, publish_date, air_dates) do
     ReleaseCoverage.covers?(scope, candidate_unit.season_number, candidate_unit.episode_number) and
-      CoverageGuard.can_contain?(publish_date, candidate_unit.air_date)
+      can_contain?(publish_date, candidate_unit, air_dates)
+  end
+
+  # The units' air dates are the title's stored facts, never a plan's.
+  defp air_dates(%Plan{tmdb_type: "tv", tmdb_id: tmdb_id}, units),
+    do: StoredFacts.air_dates(tmdb_id, Enum.map(units, &{&1.season_number, &1.episode_number}))
+
+  defp air_dates(%Plan{tmdb_type: "movie"}, _units), do: %{}
+
+  defp can_contain?(publish_date, unit, air_dates) do
+    CoverageGuard.can_contain?(
+      publish_date,
+      Map.get(air_dates, {unit.season_number, unit.episode_number})
+    )
   end
 
   defp scope_display(:movie), do: nil
