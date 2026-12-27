@@ -14,8 +14,11 @@ defmodule MediaCentaur.EpisodeMapping.Artifact do
 
   `claimed_last_episode` is set for a name that gives an episode range
   (`S01E05-06`): one file holding several episodes. The file is placed
-  on the first; its length is judged against all of them together.
+  on all of them, and its length is judged against them together.
   """
+
+  alias MediaCentaur.EpisodeMapping.AwaitingFile
+  alias MediaCentaur.Parser
 
   @enforce_keys [:id]
   defstruct [
@@ -37,6 +40,38 @@ defmodule MediaCentaur.EpisodeMapping.Artifact do
           claimed_year: integer() | nil,
           duration_seconds: integer() | nil
         }
+
+  @doc "A file's artifact from its parsed name and its playing time. Its id is its path."
+  @spec from_name(Parser.Result.t(), integer() | nil) :: t()
+  def from_name(%Parser.Result{} = parsed, duration_seconds) do
+    %__MODULE__{
+      id: parsed.file_path,
+      claimed_season: parsed.season,
+      claimed_episode: parsed.episode,
+      claimed_last_episode: parsed.last_episode,
+      claimed_title: parsed.episode_title,
+      claimed_year: parsed.year,
+      duration_seconds: duration_seconds
+    }
+  end
+
+  @doc """
+  A queued file's artifact: the claims its row holds, with the last
+  episode of a range read from its name again (the row does not store
+  it). Its id is the row's.
+  """
+  @spec from_awaiting(AwaitingFile.t(), integer() | nil) :: t()
+  def from_awaiting(%AwaitingFile{} = file, duration_seconds) do
+    %__MODULE__{
+      id: file.id,
+      claimed_season: file.claimed_season,
+      claimed_episode: file.claimed_episode,
+      claimed_last_episode: Parser.parse(file.file_path).last_episode,
+      claimed_title: file.claimed_title,
+      claimed_year: file.claimed_year,
+      duration_seconds: duration_seconds
+    }
+  end
 
   @doc "How many episodes the file's name says it holds: 1 unless it gives a range."
   @spec episode_count(t()) :: pos_integer()

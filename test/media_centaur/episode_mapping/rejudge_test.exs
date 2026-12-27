@@ -30,6 +30,17 @@ defmodule MediaCentaur.EpisodeMapping.RejudgeTest do
     })
   end
 
+  # Episodes 5 and 6 are the parts of one double-length story.
+  defp parts_payload do
+    Map.update!(season_payload(), "episodes", fn episodes ->
+      Enum.map(episodes, fn
+        %{"episode_number" => 5} = episode -> %{episode | "name" => "The Long Night (1)"}
+        %{"episode_number" => 6} = episode -> %{episode | "name" => "The Long Night (2)"}
+        episode -> episode
+      end)
+    end)
+  end
+
   defp path(episode), do: "/media/tv/Sample Show/Sample.Show.S01E0#{episode}.1080p.WEB-DL.mkv"
 
   # Links one file per `{episode, duration}` to the episode its name
@@ -230,7 +241,7 @@ defmodule MediaCentaur.EpisodeMapping.RejudgeTest do
       review = EpisodeMapping.resolve_show(@tmdb_id)
       [flagged] = review.awaiting_files
 
-      assert {:ok, %{linked: 1}} = EpisodeMapping.confirm(review, %{flagged.id => {1, 7}})
+      assert {:ok, %{linked: 1}} = EpisodeMapping.confirm(review, %{flagged.id => {1, 7, 1}})
 
       assert linked_at(series.id) == %{path(1) => 1, path(2) => 7}
       assert Library.Episodes.find_by_season_episode(series.id, 1, 2) == nil
@@ -242,12 +253,77 @@ defmodule MediaCentaur.EpisodeMapping.RejudgeTest do
       review = EpisodeMapping.resolve_show(@tmdb_id)
       [flagged] = review.awaiting_files
 
-      assert review.linked == %{flagged.id => {1, 2}}
-      assert {:ok, %{linked: 1}} = EpisodeMapping.confirm(review, %{flagged.id => {1, 2}})
+      assert review.linked == %{flagged.id => {1, 2, 1}}
+      assert {:ok, %{linked: 1}} = EpisodeMapping.confirm(review, %{flagged.id => {1, 2, 1}})
 
       assert linked_at(series.id)[path(2)] == 2
       assert EpisodeMapping.rejudge(@tmdb_id) == %{flagged: 0, cleared: 0}
       assert queued_paths() == []
+    end
+
+    test "two files of one double episode are both moved onto its two parts, and progress is kept" do
+      series = link_by_name([{4, 1270}, {5, 2537}, {6, 2544}])
+      profile = create_profile()
+      other = create_profile()
+      {:ok, _season} = TMDB.Store.record_season_fetched(@tmdb_id, 1, parts_payload(), nil)
+
+      for {viewer, number, completed} <- [{profile, 5, true}, {profile, 6, false}, {other, 6, true}] do
+        episode = Library.Episodes.find_by_season_episode(series.id, 1, number)
+        create_watch_progress(%{profile_id: viewer.id, episode_id: episode.id, completed: completed})
+      end
+
+      assert %{flagged: 2} = EpisodeMapping.rejudge(@tmdb_id)
+      review = EpisodeMapping.resolve_show(@tmdb_id)
+
+      assert Enum.map(
+               review.resolution.recommended.placements,
+               &{&1.season, &1.episode, &1.episode_count}
+             ) ==
+               [{1, 5, 2}, {1, 5, 2}]
+
+      assert {:ok, %{linked: 2, failed: 0}} = EpisodeMapping.confirm_recommended(review)
+
+      files = Library.Files.list_episode_files(tmdb_id: @tmdb_id)
+
+      assert Enum.sort(Enum.map(files, &{&1.file_path, &1.episode_number, &1.episode_count})) ==
+               [{path(4), 4, 1}, {path(5), 5, 2}, {path(6), 5, 2}]
+
+      # Both parts keep their row, and each viewer their watched mark.
+      for viewer <- [profile, other], number <- [5, 6] do
+        episode = Library.Episodes.find_by_season_episode(series.id, 1, number)
+
+        assert {:ok, %{completed: true}} =
+                 Library.ProgressRecords.fetch_for_container(viewer.id, :episode, episode.id)
+      end
+
+      # Placed by a person now: not judged by the name again.
+      assert EpisodeMapping.rejudge(@tmdb_id) == %{flagged: 0, cleared: 0}
+      assert queued_paths() == []
+    end
+
+    test "every episode a settled file covers is taken, and a flagged range says where it is" do
+      series = link_by_name([{1, 1270}])
+      season = hd(Library.Seasons.list_for_tv_series(series.id))
+
+      link_range = fn first, count, file_path, duration ->
+        episode = create_episode(%{season_id: season.id, episode_number: first, name: "First"})
+        {:ok, item} = Library.PlayableItems.find_or_create_for_range(episode, count)
+
+        %{playable_item_id: item.id, file_path: file_path, media_dir: "/media/tv"}
+        |> create_linked_file()
+        |> describe_file(%{duration_seconds: duration})
+      end
+
+      link_range.(2, 2, "/media/tv/Sample Show/Sample.Show.S01E02-E03.1080p.mkv", 2530)
+      link_range.(5, 2, "/media/tv/Sample Show/Sample.Show.S01E05-E06.1080p.mkv", 1270)
+
+      # Two episodes' length holds up; one episode's does not.
+      assert EpisodeMapping.rejudge(@tmdb_id) == %{flagged: 1, cleared: 0}
+      review = EpisodeMapping.resolve_show(@tmdb_id)
+      assert [flagged] = review.awaiting_files
+      assert review.linked == %{flagged.id => {1, 5, 2}}
+      assert %{claimed_episode: 5, claimed_last_episode: 6} = review.artifacts[flagged.id]
+      assert for(%{present?: true, episode: episode} <- review.spine, do: episode) == [1, 2, 3]
     end
   end
 end

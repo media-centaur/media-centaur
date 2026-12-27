@@ -596,7 +596,7 @@ defmodule MediaCentaurWeb.StatusLive do
   end
 
   def handle_info(
-        {:entity_progress_updated, %{entity_id: entity_id, changed_record: changed_record}},
+        {:entity_progress_updated, %{entity_id: entity_id, changed_records: changed_records}},
         socket
       ) do
     # Every player's session on that title moves its bar: progress is per
@@ -604,16 +604,18 @@ defmodule MediaCentaurWeb.StatusLive do
     sessions =
       Map.new(socket.assigns.playback_sessions, fn
         {{_player, ^entity_id} = key, %{now_playing: %{} = now_playing} = session} ->
-          if is_map(changed_record) and progress_matches_session?(changed_record, now_playing) do
-            updated =
-              Map.merge(now_playing, %{
-                position_seconds: changed_record.position_seconds,
-                duration_seconds: changed_record.duration_seconds
-              })
+          case Enum.find(changed_records, &progress_matches_session?(&1, now_playing)) do
+            nil ->
+              {key, session}
 
-            {key, %{session | now_playing: updated}}
-          else
-            {key, session}
+            changed ->
+              updated =
+                Map.merge(now_playing, %{
+                  position_seconds: changed.position_seconds,
+                  duration_seconds: changed.duration_seconds
+                })
+
+              {key, %{session | now_playing: updated}}
           end
 
         entry ->
@@ -656,7 +658,7 @@ defmodule MediaCentaurWeb.StatusLive do
   end
 
   @impl true
-  def handle_info({:watch_event_created, _event, _actor}, socket),
+  def handle_info({:watch_events_created, _events, _actor}, socket),
     do: {:noreply, assign(socket, playback_activity: PlaybackActivity.snapshot())}
 
   def handle_info({:watch_event_deleted, _payload}, socket),

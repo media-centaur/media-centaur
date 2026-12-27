@@ -93,12 +93,7 @@ defmodule MediaCentaur.Profile.Loader do
 
       file_path = Path.join("priv/profile/media", "movie_#{i}.mkv")
 
-      {:ok, playable_item} =
-        Library.PlayableItems.create(%{
-          container_type: :movie,
-          container_id: movie.id,
-          position: 1
-        })
+      {:ok, playable_item} = Library.PlayableItems.find_or_create_for_leaf(:movie, movie.id)
 
       Library.Files.link!(%{
         playable_item_id: playable_item.id,
@@ -140,12 +135,7 @@ defmodule MediaCentaur.Profile.Loader do
             name: "S01E#{episode_number}"
           })
 
-        {:ok, playable_item} =
-          Library.PlayableItems.create(%{
-            container_type: :episode,
-            container_id: episode.id,
-            position: episode_number
-          })
+        {:ok, playable_item} = Library.PlayableItems.find_or_create_for_range(episode, 1)
 
         Library.Files.link!(%{
           playable_item_id: playable_item.id,

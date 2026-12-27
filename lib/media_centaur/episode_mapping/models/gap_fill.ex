@@ -13,7 +13,7 @@ defmodule MediaCentaur.EpisodeMapping.Models.GapFill do
 
   @behaviour MediaCentaur.EpisodeMapping.Model
 
-  alias MediaCentaur.EpisodeMapping.{Interpretation, Placement}
+  alias MediaCentaur.EpisodeMapping.{Artifact, Interpretation, Placement}
 
   # Provisional confidence bands (the campaign flags the auto/proposed
   # threshold as an open question — these are starting values, not final):
@@ -44,34 +44,56 @@ defmodule MediaCentaur.EpisodeMapping.Models.GapFill do
     case {missing, ordered} do
       {[], _} -> []
       {_, []} -> []
-      {missing, ordered} -> [interpretation(missing, ordered)]
+      {missing, ordered} -> ordered |> fill(missing) |> interpretation(missing, ordered)
     end
   end
 
-  defp interpretation(missing, ordered) do
-    placements =
-      ordered
-      |> Enum.zip(missing)
-      |> Enum.map(fn {artifact, node} ->
-        %Placement{artifact_id: artifact.id, season: node.season, episode: node.episode}
-      end)
+  defp interpretation([], _missing, _ordered), do: []
 
-    %Interpretation{
-      model: :gap_fill,
-      placements: placements,
-      confidence: confidence(length(ordered), length(missing)),
-      rationale: rationale(missing, placements)
-    }
+  defp interpretation(placements, missing, ordered) do
+    claimed = ordered |> Enum.map(&Artifact.episode_count/1) |> Enum.sum()
+
+    [
+      %Interpretation{
+        model: :gap_fill,
+        placements: placements,
+        confidence: confidence(claimed, length(missing)),
+        rationale: rationale(missing, placements)
+      }
+    ]
   end
 
-  defp confidence(artifacts, gap) when artifacts == gap, do: @exact
-  defp confidence(artifacts, gap) when artifacts < gap, do: @partial
-  defp confidence(_artifacts, _gap), do: @overflow
+  # Each file takes the next missing episodes, as many as its name says it
+  # holds. A range the next ones cannot hold in a row is left unplaced.
+  defp fill(ordered, missing) do
+    {placements, _left} =
+      Enum.flat_map_reduce(ordered, missing, fn artifact, left ->
+        count = Artifact.episode_count(artifact)
+        {taken, rest} = Enum.split(left, count)
+
+        if run?(taken, count),
+          do: {[Placement.new(artifact.id, {hd(taken).season, hd(taken).episode, count})], rest},
+          else: {[], left}
+      end)
+
+    placements
+  end
+
+  defp run?([%{season: season, episode: first} | _] = taken, count),
+    do: Enum.map(taken, &{&1.season, &1.episode}) == Placement.covered({season, first, count})
+
+  defp run?([], _count), do: false
+
+  # Both in episodes: what the files say they hold against what is missing.
+  defp confidence(claimed, gap) when claimed == gap, do: @exact
+  defp confidence(claimed, gap) when claimed < gap, do: @partial
+  defp confidence(_claimed, _gap), do: @overflow
 
   defp rationale(missing, placements) do
     first = List.first(placements)
     last = List.last(placements)
-    span = "E#{first.episode}–E#{last.episode}"
-    "Fills the missing #{span}, in order (#{length(placements)} of #{length(missing)})."
+    span = "E#{first.episode}–E#{last.episode + last.episode_count - 1}"
+    placed = placements |> Enum.map(& &1.episode_count) |> Enum.sum()
+    "Fills the missing #{span}, in order (#{placed} of #{length(missing)})."
   end
 end

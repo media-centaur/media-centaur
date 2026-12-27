@@ -18,7 +18,7 @@ defmodule MediaCentaur.Parser do
 
       Show.Name.S01E05.Episode.Title.1080p.mkv
       Show Name - S01E05 - Episode Title.mkv
-      Show.Name.S01E05-06.mkv                 # episode range: episode 5, last_episode 6
+      Show.Name.S01E05-06.mkv                 # episode range: episode 5, last_episode 6 (`episode_range/1`)
       [Group] Show Name Season 2 - 05 [1A2B3C4D].mkv  # season wording, a dash, the episode
       /Show Name/Season 1/S01E05 - Title.mkv  # directory hints used
       /Show Season 1 PACK/Show - Episode 05 - Title.mkv  # season from ancestor directory
@@ -164,10 +164,16 @@ defmodule MediaCentaur.Parser do
   @url_prefix_pattern ~r/^www\.\S+\s+-\s+/i
 
   # SxxExx pattern — captures show name, season, episode, optional episode title
-  @tv_pattern ~r/^(.+?)[.\s_-]*[Ss](\d{1,2})[Ee](\d{1,2})(?:-[Ee]?\d{1,2})?(?:[.\s_-]+(.+?))?$/i
+  @tv_pattern ~r/^(.+?)[.\s_-]*[Ss](\d{1,2})[Ee](\d{1,2})(?:[.\s_-]+(.+?))?$/i
 
   # NxNN pattern — e.g. "Show Name 7x02 - Episode Title"
   @tv_nxnn_pattern ~r/^(.+?)[.\s_-]+(\d{1,2})x(\d{2,3})(?:[.\s_-]+(.+?))?$/i
+
+  # An episode range (`episode_range/1`): the marker of the first episode,
+  # then the numbers that follow it. A number that follows after a space or
+  # with no dash needs its E, so "S01E05 - 24 Hours" is a title.
+  @range_pattern ~r/(?<![0-9A-Za-z])(S(\d{1,2})[\s._-]?E(\d{1,3}))((?:[-–]\d{1,3}|[\s._]*[-–+&]?[\s._]*(?:S\2)?E\d{1,3})+)(?![0-9A-Za-z])/iu
+  @range_nxnn_pattern ~r/(?<![0-9A-Za-z])((\d{1,2})x(\d{2,3}))((?:[-–](?:\2x)?\d{2,3})+)(?![0-9A-Za-z])/iu
 
   # Spelled-out "Season N Episode N" pattern — e.g. "Show (2022) Season 5 Episode 1- Title"
   @tv_spelled_pattern ~r/^(.+?)\s*Season\s+(\d+)\s*Episode\s+(\d+)[.\s_-]*(.+)?$/i
@@ -203,7 +209,74 @@ defmodule MediaCentaur.Parser do
   @spec parse(String.t(), keyword()) :: Result.t()
   def parse(file_path, opts \\ []) do
     file_path = scrub_utf8(file_path)
+    base = Path.basename(file_path)
 
+    # A range is read first and taken out of the name, so every pattern
+    # below sees the first episode's marker alone.
+    with {:range, {_season, first, last}, marker, whole} <- find_range(base),
+         single = String.replace_suffix(file_path, base, String.replace(base, whole, marker)),
+         %Result{type: :tv, episode: ^first} = result <- read(single, opts) do
+      %{result | file_path: file_path, last_episode: last}
+    else
+      _no_range -> read(file_path, opts)
+    end
+  end
+
+  @doc """
+  The episode range a name states: `{season, first, last}`, `:malformed`
+  for numbers written as a range that are not a run of episodes
+  (`S01E05-E03`, `S01E05E07`), or `nil` when it states none.
+
+  The one reader of these shapes, for a file's name and for a release's:
+
+      S01E05-06   S01E05-E06   S01E05E06   S01E05 - E06   S01E05-S01E06
+      S01E05+E06  S01E05 & E06  S01E05E06E07  1x05-06  1x05-1x06
+
+  An en dash reads as a dash. One dash skips to the last episode
+  (`S01E05-E08`); numbers joined any other way must each follow the one
+  before.
+  """
+  @spec episode_range(String.t()) ::
+          {non_neg_integer(), non_neg_integer(), pos_integer()} | :malformed | nil
+  def episode_range(name) do
+    case find_range(name) do
+      {:range, range, _marker, _whole} -> range
+      other -> other
+    end
+  end
+
+  defp find_range(name) do
+    case Regex.run(@range_pattern, name) || Regex.run(@range_nxnn_pattern, name) do
+      [whole, marker, season, first, rest] ->
+        first = String.to_integer(first)
+        numbers = Regex.scan(~r/(\d+)(?=[^\dx]|$)/i, strip_repeated_season(rest))
+        numbers = Enum.map(numbers, fn [_match, number] -> number end)
+        judge_range(String.to_integer(season), first, numbers, rest, {marker, whole})
+
+      nil ->
+        nil
+    end
+  end
+
+  # "-S01E06" repeats the season; only the episode numbers count.
+  defp strip_repeated_season(rest), do: Regex.replace(~r/S\d{1,2}(?=E)|\d{1,2}x/i, rest, "")
+
+  defp judge_range(season, first, raw_numbers, rest, {marker, whole}) do
+    numbers = Enum.map(raw_numbers, &String.to_integer/1)
+    last = List.last(numbers)
+    single_dash? = length(numbers) == 1 and rest =~ ~r/[-–]/u
+
+    cond do
+      # "S01E05-720": three digits after a bare dash are a range only
+      # beside a first episode of three.
+      single_dash? and first < 100 and rest =~ ~r/^[-–]\d{3}$/u -> nil
+      numbers == Enum.to_list((first + 1)..last//1) -> {:range, {season, first, last}, marker, whole}
+      single_dash? and last > first -> {:range, {season, first, last}, marker, whole}
+      true -> :malformed
+    end
+  end
+
+  defp read(file_path, opts) do
     extras_dirs =
       Keyword.get(opts, :extras_dirs, @default_extras_dirs ++ @default_extras_dirs_multi_word)
 
@@ -223,13 +296,13 @@ defmodule MediaCentaur.Parser do
 
         cond do
           match = Regex.run(@tv_pattern, candidate, capture: :all_but_first) ->
-            parse_tv(file_path, candidate, match)
+            parse_tv(file_path, match)
 
           match = Regex.run(@tv_nxnn_pattern, candidate, capture: :all_but_first) ->
-            parse_tv(file_path, candidate, match)
+            parse_tv(file_path, match)
 
           match = Regex.run(@tv_spelled_pattern, candidate, capture: :all_but_first) ->
-            parse_tv(file_path, candidate, match)
+            parse_tv(file_path, match)
 
           result = parse_season_dash(file_path) ->
             result
@@ -596,7 +669,7 @@ defmodule MediaCentaur.Parser do
   # TV episode parsing
   # ---------------------------------------------------------------------------
 
-  defp parse_tv(file_path, candidate, [raw_title, raw_season, raw_episode | rest]) do
+  defp parse_tv(file_path, [raw_title, raw_season, raw_episode | rest]) do
     season = String.to_integer(raw_season)
     episode = String.to_integer(raw_episode)
     raw_episode_title = List.first(rest)
@@ -612,22 +685,8 @@ defmodule MediaCentaur.Parser do
       type: :tv,
       season: season,
       episode: episode,
-      last_episode: last_episode(candidate, episode),
       episode_title: episode_title
     }
-  end
-
-  # The last episode of a range in the name (`S01E05-06`, `S01E05-E06`):
-  # one file holding several episodes. nil for a single episode.
-  @episode_range_pattern ~r/[Ss]\d{1,2}[Ee]\d{1,2}-[Ee]?(\d{1,2})(?![0-9A-Za-z])/
-
-  defp last_episode(candidate, episode) do
-    with [raw_last] <- Regex.run(@episode_range_pattern, candidate, capture: :all_but_first),
-         last when last > episode <- String.to_integer(raw_last) do
-      last
-    else
-      _no_range -> nil
-    end
   end
 
   defp extract_tv_title(raw_title, file_path) do
@@ -732,7 +791,7 @@ defmodule MediaCentaur.Parser do
 
     case Regex.run(@tv_season_dash_pattern, base, capture: :all_but_first) do
       nil -> nil
-      match -> parse_tv(file_path, base, match)
+      match -> parse_tv(file_path, match)
     end
   end
 

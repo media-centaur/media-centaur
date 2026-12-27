@@ -13,7 +13,10 @@ defmodule MediaCentaur.Playback.Entry do
   The library identity is the entity the viewing chain belongs to
   (`entity_id`, `entity_name`) and the one playable the file is — exactly
   one of `movie_id`, `episode_id`, `extra_id`, `video_object_id` — with an
-  episode's season and episode numbers and name. An entry with none of the
+  episode's season and episode numbers and name. An episode entry names
+  a playable item by its episode range: `episode_id` and `episode_number`
+  are the first episode it covers and `episode_count` how many, 1 for a
+  single episode. An entry with none of the
   four keys is **unattributed**: a file the library does not know (mpv was
   found playing it, or the playlist advanced to it by hand); the session
   keeps observing it but saves no progress for it.
@@ -25,6 +28,7 @@ defmodule MediaCentaur.Playback.Entry do
     :entity_name,
     :season_number,
     :episode_number,
+    :episode_count,
     :episode_name,
     :extra_id,
     :movie_id,
@@ -39,6 +43,7 @@ defmodule MediaCentaur.Playback.Entry do
           entity_name: String.t() | nil,
           season_number: integer() | nil,
           episode_number: integer() | nil,
+          episode_count: pos_integer() | nil,
           episode_name: String.t() | nil,
           extra_id: String.t() | nil,
           movie_id: String.t() | nil,
@@ -50,11 +55,13 @@ defmodule MediaCentaur.Playback.Entry do
 
   @typedoc """
   What a completed entry is remembered as (`Events.SessionEnded.completed`):
-  the playable's kind and id, with an episode's numbers.
+  the playable's kind and id, with an episode item's season and the
+  numbers of the episodes it covers, first to last (nil for an episode
+  with no number).
   """
   @type item ::
           {:movie | :video_object | :extra, String.t()}
-          | {:episode, String.t(), integer() | nil, integer() | nil}
+          | {:episode, String.t(), integer() | nil, Range.t() | nil}
 
   @doc "The entry's completed-set item, or nil for an unattributed entry."
   @spec item(t()) :: item() | nil
@@ -62,10 +69,15 @@ defmodule MediaCentaur.Playback.Entry do
   def item(%__MODULE__{movie_id: id}) when not is_nil(id), do: {:movie, id}
 
   def item(%__MODULE__{episode_id: id} = entry) when not is_nil(id),
-    do: {:episode, id, entry.season_number, entry.episode_number}
+    do: {:episode, id, entry.season_number, episode_numbers(entry)}
 
   def item(%__MODULE__{video_object_id: id}) when not is_nil(id), do: {:video_object, id}
   def item(%__MODULE__{}), do: nil
+
+  defp episode_numbers(%__MODULE__{episode_number: first, episode_count: count})
+       when is_integer(first) and is_integer(count), do: first..(first + count - 1)//1
+
+  defp episode_numbers(%__MODULE__{}), do: nil
 
   @doc "Whether the entry names a playable the library knows."
   @spec attributed?(t()) :: boolean()

@@ -115,18 +115,20 @@ defmodule MediaCentaur.Library.InboundTest do
         season_number: 1,
         name: "Season 1",
         episode_list: seven_episode_list(),
-        episode: %{
-          attrs: %{
-            episode_number: 1,
-            name: "Pilot",
-            description: "Sample episode description.",
-            duration_seconds: 3480,
-            content_url: "/media/TV/Sample.Show.S01E01.mkv"
-          },
-          images: [
-            %{role: "thumb", url: "https://image.tmdb.org/ep_thumb.jpg"}
-          ]
-        }
+        episodes: [
+          %{
+            attrs: %{
+              episode_number: 1,
+              name: "Pilot",
+              description: "Sample episode description.",
+              duration_seconds: 3480,
+              content_url: "/media/TV/Sample.Show.S01E01.mkv"
+            },
+            images: [
+              %{role: "thumb", url: "https://image.tmdb.org/ep_thumb.jpg"}
+            ]
+          }
+        ]
       },
       extra: nil,
       file_path: "/media/TV/Sample.Show.S01E01.mkv",
@@ -358,6 +360,35 @@ defmodule MediaCentaur.Library.InboundTest do
       assert Library.ExternalIds.find_present_episode("1396", 2, 1) == :not_found
     end
 
+    test "a file covering a range is linked once and every covered episode is present" do
+      event =
+        tv_event(%{})
+        |> update_in([:season, :episodes], fn [pilot] ->
+          second = %{episode_number: 2, name: "Second", description: "Its own summary."}
+          [pilot, %{attrs: second, images: [%{role: "thumb", url: "https://image.tmdb.org/second.jpg"}]}]
+        end)
+        |> Map.put(:file_path, "/media/TV/Sample.Show.S01E01-E02.mkv")
+
+      assert {:ok, _tv_series, :new, pending} = Inbound.ingest(event)
+
+      second = Repo.get_by!(Library.Episode, episode_number: 2)
+      assert %{name: "Second", description: "Its own summary."} = second
+
+      # Each covered episode gets its own picture.
+      assert [_first, _second] = stills = Enum.filter(pending, &(&1.owner_type == "episode"))
+      assert Enum.any?(stills, &(&1.owner_id == second.id and &1.source_url =~ "second.jpg"))
+
+      for number <- [1, 2],
+          do:
+            assert(
+              Library.ExternalIds.find_present_episode("1396", 1, number) ==
+                {:ok, "/media/TV/Sample.Show.S01E01-E02.mkv"}
+            )
+
+      assert Library.ExternalIds.find_present_episode("1396", 1, 3) == :not_found
+      assert [%{episode_count: 2}] = Repo.all(Library.PlayableItem)
+    end
+
     test "existing TV series — adds new episode to existing season" do
       existing = create_entity(%{type: :tv_series, name: "Sample Show", tmdb_id: "1396"})
 
@@ -367,16 +398,18 @@ defmodule MediaCentaur.Library.InboundTest do
             season_number: 1,
             name: "Season 1",
             episode_list: seven_episode_list(),
-            episode: %{
-              attrs: %{
-                episode_number: 2,
-                name: "Sample Episode 2",
-                description: "Sample episode description.",
-                duration_seconds: 2880,
-                content_url: "/media/TV/Sample.Show.S01E02.mkv"
-              },
-              images: []
-            }
+            episodes: [
+              %{
+                attrs: %{
+                  episode_number: 2,
+                  name: "Sample Episode 2",
+                  description: "Sample episode description.",
+                  duration_seconds: 2880,
+                  content_url: "/media/TV/Sample.Show.S01E02.mkv"
+                },
+                images: []
+              }
+            ]
           },
           # file_path must match the new episode's content_url so the
           # WatchedFile (Library Schema v2 Phase 2 Task I, the sole source
@@ -516,7 +549,7 @@ defmodule MediaCentaur.Library.InboundTest do
             season_number: 1,
             name: "Season 1",
             episode_list: seven_episode_list(),
-            episode: nil
+            episodes: []
           },
           extra: %{
             name: "Making Of",
@@ -695,16 +728,18 @@ defmodule MediaCentaur.Library.InboundTest do
             season_number: 1,
             name: "Season 1",
             episode_list: seven_episode_list(),
-            episode: %{
-              attrs: %{
-                episode_number: 2,
-                name: "Sample Episode 2",
-                description: "Sample episode description.",
-                duration_seconds: 2880,
-                content_url: "/media/TV/Sample.Show.S01E02.mkv"
-              },
-              images: []
-            }
+            episodes: [
+              %{
+                attrs: %{
+                  episode_number: 2,
+                  name: "Sample Episode 2",
+                  description: "Sample episode description.",
+                  duration_seconds: 2880,
+                  content_url: "/media/TV/Sample.Show.S01E02.mkv"
+                },
+                images: []
+              }
+            ]
           },
           file_path: "/media/TV/Sample.Show.S01E02.mkv"
         )

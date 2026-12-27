@@ -28,6 +28,7 @@ defmodule MediaCentaurWeb.Components.Detail.SeasonList do
   import MediaCentaurWeb.Components.Detail.PlayableRow,
     only: [blur_spoilers?: 2, row_class: 2, viewing?: 1]
 
+  alias MediaCentaur.Format
   alias MediaCentaurWeb.Components.Detail.ExtrasSection
   alias MediaCentaurWeb.Components.Detail.Logic
   alias MediaCentaurWeb.Components.Detail.PlayableRow
@@ -309,6 +310,8 @@ defmodule MediaCentaurWeb.Components.Detail.SeasonList do
   # Dense one-line row (2026-08-04 orientation design): number · title ·
   # runtime · watched toggle. Synopsis + thumbnail render only behind the
   # per-row disclosure — the list is an index, not a reading surface.
+  # Episodes in one file are ordinary rows that say so: Play starts that
+  # file and the watched control marks it, whichever row is pressed.
   attr :id, :string, required: true, doc: "stable DOM id for the row (UIDR-012)."
 
   defp episode_row(assigns) do
@@ -341,14 +344,28 @@ defmodule MediaCentaurWeb.Components.Detail.SeasonList do
         ]}>
           {@episode.episode_number}
         </span>
-        <span class={[
-          "flex-1 min-w-0 truncate text-base-content/90",
-          blur_spoilers?(@spoiler_free, @progress) && "spoiler-blur"
-        ]}>
-          {@episode.name || "—"}
-        </span>
+        <%!-- The shared-file words sit beside the name, and under it in a
+              compact window, where the name needs the width. --%>
+        <div class="flex-1 min-w-0 flex items-baseline gap-3 max-compact:flex-col max-compact:items-stretch max-compact:gap-0">
+          <span class={[
+            "flex-1 max-compact:flex-none min-w-0 truncate text-base-content/90",
+            blur_spoilers?(@spoiler_free, @progress) && "spoiler-blur"
+          ]}>
+            {@episode.name || "—"}
+          </span>
+          <span
+            :if={shared_file?(@item)}
+            data-role="shared-file"
+            class="flex-shrink-0 text-xs text-base-content/55 tabular-nums"
+          >
+            {Format.episode_numbers(
+              @item.playable_item.episode_number,
+              @item.playable_item.episode_count
+            )} in one file
+          </span>
+        </div>
         <button
-          :if={@episode.description || @thumbnail}
+          :if={@thumbnail || @episode.description}
           type="button"
           phx-click="toggle_item_details"
           phx-value-item-id={@episode.id}
@@ -371,7 +388,10 @@ defmodule MediaCentaurWeb.Components.Detail.SeasonList do
           phx-value-container-id={@episode.id}
         />
       </div>
-      <div :if={@details_open} class="mt-2 ml-9 mb-1 flex items-start gap-3">
+      <div
+        :if={@details_open && (@thumbnail || @episode.description)}
+        class="mt-2 ml-9 mb-1 flex items-start gap-3"
+      >
         <img
           :if={@thumbnail && @available}
           src={sized_image_url(@thumbnail, 240)}
@@ -526,6 +546,9 @@ defmodule MediaCentaurWeb.Components.Detail.SeasonList do
   end
 
   # --- Helpers ---
+
+  defp shared_file?(%{playable_item: %{episode_count: count}}), do: count > 1
+  defp shared_file?(_item), do: false
 
   # A complete season shows only the check icon — no "watched" label
   # next to it (the label renders exclusively for incomplete seasons).

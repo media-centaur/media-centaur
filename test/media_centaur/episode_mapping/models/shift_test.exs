@@ -42,6 +42,16 @@ defmodule MediaCentaur.EpisodeMapping.Models.ShiftTest do
                "These 7 files are numbered one episode later than the episode list."
     end
 
+    test "moves a file named for a range by the same count, range and all" do
+      double = %{file(3, 2540) | claimed_last_episode: 4}
+      files = Enum.reject(release_counting_a_special(), &(&1.id in ["E3", "E4"])) ++ [double]
+
+      assert [interpretation] = Shift.propose(spine(), files)
+
+      assert %{season: 1, episode: 2, episode_count: 2} =
+               Enum.find(interpretation.placements, &(&1.artifact_id == "E3"))
+    end
+
     test "leaves the file the shift pushes off the list unplaced" do
       assert [interpretation] = Shift.propose(spine(), release_counting_a_special())
 

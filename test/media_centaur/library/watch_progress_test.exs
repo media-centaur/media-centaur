@@ -315,8 +315,7 @@ defmodule MediaCentaur.Library.WatchProgressTest do
       movie = create_entity(%{type: :movie, name: "Unique Constraint Movie"})
       ana = create_profile(%{name: "Ana"})
 
-      {:ok, playable_item} =
-        Library.PlayableItems.find_or_create(:movie, movie.id, 1)
+      {:ok, playable_item} = Library.PlayableItems.find_or_create_for_leaf(:movie, movie.id)
 
       attrs = %{
         profile_id: owner_profile_id(),

@@ -167,6 +167,40 @@ defmodule MediaCentaur.Format do
   def episode_label(season, episode, title), do: episode_label(season, episode) <> " · " <> title
 
   @doc """
+  The numbers of an episode range, first to last: the one wording of a
+  range, which every label of a playable item is built from. A range of
+  one is its number.
+
+      iex> MediaCentaur.Format.episode_numbers(6, 1)
+      "6"
+      iex> MediaCentaur.Format.episode_numbers(6, 2)
+      "6–7"
+  """
+  @spec episode_numbers(integer(), pos_integer() | nil) :: String.t()
+  def episode_numbers(first, count) when is_integer(first) and is_integer(count) and count > 1,
+    do: "#{first}–#{first + count - 1}"
+
+  def episode_numbers(first, _count) when is_integer(first), do: Integer.to_string(first)
+
+  @doc """
+  The label of a playable item of a series, by the episode range it
+  covers: what is playing, what Play starts. Not `episode_label/2`, which
+  words one wanted episode the way a release name does.
+
+      iex> MediaCentaur.Format.episode_range_label(6, 6, 1)
+      "S6 E6"
+      iex> MediaCentaur.Format.episode_range_label(6, 6, 2)
+      "S6 E6–E7"
+  """
+  @spec episode_range_label(integer(), integer(), pos_integer() | nil) :: String.t()
+  def episode_range_label(season, first, count)
+      when is_integer(season) and is_integer(first) and is_integer(count) and count > 1,
+      do: "S#{season} E#{first}–E#{first + count - 1}"
+
+  def episode_range_label(season, first, _count) when is_integer(season) and is_integer(first),
+    do: "S#{season} E#{first}"
+
+  @doc """
   Formats a byte count for display using **decimal** units (1 GB =
   1,000,000,000 bytes) — the convention torrent indexers and release listings
   report sizes in. One decimal place for GB, whole numbers for MB. Returns

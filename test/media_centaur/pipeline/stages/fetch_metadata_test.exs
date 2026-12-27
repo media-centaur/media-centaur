@@ -222,7 +222,7 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadataTest do
       assert season.name == "Season 1"
       assert Enum.map(season.episode_list, & &1.episode_number) == [1, 2]
 
-      episode = season.episode
+      assert [episode] = season.episodes
       assert episode.attrs.episode_number == 1
       assert episode.attrs.name == "Pilot"
       # Library Schema v2 Phase 2 Task I — the file path lives on the
@@ -248,10 +248,56 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadataTest do
         })
 
       assert {:ok, result} = FetchMetadata.run(payload)
-      episode = result.metadata.season.episode
+      assert [episode] = result.metadata.season.episodes
 
       assert length(episode.images) == 1
       assert hd(episode.images).role == "thumb"
+    end
+
+    test "a file named for a range states every episode it covers, each with its own details" do
+      season = season_detail()
+
+      stub_routes([
+        {"/tv/1396/season/1", season},
+        {"/tv/1396", tv_detail()}
+      ])
+
+      payload =
+        payload_for(%{
+          tmdb_id: 1396,
+          tmdb_type: :tv,
+          type: :tv,
+          season: 1,
+          episode: 1,
+          last_episode: 2,
+          file_path: "/media/TV/Sample.Show.S01E01-E02.mkv"
+        })
+
+      assert {:ok, result} = FetchMetadata.run(payload)
+
+      assert Enum.map(result.metadata.season.episodes, &{&1.attrs.episode_number, &1.attrs.name}) ==
+               Enum.map(season["episodes"], &{&1["episode_number"], &1["name"]})
+    end
+
+    test "a range states every episode when TMDB's season fetch fails" do
+      stub_routes([
+        {"/tv/1396/season/1", {:error, 500}},
+        {"/tv/1396", tv_detail()}
+      ])
+
+      payload =
+        payload_for(%{
+          tmdb_id: 1396,
+          tmdb_type: :tv,
+          type: :tv,
+          season: 1,
+          episode: 1,
+          last_episode: 3,
+          file_path: "/media/TV/Sample.Show.S01E01-E03.mkv"
+        })
+
+      assert {:ok, result} = FetchMetadata.run(payload)
+      assert Enum.map(result.metadata.season.episodes, & &1.attrs.episode_number) == [1, 2, 3]
     end
 
     test "builds minimal season when TMDB season fetch fails" do
@@ -276,8 +322,8 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadataTest do
       assert season.season_number == 1
       assert season.name == "Season 1"
       assert season.episode_list == []
-      assert season.episode.attrs.episode_number == 1
-      assert season.episode.images == []
+      assert [%{attrs: %{episode_number: 1}}] = season.episodes
+      assert [%{images: []}] = season.episodes
     end
 
     test "diverts to episode mapping when the parsed season isn't in TMDB's season list" do
@@ -445,7 +491,7 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadataTest do
 
       assert {:ok, result} = FetchMetadata.run(episode_payload())
       assert result.metadata.entity_attrs.name == "Sample Show"
-      assert result.metadata.season.episode.attrs.name == "Pilot"
+      assert hd(result.metadata.season.episodes).attrs.name == "Pilot"
     end
 
     test "a movie the library owns is read from the store" do
@@ -493,7 +539,7 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadataTest do
       stub_tmdb_error("/tv/1396", 500)
 
       assert {:ok, result} = FetchMetadata.run(episode_payload())
-      assert result.metadata.season.episode.attrs.name == "Stored Pilot"
+      assert hd(result.metadata.season.episodes).attrs.name == "Stored Pilot"
     end
 
     test "a new episode fetches its season whole even when the store holds it: the guest stars are its credits" do
@@ -516,7 +562,7 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadataTest do
       ])
 
       assert {:ok, result} = FetchMetadata.run(episode_payload())
-      assert result.metadata.season.episode.attrs.cast_person_ids == [7, 8]
+      assert hd(result.metadata.season.episodes).attrs.cast_person_ids == [7, 8]
       refute Map.has_key?(Store.get_season(1396, 1).payload, "credits")
     end
   end
@@ -615,7 +661,7 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadataTest do
 
       assert result.metadata.divert == nil
       assert result.metadata.season.season_number == 1
-      assert result.metadata.season.episode.attrs.episode_number == 1
+      assert hd(result.metadata.season.episodes).attrs.episode_number == 1
     end
 
     test "diverts on a show with several seasons, claiming no season" do
@@ -731,7 +777,7 @@ defmodule MediaCentaur.Pipeline.Stages.FetchMetadataTest do
       assert {:ok, result} = FetchMetadata.run(episode_payload(1250))
 
       assert result.metadata.divert == nil
-      assert result.metadata.season.episode.attrs.episode_number == 1
+      assert hd(result.metadata.season.episodes).attrs.episode_number == 1
     end
 
     test "links a file that could not be probed" do

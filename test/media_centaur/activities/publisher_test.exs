@@ -13,6 +13,7 @@ defmodule MediaCentaur.Activities.PublisherTest do
   alias MediaCentaur.TmdbStubs
   alias MediaCentaur.Topics
   alias MediaCentaur.WatchHistory
+  alias MediaCentaur.WatchHistory.Recorder
 
   # Not a pubsub listener under :test — started by hand, on this test's
   # sandbox connection.
@@ -27,7 +28,7 @@ defmodule MediaCentaur.Activities.PublisherTest do
   # finished it, unless `actor` says no person did.
   defp completed(attrs, actor \\ build_actor()) do
     event = create_watch_event(attrs)
-    Topics.publish(Topics.watch_history_events(), {:watch_event_created, event, actor})
+    Topics.publish(Topics.watch_history_events(), {:watch_events_created, [event], actor})
     settle()
     Activities.list_sent()
   end
@@ -192,10 +193,32 @@ defmodule MediaCentaur.Activities.PublisherTest do
     end
   end
 
-  test "the recorder's own message shape is what the publisher reads" do
-    # `WatchHistory.Recorder` publishes `{:watch_event_created, event, actor}`;
-    # this pins the coupling so a rename there fails here.
-    assert Topics.watch_history_events() == "watch_history:events"
-    assert function_exported?(WatchHistory, :subscribe, 0)
+  test "a finished file covering a range is shared once, as its last episode" do
+    ShareWatched.set(true)
+    {:ok, recorder} = Recorder.start_link([])
+    Ecto.Adapters.SQL.Sandbox.allow(MediaCentaur.Repo, self(), recorder)
+
+    first = episode_with_tmdb(1399)
+    create_range_item(first, 3)
+
+    progress =
+      create_watch_progress(%{
+        episode_id: first.id,
+        completed: true,
+        duration_seconds: 5400.0
+      })
+
+    WatchHistory.subscribe()
+    Activities.subscribe()
+
+    Topics.publish(Topics.library_watch_completed(), {:entity_watch_completed, progress, build_actor()})
+    assert_receive {:watch_events_created, [_fifth, _sixth, _seventh], _actor}, 2000
+    settle()
+
+    assert [%Activity{kind: :watched, episode: %Episode{season_number: 2, episode_number: 7}}] =
+             Activities.list_sent()
+
+    assert_receive {:activity_sent, _sent}
+    refute_receive {:activity_sent, _sent}, 50
   end
 end

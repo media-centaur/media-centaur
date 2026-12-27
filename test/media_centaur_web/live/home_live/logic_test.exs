@@ -648,7 +648,7 @@ defmodule MediaCentaurWeb.HomeLive.LogicTest do
 
   describe "section_reloaders/1" do
     test "raw source events no longer reload anything directly" do
-      # Source events (`:entities_changed`, `:watch_event_created`,
+      # Source events (`:entities_changed`, `:watch_events_created`,
       # `:entity_progress_updated`, `:releases_updated`, `:item_removed`)
       # now flow into the Library.Views and
       # ReleaseTracking.Views projections, which broadcast
@@ -662,10 +662,10 @@ defmodule MediaCentaurWeb.HomeLive.LogicTest do
 
       assert Logic.section_reloaders({:releases_updated, ["item-1"]}) == []
       assert Logic.section_reloaders({:item_removed, "12345", "movie"}) == []
-      assert Logic.section_reloaders({:watch_event_created, %{id: "event-1"}, nil}) == []
+      assert Logic.section_reloaders({:watch_events_created, [%{id: "event-1"}], nil}) == []
 
       msg =
-        {:entity_progress_updated, %{entity_id: "abc", title_progress: nil, changed_record: nil}}
+        {:entity_progress_updated, %{entity_id: "abc", title_progress: nil, changed_records: []}}
 
       assert Logic.section_reloaders(msg) == []
     end

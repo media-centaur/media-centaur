@@ -261,6 +261,34 @@ defmodule MediaCentaur.ReleaseTracking.WantsTest do
       assert want.satisfied_quality == "hd_1080p"
     end
 
+    test "a want for an episode inside a file's range closes with that file's quality" do
+      tv_series = create_tv_series(%{name: "Sample Show"})
+
+      item =
+        create_tv_item(%{
+          library_container_type: :tv_series,
+          library_container_id: tv_series.id
+        })
+
+      create_episode_release(item, %{season_number: 1, episode_number: 4, air_date: @last_month})
+      season = create_season(%{tv_series_id: tv_series.id, season_number: 1})
+
+      # Episode 4 also has an item of its own, whose file is gone.
+      fourth = create_episode(%{season_id: season.id, episode_number: 4, name: "Fourth"})
+      playable_item_id_for_episode(fourth)
+
+      range = create_range_item(create_episode(%{season_id: season.id, episode_number: 3}), 2)
+
+      create_linked_file(%{
+        playable_item_id: range.id,
+        file_path: "/media/test/Sample.Show.S01E03-E04.1080p.WEB-DL.mkv"
+      })
+
+      :ok = ReleaseTracking.sync_wants(item)
+
+      assert [%{status: :satisfied, satisfied_quality: "hd_1080p"}] = all_wants_for_item(item.id)
+    end
+
     test "a transport-stream file's .ts extension does not read as a telesync" do
       tv_series = create_tv_series(%{name: "Sample Show"})
 

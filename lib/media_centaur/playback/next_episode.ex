@@ -1,10 +1,11 @@
 defmodule MediaCentaur.Playback.NextEpisode do
   @moduledoc """
-  Resolves the episode to queue after the one currently playing (ADR-062).
+  Resolves the playable item to queue after the one currently playing (ADR-062).
 
   `resolve/2` answers "what does the mpv playlist get appended after this
-  episode?" for the session's profile — the *literally next* episode in season/episode order
-  (`EpisodeOrder.next_episode_after/2` never skips a story-order gap),
+  episode?" for the session's profile — the item on the *literally next*
+  episode after the last one the playing item covers
+  (`EpisodeOrder.next_item_after/2` never skips a story-order gap),
   carrying the profile's own viewing in flight of it when that counts
   (`ProgressRecords.viewing?/1`, ADR-078). Returns `:none` when the chain ends:
   auto-play is switched off, the episode is the last one, the successor
@@ -67,20 +68,13 @@ defmodule MediaCentaur.Playback.NextEpisode do
 
         leaf_id = PlayableFks.leaf_id_for_path(content_url)
 
-        case PlayableFks.resolve(entity, leaf_id) do
-          %{episode_id: episode_id} when not is_nil(episode_id) ->
-            {season_number, episode_number, episode_name} = PlayableFks.context(entity, leaf_id)
-
+        case PlayableFks.identity(entity, leaf_id) do
+          %{episode_id: _episode_id} = identity ->
             {:ok,
-             %Entry{
-               entity_id: entity.id,
-               entity_name: entity.name,
-               episode_id: episode_id,
-               season_number: season_number,
-               episode_number: episode_number,
-               episode_name: episode_name,
-               content_url: content_url
-             }}
+             struct!(
+               %Entry{entity_id: entity.id, entity_name: entity.name, content_url: content_url},
+               identity
+             )}
 
           _ ->
             :none
@@ -92,26 +86,21 @@ defmodule MediaCentaur.Playback.NextEpisode do
   end
 
   defp successor(entity, progress_records, episode_id) do
-    case EpisodeOrder.next_episode_after(entity, episode_id) do
-      nil ->
-        :none
-
-      {season_number, episode_number, content_url, next_episode_id} ->
-        if File.exists?(content_url) do
-          {:ok,
-           %Entry{
-             entity_id: entity.id,
-             entity_name: entity.name,
-             episode_id: next_episode_id,
-             season_number: season_number,
-             episode_number: episode_number,
-             episode_name: EpisodeOrder.find_episode_name(entity, season_number, episode_number),
-             content_url: content_url,
-             start_position: resume_position(progress_records, next_episode_id)
-           }}
-        else
-          :none
-        end
+    with %EpisodeOrder.Item{content_url: content_url} = item <-
+           EpisodeOrder.next_item_after(entity, episode_id),
+         true <- File.exists?(content_url) do
+      {:ok,
+       struct!(
+         %Entry{
+           entity_id: entity.id,
+           entity_name: entity.name,
+           content_url: content_url,
+           start_position: resume_position(progress_records, item.id)
+         },
+         PlayableFks.item_identity(item)
+       )}
+    else
+      _no_successor -> :none
     end
   end
 

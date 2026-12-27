@@ -120,7 +120,7 @@ defmodule MediaCentaur.Library.Views.DetailTest do
     test "rejects unrelated messages" do
       refute Detail.relevant?(:something_else)
       refute Detail.relevant?({:other, "payload"})
-      refute Detail.relevant?({:watch_event_created, %{}, nil})
+      refute Detail.relevant?({:watch_events_created, [%{}], nil})
     end
   end
 
@@ -274,7 +274,7 @@ defmodule MediaCentaur.Library.Views.DetailTest do
     test "DetailItem.present? is false for a PlayableItem with no WatchedFile" do
       # Movie with a PlayableItem but no WatchedFile at all.
       movie = create_standalone_movie(%{name: "Fileless Movie"})
-      {:ok, playable_item} = Library.PlayableItems.find_or_create(:movie, movie.id, 1)
+      {:ok, playable_item} = Library.PlayableItems.find_or_create_for_leaf(:movie, movie.id)
 
       assert :ok = Detail.refresh_cache()
       item = Views.detail(playable_item.id)
@@ -327,7 +327,7 @@ defmodule MediaCentaur.Library.Views.DetailTest do
       # means the WatchedFile getting stamped. Start with a PlayableItem
       # but no WatchedFile; stamp it and watch present? flip.
       movie = create_standalone_movie(%{name: "Late Arrival"})
-      {:ok, playable_item} = Library.PlayableItems.find_or_create(:movie, movie.id, 1)
+      {:ok, playable_item} = Library.PlayableItems.find_or_create_for_leaf(:movie, movie.id)
 
       assert :ok = Detail.refresh_cache()
       assert %DetailItem{present?: false} = Views.detail(playable_item.id)
@@ -521,7 +521,7 @@ defmodule MediaCentaur.Library.Views.DetailTest do
       {movie, _file} = seed_present_movie("Multi-Cut Movie")
       pi_one = playable_item_for_movie(movie)
       # Seed a second cut at position 2.
-      {:ok, pi_two} = Library.PlayableItems.find_or_create(:movie, movie.id, 2)
+      pi_two = create_playable_item_for_movie(movie, position: 2)
 
       assert :ok = Detail.refresh_cache()
 

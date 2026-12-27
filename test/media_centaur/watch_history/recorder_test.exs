@@ -29,7 +29,7 @@ defmodule MediaCentaur.WatchHistory.RecorderTest do
       send(recorder, {:entity_watch_completed, progress, actor})
 
       # The actor is not stored; it rides on the message (ADR-082).
-      assert_receive {:watch_event_created, event, ^actor}, 2000
+      assert_receive {:watch_events_created, [event], ^actor}, 2000
       assert event.title == "Sample Movie"
       assert event.entity_type == :movie
       assert event.movie_id == movie.id
@@ -53,10 +53,50 @@ defmodule MediaCentaur.WatchHistory.RecorderTest do
 
       send(recorder, {:entity_watch_completed, progress, nil})
 
-      assert_receive {:watch_event_created, event, nil}, 2000
+      assert_receive {:watch_events_created, [event], nil}, 2000
       assert event.title == "Sample Show S01E04"
       assert event.entity_type == :episode
       assert event.episode_id == episode.id
+    end
+
+    test "a file covering a range records each covered episode, in order, in one message",
+         %{recorder: recorder} do
+      series = create_tv_series(%{name: "Sample Show"})
+      season = create_season(%{tv_series_id: series.id, season_number: 1})
+      first = create_episode(%{season_id: season.id, episode_number: 4, name: "Fourth"})
+      create_range_item(first, 3)
+
+      progress =
+        create_watch_progress(%{
+          episode_id: first.id,
+          completed: true,
+          duration_seconds: 5400.0
+        })
+
+      WatchHistory.subscribe()
+      send(recorder, {:entity_watch_completed, progress, nil})
+
+      assert_receive {:watch_events_created, events, nil}, 2000
+
+      assert Enum.map(events, & &1.title) == [
+               "Sample Show S01E04 — Fourth",
+               "Sample Show S01E05",
+               "Sample Show S01E06"
+             ]
+
+      # The three share the file's length, so the hours stay the hours watched.
+      assert Enum.map(events, & &1.duration_seconds) == [1800.0, 1800.0, 1800.0]
+      assert WatchHistory.stats(progress.profile_id).total_seconds == 5400.0
+
+      # Newest first: the last episode of the file is on top.
+      assert Enum.map(WatchHistory.list_events(progress.profile_id), & &1.id) ==
+               events |> Enum.reverse() |> Enum.map(& &1.id)
+
+      assert Enum.map(WatchHistory.recent_events(:all), & &1.id) ==
+               events |> Enum.reverse() |> Enum.map(& &1.id)
+
+      assert progress.profile_id |> WatchHistory.rewatch_count_map(:episode) |> Map.values() == [1, 1, 1]
+      refute_receive {:watch_events_created, _events, _actor}, 50
     end
 
     test "records a WatchEvent when a video object is completed", %{recorder: recorder} do
@@ -73,7 +113,7 @@ defmodule MediaCentaur.WatchHistory.RecorderTest do
 
       send(recorder, {:entity_watch_completed, progress, nil})
 
-      assert_receive {:watch_event_created, event, nil}, 2000
+      assert_receive {:watch_events_created, [event], nil}, 2000
       assert event.title == "Extra Feature Reel"
       assert event.entity_type == :video_object
       assert event.video_object_id == video_object.id
@@ -103,13 +143,13 @@ defmodule MediaCentaur.WatchHistory.RecorderTest do
         {:entity_progress_updated,
          %{
            entity_id: movie.id,
-           changed_record: progress,
+           changed_records: [progress],
            title_progress: nil,
            last_activity_at: DateTime.utc_now()
          }}
       )
 
-      refute_receive {:watch_event_created, _event, _actor}, 500
+      refute_receive {:watch_events_created, _events, _actor}, 500
       assert WatchHistory.list_events(progress.profile_id) == []
     end
   end

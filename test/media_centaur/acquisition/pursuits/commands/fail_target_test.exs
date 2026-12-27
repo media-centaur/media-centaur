@@ -260,6 +260,26 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.FailTargetTest do
       assert_receive {:qbit_delete, %{"hashes" => @hash, "deleteFiles" => "true"}}
     end
 
+    # Removal deletes the download's data, and a pack that failed part-way
+    # may already have put episodes in the library.
+    test "stays at the client when the library holds a file of it" do
+      MediaCentaur.DownloadClientStubs.setup_qbittorrent_client()
+      MediaCentaur.DownloadClientStubs.forward_deletes_to(self())
+      {_pursuit, target} = pack(2)
+      force_attrs(target, torrent_hash: @hash)
+
+      create_movie(%{
+        name: "Sample Episode File",
+        content_url: "/media/tv/Sample.Show.S01.1080p.WEB-DL/Sample.Show.S01E01.mkv"
+      })
+
+      assert {:ok, _pursuit} = fail(target)
+
+      assert %{status: "failed"} = Repo.reload!(target)
+      assert length(enqueued_searches()) == 2
+      refute_receive {:qbit_delete, _params}, 50
+    end
+
     test "an unconfigured download client never blocks the command" do
       {_pursuit, target} = acquired(%{torrent_hash: @hash})
 

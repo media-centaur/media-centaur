@@ -29,3 +29,7 @@ A repair or a migration passes `nil` — a data migration writes raw SQL and bro
 * Good, because a write the system makes can never post, and a forgotten actor on a new UI path fails closed — nothing is shared — rather than open.
 * Good, because the acting profile has one representation: it replaced `set_rung`'s optional `:profile_id` attr, which already meant the profile acting.
 * Bad, because every caller of the four writes, tests included, names an actor or `nil`, and the `watch_history:events` message grew a third element its subscribers match.
+
+## Amendment 2026-12-26
+
+A completion can finish several episodes, when one file covers an episode range. The message that carries the actor is now `{:watch_events_created, events, actor}`: one per completion, with its events in episode order. The publisher shares it once, as the last episode. The rule of this record is unchanged.

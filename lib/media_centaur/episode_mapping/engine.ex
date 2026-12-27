@@ -17,9 +17,9 @@ defmodule MediaCentaur.EpisodeMapping.Engine do
   ## What links without a person
 
   `place/3` is the one automatic rule, asked by import for each file as
-  it arrives: the file links to the episode its name claims when that
-  episode is on the spine and no evidence contradicts it, and waits in
-  the queue otherwise. Evidence that can contradict: the file's length
+  it arrives: the file links to the episode its name claims, or to every
+  episode of the range it claims, when they are on the spine and no
+  evidence contradicts it, and waits in the queue otherwise. Evidence that can contradict: the file's length
   against the episode's runtime (`EpisodeMapping.Runtime`), and an
   episode title in the name that identifies a different episode
   (`Models.TitleMatch`). `resolve/3` never links: a batch in the queue
@@ -27,18 +27,19 @@ defmodule MediaCentaur.EpisodeMapping.Engine do
 
   The runtime veto applies to both. `resolve/3` drops every placement a
   file's length contradicts before it merges, so the queue never
-  recommends the node that sent the file there.
+  recommends the node that sent the file there. A placement that runs past
+  the end of a season's list is dropped the same way.
 
   Pinned placements are honored: their nodes are marked taken and their
   artifacts are withheld from the models, so proposals form *around* the
   pin rather than overturning it.
   """
 
-  alias MediaCentaur.EpisodeMapping.{Artifact, Interpretation, Resolution, Runtime, SpineNode}
+  alias MediaCentaur.EpisodeMapping.{Artifact, Interpretation, Placement, Resolution, Runtime, SpineNode}
   alias MediaCentaur.Parser
-  alias MediaCentaur.EpisodeMapping.Models.{GapFill, Shift, TitleMatch, YearMatch}
+  alias MediaCentaur.EpisodeMapping.Models.{GapFill, PartTitles, Shift, TitleMatch, YearMatch}
 
-  @default_models [TitleMatch, YearMatch, Shift, GapFill]
+  @default_models [TitleMatch, YearMatch, PartTitles, Shift, GapFill]
 
   @spec resolve([SpineNode.t()], [Artifact.t()], keyword()) :: Resolution.t()
   def resolve(spine, artifacts, opts \\ []) when is_list(spine) and is_list(artifacts) do
@@ -79,8 +80,9 @@ defmodule MediaCentaur.EpisodeMapping.Engine do
           | {:title, integer(), integer()}
 
   @doc """
-  Decides one file against the spine: `{:link, {season, episode}}` or
-  `{:queue, reason}`.
+  Decides one file against the spine: `{:link, position}`
+  (`t:Placement.position/0`) or `{:queue, reason}`. A name that gives an
+  episode range is linked to the whole range or not at all.
 
   `spine` holds at least the season the name claims; `[]` means TMDB
   lists no such season. `:unknown` means the list could not be read, and
@@ -89,13 +91,16 @@ defmodule MediaCentaur.EpisodeMapping.Engine do
   states none (`Parser.implied_season/1`).
   """
   @spec place([SpineNode.t()] | :unknown, Artifact.t(), integer() | nil) ::
-          {:link, {integer(), integer()}} | {:queue, reason()}
+          {:link, Placement.position()} | {:queue, reason()}
   def place(_spine, %Artifact{claimed_episode: nil}, _season_count), do: {:queue, :no_episode}
 
   def place(spine, %Artifact{} = artifact, season_count) do
     case artifact.claimed_season || Parser.implied_season(season_count) do
-      nil -> {:queue, :no_season}
-      season -> place_at(spine, artifact, season, artifact.claimed_episode)
+      nil ->
+        {:queue, :no_season}
+
+      season ->
+        place_at(spine, artifact, {season, artifact.claimed_episode, Artifact.episode_count(artifact)})
     end
   end
 
@@ -131,55 +136,55 @@ defmodule MediaCentaur.EpisodeMapping.Engine do
   defp elem_kind(reason) when is_tuple(reason), do: elem(reason, 0)
   defp elem_kind(reason), do: reason
 
-  defp place_at(:unknown, _artifact, season, episode), do: {:link, {season, episode}}
+  defp place_at(:unknown, _artifact, position), do: {:link, position}
 
-  defp place_at(spine, artifact, season, episode) do
-    season_nodes = Enum.filter(spine, &(&1.season == season))
+  defp place_at(spine, artifact, {season, _first, _count} = position) do
+    listed = for %{season: ^season, episode: episode} <- spine, do: {season, episode}
 
-    case Enum.find(season_nodes, &(&1.episode == episode)) do
-      nil when season_nodes == [] -> {:queue, {:season_not_listed, season}}
-      nil -> {:queue, {:episode_not_listed, season, episode, length(season_nodes)}}
-      node -> judge(spine, artifact, node)
+    case Enum.find(Placement.covered(position), &(&1 not in listed)) do
+      nil -> judge(spine, artifact, position)
+      _missing when listed == [] -> {:queue, {:season_not_listed, season}}
+      {_season, missing} -> {:queue, {:episode_not_listed, season, missing, length(listed)}}
     end
   end
 
-  defp judge(spine, artifact, node) do
-    runtime = Runtime.expected(spine, artifact, {node.season, node.episode})
-
+  defp judge(spine, artifact, position) do
     cond do
-      Runtime.verdict(artifact.duration_seconds, runtime) == :contradicts ->
-        {:queue, {:runtime, artifact.duration_seconds, runtime}}
+      contradicted?(spine, artifact, position) ->
+        {:queue, {:runtime, artifact.duration_seconds, Runtime.expected(spine, position)}}
 
-      other = titled_elsewhere(spine, artifact, node) ->
+      other = titled_elsewhere(spine, artifact, position) ->
         {:queue, {:title, other.season, other.episode}}
 
       true ->
-        {:link, {node.season, node.episode}}
+        {:link, position}
     end
   end
 
-  # The node the file's title identifies, when it is not the claimed one.
-  defp titled_elsewhere(spine, artifact, node) do
-    case TitleMatch.propose(spine, [artifact]) do
-      [%Interpretation{placements: [%{season: season, episode: episode} = placement]}]
-      when season != node.season or episode != node.episode ->
-        placement
+  defp contradicted?(spine, artifact, position),
+    do: Runtime.verdict(artifact.duration_seconds, Runtime.expected(spine, position)) == :contradicts
 
-      _same_or_no_title ->
-        nil
+  # Where the file's title puts it, when that is not the claimed position.
+  defp titled_elsewhere(spine, artifact, position) do
+    with [%Interpretation{placements: [placement]}] <- TitleMatch.propose(spine, [artifact]),
+         true <- Placement.position(placement) != position do
+      placement
+    else
+      _same_or_no_title -> nil
     end
   end
 
-  # An interpretation without the placements a file's length contradicts;
-  # none at all when nothing is left of it.
+  # An interpretation without the placements a file's length contradicts
+  # or that run past the list; none at all when nothing is left of it.
   defp without_contradicted(interpretation, spine, artifacts) do
     artifact_by_id = Map.new(artifacts, &{&1.id, &1})
 
     kept =
       Enum.reject(interpretation.placements, fn placement ->
-        artifact = artifact_by_id[placement.artifact_id]
-        runtime = Runtime.expected(spine, artifact, {placement.season, placement.episode})
-        Runtime.verdict(artifact.duration_seconds, runtime) == :contradicts
+        position = Placement.position(placement)
+
+        is_nil(Placement.nodes(spine, position)) or
+          contradicted?(spine, artifact_by_id[placement.artifact_id], position)
       end)
 
     case kept do
@@ -191,7 +196,7 @@ defmodule MediaCentaur.EpisodeMapping.Engine do
   # Mark pinned nodes present (so models never reuse them) and drop pinned
   # artifacts from the batch (their placement is already decided).
   defp withhold_pinned(spine, artifacts, pinned) do
-    pinned_nodes = MapSet.new(pinned, &{&1.season, &1.episode})
+    pinned_nodes = pinned |> Enum.flat_map(&Placement.covered(Placement.position(&1))) |> MapSet.new()
     pinned_ids = MapSet.new(pinned, & &1.artifact_id)
 
     spine =
@@ -270,5 +275,5 @@ defmodule MediaCentaur.EpisodeMapping.Engine do
     |> Enum.reject(&MapSet.member?(placed, &1))
   end
 
-  defp placement_key(placement), do: {placement.artifact_id, placement.season, placement.episode}
+  defp placement_key(placement), do: {placement.artifact_id, Placement.position(placement)}
 end

@@ -259,6 +259,45 @@ defmodule MediaCentaur.ParserTest do
       assert Parser.parse("/media/Sample.Show.S07E12-720p.WEB-DL.mkv").last_episode == nil
     end
 
+    test "every way a name writes a range of one season's episodes" do
+      for shape <- [
+            "S01E05-06",
+            "S01E05-E06",
+            "S01E05E06",
+            "S01E05–E06",
+            "S01E05 - E06",
+            "S01E05-S01E06",
+            "S01E05+E06",
+            "S01E05 & E06",
+            "1x05-06",
+            "1x05-1x06"
+          ] do
+        result = Parser.parse("/tv/Sample Show/Season 1/Sample.Show.#{shape}.The.Title.1080p.WEB-DL.mkv")
+
+        assert %{type: :tv, title: "Sample Show", season: 1, episode: 5, last_episode: 6} = result, shape
+        assert result.episode_title == "The Title", shape
+        assert result.file_path =~ shape
+      end
+
+      for shape <- ["S01E05E06E07", "S01E05-E06-E07", "S01E05-E07"] do
+        assert %{episode: 5, last_episode: 7} = Parser.parse("/tv/Sample.Show.#{shape}.1080p.mkv"), shape
+      end
+    end
+
+    test "a range in a bare episode name, the show named by its folder" do
+      assert %{type: :tv, title: "Sample Show", season: 1, episode: 5, last_episode: 6} =
+               Parser.parse("/tv/Sample Show/Season 1/S01E05E06.mkv")
+    end
+
+    test "numbers that are no range leave the name as it read before" do
+      assert %{episode: 5, last_episode: nil} = Parser.parse("/tv/Sample.Show.S01E05-E03.1080p.mkv")
+      assert %{episode: 5, last_episode: nil} = Parser.parse("/tv/Sample.Show.S01E05-10bit.mkv")
+      assert %{episode: 5, last_episode: nil} = Parser.parse("/tv/Sample.Show.S01E05 - 24 Hours.mkv")
+      assert %{episode: 5, last_episode: nil} = Parser.parse("/tv/Sample.Show.S01E05-720.mkv")
+      # Joined numbers that skip one are not a run of episodes.
+      assert %{type: :unknown} = Parser.parse("/tv/Sample.Show.S01E05E07.1080p.mkv")
+    end
+
     test "multi-episode range — take first episode" do
       result =
         Parser.parse(

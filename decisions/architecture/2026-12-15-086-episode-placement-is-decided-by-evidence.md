@@ -113,3 +113,26 @@ about which title the file is, and that is decided in Discovery
   film's length.
 * Movies already in the library are not judged again (owner,
   2026-12-20).
+
+## Amendment 2026-12-26: a file is placed on an episode range
+
+A position is an episode range, `{season, first, count}`
+(`EpisodeMapping.Placement`), and one episode is a range of one
+([ADR-087]). Placement, import, the queue and the page name no other kind.
+
+* `Parser.episode_range/1` is the one reader of a range in a name, for a
+  file and for a release.
+* A name that gives a range links the file to every episode of it, or
+  waits whole. Every covered episode must be on the list; the length is
+  judged against their runtimes together; the title of any of them agrees.
+* The engine never links a file to more episodes than its name says. For
+  a file named for one part of a multi-part episode and long enough for
+  the parts together, it proposes them all (`Models.PartTitles`) and a
+  person confirms. Length alone proposes nothing: a file of twice an
+  episode's length can begin or end at the one its name gives.
+* `season.episodes` on the published event states every covered episode
+  with its own details and still.
+* Files of the same episodes can be confirmed onto one range. Their watch
+  progress becomes one row per profile: the latest, watched when any was.
+
+[ADR-087]: 2026-12-20-087-a-playable-item-covers-an-episode-range.md

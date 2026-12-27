@@ -21,7 +21,7 @@ defmodule MediaCentaur.EpisodeMapping.Models.TitleMatch do
 
   @behaviour MediaCentaur.EpisodeMapping.Model
 
-  alias MediaCentaur.EpisodeMapping.{Interpretation, Placement}
+  alias MediaCentaur.EpisodeMapping.{Artifact, Interpretation, Placement}
 
   # Title is direct identity evidence, so an exact title match reads stronger
   # than gap-fill's strongest (ordinal) inference (0.85). Not absolute —
@@ -36,7 +36,7 @@ defmodule MediaCentaur.EpisodeMapping.Models.TitleMatch do
       Enum.flat_map(artifacts, fn artifact ->
         case Map.get(by_title, normalize(artifact.claimed_title)) do
           nil -> []
-          node -> [%Placement{artifact_id: artifact.id, season: node.season, episode: node.episode}]
+          node -> [Placement.new(artifact.id, position(artifact, node))]
         end
       end)
 
@@ -44,6 +44,18 @@ defmodule MediaCentaur.EpisodeMapping.Models.TitleMatch do
       [] -> []
       placements -> [interpretation(placements)]
     end
+  end
+
+  # A file named for a range is where its name says when the title is one
+  # of the range's; otherwise its range starts at the titled episode.
+  defp position(artifact, node) do
+    count = Artifact.episode_count(artifact)
+    first = artifact.claimed_episode
+
+    if count > 1 and artifact.claimed_season in [nil, node.season] and
+         node.episode in first..(first + count - 1),
+       do: {node.season, first, count},
+       else: {node.season, node.episode, count}
   end
 
   # Build normalized-title → node, dropping titles that are blank or claimed

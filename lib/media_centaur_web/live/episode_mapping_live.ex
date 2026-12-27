@@ -6,7 +6,8 @@ defmodule MediaCentaurWeb.EpisodeMappingLive do
 
   Master/detail: the left list is every show with files waiting; the right
   pane renders the engine's recommended file→episode mapping (each row a
-  per-file episode picker), plus the alternative interpretations as
+  file with two menus: its episode, and the last one it holds when it is
+  several), plus the alternative interpretations as
   collapsed chips the user can adopt. Confirming links the files to their
   canonical episodes — never fabricating a phantom season.
 
@@ -91,8 +92,8 @@ defmodule MediaCentaurWeb.EpisodeMappingLive do
     {:noreply, select(socket, String.to_integer(tmdb))}
   end
 
-  def handle_event("override", %{"file" => id, "target" => value}, socket) do
-    {:noreply, assign(socket, targets: Map.put(socket.assigns.targets, id, value))}
+  def handle_event("override", %{"file" => id} = params, socket) do
+    {:noreply, assign(socket, targets: EpisodeMappingView.choose(socket.assigns.targets, id, params))}
   end
 
   def handle_event("use_interpretation", %{"model" => model}, socket) do
@@ -108,9 +109,7 @@ defmodule MediaCentaurWeb.EpisodeMappingLive do
   end
 
   def handle_event("confirm", _params, socket) do
-    review = socket.assigns.review
-    targets = EpisodeMappingView.included_targets(socket.assigns.targets)
-
+    %{review: review, targets: targets} = socket.assigns
     {:noreply, socket |> apply_confirm(review, targets) |> load()}
   end
 
@@ -283,7 +282,7 @@ defmodule MediaCentaurWeb.EpisodeMappingLive do
 
   attr :targets, :map,
     required: true,
-    doc: ~s{select state — awaiting-file id => encoded "season-episode" value (or "skip")}
+    doc: "awaiting-file id => the position it goes to; a file with no episode chosen is absent"
 
   attr :episode_groups, :list,
     required: true,
@@ -297,7 +296,6 @@ defmodule MediaCentaurWeb.EpisodeMappingLive do
         reason: EpisodeMappingView.reason(assigns.review),
         dismiss_labels: EpisodeMappingView.dismiss_labels(assigns.review),
         skip_option: EpisodeMappingView.skip_option(),
-        any_chosen?: EpisodeMappingView.any_chosen?(assigns.targets),
         recommended: assigns.review.resolution.recommended,
         alternatives: assigns.review.resolution.alternatives
       )
@@ -319,7 +317,7 @@ defmodule MediaCentaurWeb.EpisodeMappingLive do
             variant="action"
             size="sm"
             phx-click="confirm"
-            disabled={not @any_chosen?}
+            disabled={@targets == %{}}
             data-nav-item
             tabindex="0"
           >
@@ -340,16 +338,18 @@ defmodule MediaCentaurWeb.EpisodeMappingLive do
         <div
           :for={row <- @rows}
           id={"episode-mapping-row-#{row.id}"}
-          class="glass-inset rounded-lg p-3 flex items-center gap-3"
+          class="glass-inset rounded-lg p-3 flex flex-wrap items-center gap-x-3 gap-y-2"
+          data-nav-item
+          tabindex="0"
         >
-          <div class="min-w-0 flex-1">
+          <div class="min-w-0 flex-1 basis-64">
             <div class="truncate text-sm font-mono" data-tip={row.file_path}>{row.file_name}</div>
             <div class="text-xs text-base-content/55">{row.claimed}</div>
             <div :if={row.linked} class="text-xs text-base-content/55">{row.linked}</div>
             <div :if={row.contradiction} class="text-xs text-warning">{row.contradiction}</div>
           </div>
           <.icon name="hero-arrow-right-mini" class="size-4 text-base-content/30 shrink-0" />
-          <form id={"override-#{row.id}"} phx-change="override" class="shrink-0 w-80">
+          <form id={"override-#{row.id}"} phx-change="override" class="flex gap-2 max-w-full">
             <input type="hidden" name="file" value={row.id} />
             <.settings_select
               name="target"
@@ -357,7 +357,17 @@ defmodule MediaCentaurWeb.EpisodeMappingLive do
               options={[@skip_option]}
               groups={@episode_groups}
               selected={row.target_value}
-              class="w-full"
+              nav={:sub_item}
+              class="w-72 shrink"
+            />
+            <.settings_select
+              name="through"
+              aria_label="Last episode in the file"
+              options={row.through_options}
+              selected={row.through_value}
+              disabled={length(row.through_options) == 1}
+              nav={:sub_item}
+              class="w-44"
             />
           </form>
         </div>

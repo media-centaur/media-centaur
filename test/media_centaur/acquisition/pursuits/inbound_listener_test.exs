@@ -107,7 +107,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.InboundListenerTest do
           season_number: 2,
           name: "Season 2",
           number_of_episodes: 10,
-          episode: %{attrs: %{episode_number: 5}, images: []}
+          episodes: [%{attrs: %{episode_number: 5}, images: []}]
         },
         file_path: "/watch/Sample.Show.S02E05.mkv"
       }
@@ -121,6 +121,29 @@ defmodule MediaCentaur.Acquisition.Pursuits.InboundListenerTest do
       # unit — never the lead (campaign pursuit-identity-and-lifecycle).
       assert job.args["season_number"] == 2
       assert job.args["episode_number"] == 5
+      assert job.args["episode_count"] == 1
+    end
+
+    test "a file covering a range reaches a pursuit that wants only its last episode" do
+      wanted = %{tmdb_id: "777", tmdb_type: "tv", title: "Sample Show", season_number: 2}
+      pursuit = insert_pursuit(Map.put(wanted, :episode_number, 7))
+      _outside = insert_pursuit(Map.put(wanted, :episode_number, 8))
+
+      event = %{
+        entity_type: :tv_series,
+        identifier: %{source: "tmdb", external_id: "777"},
+        season: %{
+          season_number: 2,
+          episodes: for(number <- 5..7, do: %{attrs: %{episode_number: number}, images: []})
+        },
+        file_path: "/watch/Sample.Show.S02E05-E07.mkv"
+      }
+
+      assert 1 = run(event)
+
+      [job] = enqueued_jobs()
+      assert job.args["pursuit_id"] == pursuit.id
+      assert %{"season_number" => 2, "episode_number" => 5, "episode_count" => 3} = job.args
     end
 
     test "does not match a different episode of the same series" do
@@ -140,7 +163,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.InboundListenerTest do
           season_number: 2,
           name: "Season 2",
           number_of_episodes: 10,
-          episode: %{attrs: %{episode_number: 5}, images: []}
+          episodes: [%{attrs: %{episode_number: 5}, images: []}]
         },
         file_path: "/watch/x.mkv"
       }
@@ -163,7 +186,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.InboundListenerTest do
           season_number: 2,
           name: "Season 2",
           number_of_episodes: 10,
-          episode: %{attrs: %{episode_number: 5}, images: []}
+          episodes: [%{attrs: %{episode_number: 5}, images: []}]
         },
         file_path: "/watch/Sample.Show.S02E05.mkv"
       }

@@ -6,20 +6,20 @@ defmodule MediaCentaur.Acquisition.Pursuits.IdentityVerifier do
   an entity for an active pursuit. Identity is already settled by the
   time this worker runs: the listener only dispatches when the
   published entity's TMDB id matches the pursuit's recipe, and the job
-  args carry the landed unit (season + episode for TV). **Provenance
-  over filenames** (campaign: pursuit-identity-and-lifecycle) — this
-  worker never re-derives identity from the release name; the
-  filename-matching gate that once lived here cancelled a whole
+  args carry what landed: for TV the season and the episode range the
+  file covers. **Provenance over filenames** (campaign:
+  pursuit-identity-and-lifecycle) — this worker never re-derives
+  identity from the release name; the filename-matching gate that once lived here cancelled a whole
   composite pursuit because a non-lead unit landed first.
 
-  Behaviour per landing:
+  Behaviour per landing, for the units the file covers:
 
-    * **Unit wanted and open** → record `:identity_verified` and
-      dispatch `Commands.Satisfy` scoped to the landed unit (its
-      current target's covered span — a pack landing satisfies the
-      units the pack was grabbed for). The pursuit folds terminal only
+    * **Wanted and open** → record `:identity_verified` once for the file
+      and dispatch `Commands.Satisfy` for those units and no others. A
+      season pack's file concludes the episodes it holds; the pack's other
+      episodes wait for their own files. The pursuit folds terminal only
       when every unit has concluded (`Refold`).
-    * **Unit not wanted / already terminal** → no-op. A landing for an
+    * **None wanted, or all already terminal** → no-op. A landing for an
       episode the plan never asked for is library content, not a
       pursuit signal; a duplicate landing changes nothing.
     * **No unit identity in args** (legacy queued job, season-only
@@ -49,8 +49,8 @@ defmodule MediaCentaur.Acquisition.Pursuits.IdentityVerifier do
   @impl Oban.Worker
   def perform(%Oban.Job{args: %{"pursuit_id" => pursuit_id, "file_path" => file_path} = args}) do
     with {:ok, pursuit} <- load_active_pursuit(pursuit_id),
-         {:ok, unit} <- landed_unit(pursuit, args) do
-      satisfy_unit(pursuit, unit, file_path)
+         [_ | _] = units <- landed_units(pursuit, args) do
+      satisfy_units(pursuit, units, file_path)
     end
 
     :ok
@@ -66,53 +66,53 @@ defmodule MediaCentaur.Acquisition.Pursuits.IdentityVerifier do
     end
   end
 
-  # Resolves which of the pursuit's units this landing concludes. TV
-  # landings carry season + episode from the published entity; movies
-  # have a single unit. Anything unresolvable is deferred to the
-  # LibraryReconciler safety net rather than guessed.
-  defp landed_unit(%Pursuit{tmdb_type: "tv"} = pursuit, %{
+  # The open units this landing concludes. A TV landing carries the
+  # season and the episode range of the file; a movie has a single unit.
+  # Anything unresolvable is left to the LibraryReconciler safety net
+  # rather than guessed.
+  defp landed_units(%Pursuit{tmdb_type: "tv"} = pursuit, %{
          "season_number" => season,
-         "episode_number" => episode
-       })
-       when is_integer(season) and is_integer(episode) do
+         "episode_number" => first,
+         "episode_count" => count
+       }) do
+    episodes = Pursuits.landed_episodes(%{episode_number: first, episode_count: count})
+
     pursuit.id
     |> Units.for_pursuit()
-    |> Enum.find(&(&1.season_number == season and &1.episode_number == episode))
+    |> Enum.filter(&(&1.season_number == season and &1.episode_number in episodes))
     |> case do
-      nil ->
+      [] ->
         Log.info(
           :acquisition,
           "landing ignored — #{pursuit.title} has no unit for " <>
-            "#{Format.episode_label(season, episode)}"
+            Format.episode_range_label(season, first, count)
         )
 
-        :skip
+        []
 
-      %Unit{state: state} = unit ->
-        if UnitState.terminal?(state), do: :skip, else: {:ok, unit}
+      units ->
+        open(units)
     end
   end
 
-  defp landed_unit(%Pursuit{tmdb_type: "tv"} = pursuit, _args) do
+  defp landed_units(%Pursuit{tmdb_type: "tv"} = pursuit, _args) do
     Log.info(
       :acquisition,
       "landing without unit identity — deferring #{pursuit.title} to the library reconciler"
     )
 
-    :skip
+    []
   end
 
-  defp landed_unit(%Pursuit{} = pursuit, _args) do
-    case Units.lead(pursuit.id) do
-      nil -> :skip
-      %Unit{state: state} = unit -> if UnitState.terminal?(state), do: :skip, else: {:ok, unit}
-    end
-  end
+  defp landed_units(%Pursuit{} = pursuit, _args), do: pursuit.id |> Units.lead() |> List.wrap() |> open()
 
-  defp satisfy_unit(pursuit, unit, file_path) do
+  defp open(units), do: Enum.reject(units, &UnitState.terminal?(&1.state))
+
+  defp satisfy_units(pursuit, units, file_path) do
     Log.info(
       :acquisition,
-      "landing verified — #{pursuit.title} #{unit_label(unit)} (#{Path.basename(file_path)})"
+      "landing verified — #{pursuit.title} #{Enum.map_join(units, ", ", &unit_label/1)} " <>
+        "(#{Path.basename(file_path)})"
     )
 
     {:ok, _event} =
@@ -125,9 +125,8 @@ defmodule MediaCentaur.Acquisition.Pursuits.IdentityVerifier do
 
     Satisfy.execute(%{
       pursuit_id: pursuit.id,
-      final_target_id: unit.current_target_id,
-      final_release_title: Path.basename(file_path),
-      fallback_unit_id: unit.id
+      unit_ids: Enum.map(units, & &1.id),
+      final_release_title: Path.basename(file_path)
     })
   end
 

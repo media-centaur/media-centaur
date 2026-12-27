@@ -4,10 +4,10 @@ defmodule MediaCentaur.Acquisition.Pursuits.InboundListener do
 
   Subscribes to `Topics.pipeline_publish/0` and, for each
   `{:entity_published, event}`, looks up active pursuits whose target
-  matches the event's TMDB identifier (and, for TV, season + episode)
-  and enqueues an `IdentityVerifier` Oban job per match. The job args
-  carry the event's unit identity (season + episode for TV) so the
-  verifier satisfies the *landed* unit, never the lead
+  matches the event's TMDB identifier (and, for TV, the season and an
+  episode the file covers) and enqueues an `IdentityVerifier` Oban job
+  per match. The job args carry what landed (for TV the season and the
+  episode range) so the verifier satisfies the *landed* units, never the lead
   (campaign: pursuit-identity-and-lifecycle).
 
   The listener is intentionally thin — it derives a target map and
@@ -95,14 +95,18 @@ defmodule MediaCentaur.Acquisition.Pursuits.InboundListener do
   defp target_for(%{
          entity_type: :tv_series,
          identifier: %{source: "tmdb", external_id: id},
-         season: %{season_number: season, episode: %{attrs: %{episode_number: episode}}}
+         season: %{
+           season_number: season,
+           episodes: [%{attrs: %{episode_number: episode}} | _] = episodes
+         }
        })
        when not is_nil(id) and is_integer(season) and is_integer(episode) do
     %{
       tmdb_id: to_string(id),
       tmdb_type: "tv",
       season_number: season,
-      episode_number: episode
+      episode_number: episode,
+      episode_count: length(episodes)
     }
   end
 
@@ -121,15 +125,14 @@ defmodule MediaCentaur.Acquisition.Pursuits.InboundListener do
 
   defp enqueue_for(pursuit, target, file_path) when is_binary(file_path) do
     %{"pursuit_id" => pursuit.id, "file_path" => file_path}
-    |> put_unit_identity(target)
+    |> put_landed_episodes(target)
     |> IdentityVerifier.new()
     |> Oban.insert()
   end
 
-  defp put_unit_identity(args, %{season_number: season, episode_number: episode})
-       when is_integer(season) and is_integer(episode) do
-    Map.merge(args, %{"season_number" => season, "episode_number" => episode})
+  defp put_landed_episodes(args, %{season_number: season, episode_number: first, episode_count: count}) do
+    Map.merge(args, %{"season_number" => season, "episode_number" => first, "episode_count" => count})
   end
 
-  defp put_unit_identity(args, _target), do: args
+  defp put_landed_episodes(args, _target), do: args
 end

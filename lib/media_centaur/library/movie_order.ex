@@ -59,14 +59,18 @@ defmodule MediaCentaur.Library.MovieOrder do
     ]
   end
 
-  @doc "The collection's ordered set: `%{id, key}` for every movie with a file, in story order."
-  @spec ordered_items(map()) :: [%{id: Ecto.UUID.t(), key: [String.t()]}]
+  @doc "The collection's ordered set: an item for every movie with a file, in story order."
+  @spec ordered_items(map()) :: [%{id: Ecto.UUID.t(), key: [String.t()], size: 1}]
   def ordered_items(entity) do
     (entity.movies || [])
     |> sort_movies()
     |> Enum.filter(& &1.content_url)
-    |> Enum.map(&%{id: &1.id, key: order_key(&1)})
+    |> Enum.map(&ordered_item/1)
   end
+
+  @doc "A movie as an item of its collection's ordered set (`MediaCentaur.Library.TitleProgress`)."
+  @spec ordered_item(map()) :: %{id: Ecto.UUID.t(), key: [String.t()], size: 1}
+  def ordered_item(movie), do: %{id: movie.id, key: order_key(movie), size: 1}
 
   @doc """
   The `{ordinal, movie_id, movie_name}` of the movie with `movie_id`

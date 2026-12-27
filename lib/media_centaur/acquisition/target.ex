@@ -96,9 +96,10 @@ defmodule MediaCentaur.Acquisition.Target do
     field :cancelled_at, :utc_datetime
     field :cancelled_reason, :string
     # Why this release cannot become a library file: the download client's own
-    # words (SABnzbd's fail message), or what is wrong with the torrent's file
-    # list (`Acquisition.DeliveredFiles`). Written once by
-    # `Pursuits.Observations`, on the snapshot that shows it.
+    # words (SABnzbd's fail message), what is wrong with the torrent's file
+    # list (`Acquisition.DeliveredFiles`), both written by
+    # `Pursuits.Observations` on the snapshot that shows it, or the episodes
+    # it finished without (`Pursuits.LibraryReconciler`). Written once.
     field :failure_reason, :string
     field :origin, :string, default: "auto"
     field :prowlarr_guid, :string

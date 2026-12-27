@@ -264,7 +264,7 @@ defmodule MediaCentaurWeb.WatchHistoryLiveTest do
 
       refute render(view) =~ "Mine Later"
 
-      send(view.pid, {:watch_event_created, mine, nil})
+      send(view.pid, {:watch_events_created, [mine], nil})
 
       eventually(fn -> render(view) =~ "Mine Later" end,
         message: "the owner's completion must reload the list"
@@ -274,7 +274,7 @@ defmodule MediaCentaurWeb.WatchHistoryLiveTest do
     test "another profile's completion is ignored", %{view: view, movie: movie, ana: ana} do
       hers = create_watch_event(%{profile_id: ana.id, movie_id: movie.id, title: "Hers Later"})
 
-      send(view.pid, {:watch_event_created, hers, nil})
+      send(view.pid, {:watch_events_created, [hers], nil})
       # A reload, were one scheduled, would still list only the owner's rows —
       # so the second assertion is what the ignore clause buys: the page is
       # not re-fetched at all, and the empty state stays put.
@@ -334,21 +334,21 @@ defmodule MediaCentaurWeb.WatchHistoryLiveTest do
   end
 
   describe "real-time updates" do
-    test "watch_event_created broadcast re-renders with the new event", %{conn: conn} do
+    test "watch_events_created broadcast re-renders with the new event", %{conn: conn} do
       {:ok, view, _html} = live_async!(conn, "/history")
 
       movie = create_movie(%{name: "Sample Movie"})
       event = create_watch_event(%{entity_type: :movie, movie_id: movie.id, title: "Sample Movie"})
 
-      send(view.pid, {:watch_event_created, event, nil})
+      send(view.pid, {:watch_events_created, [event], nil})
 
       # The new event appears only after the 500ms debounce fires — poll for it.
       assert render_until(view, "Sample Movie") =~ "Sample Movie"
     end
 
-    test "five rapid watch_event_created broadcasts trigger only one reload after the debounce window",
+    test "five rapid watch_events_created broadcasts trigger only one reload after the debounce window",
          %{conn: conn} do
-      # Regression guard: rapid :watch_event_created messages must be debounced
+      # Regression guard: rapid :watch_events_created messages must be debounced
       # (500ms) rather than triggering a full stats + events re-fetch on every
       # message. Five messages must result in one :reload_history — the page
       # must render correctly after the window and not crash.
@@ -358,7 +358,7 @@ defmodule MediaCentaurWeb.WatchHistoryLiveTest do
 
       for _ <- 1..5 do
         event = create_watch_event(%{entity_type: :movie, movie_id: movie.id, title: "Other Movie"})
-        send(view.pid, {:watch_event_created, event, nil})
+        send(view.pid, {:watch_events_created, [event], nil})
       end
 
       # Coalescing is pinned by `LiveHelpers.debounce/4`'s tests; `render/1`

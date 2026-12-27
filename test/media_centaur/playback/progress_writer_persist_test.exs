@@ -106,6 +106,7 @@ defmodule MediaCentaur.Playback.ProgressWriterPersistTest do
         episode_id: episode.id,
         season_number: 1,
         episode_number: 1,
+        episode_count: 1,
         content_url: "/media/sample-show-s01e01.mkv"
       }
 
@@ -113,7 +114,7 @@ defmodule MediaCentaur.Playback.ProgressWriterPersistTest do
       await_supervised_tasks()
 
       episode_id = episode.id
-      assert_receive {:finish_failed, {:episode, ^episode_id, 1, 1}}
+      assert_receive {:finish_failed, {:episode, ^episode_id, 1, 1..1//1}}
       refute Progress.get(profile_id, playable_item.id).completed
     end
 

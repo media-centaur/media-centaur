@@ -49,7 +49,8 @@ defmodule MediaCentaur.Library.SeriesWatchPositions do
 
   @doc """
   Playback finished `playable_item_id`: moves the profile's position in
-  the item's series to that item. `:none` when the item belongs to no
+  the item's series to that item — for an item covering an episode range,
+  to the last episode it covers. `:none` when the item belongs to no
   series (a standalone movie or video), or has no place in its series'
   order (an episode with no number, or in a season with none).
   """
@@ -105,7 +106,13 @@ defmodule MediaCentaur.Library.SeriesWatchPositions do
     :ok
   end
 
-  defp series_and_key(%PlayableItem{container_type: :episode, container_id: episode_id}) do
+  # An episode item's key is its last covered episode's: the position is
+  # the furthest episode finished, and next is the first item after it.
+  defp series_and_key(%PlayableItem{
+         container_type: :episode,
+         container_id: episode_id,
+         episode_count: count
+       }) do
     query =
       from(episode in Episode,
         join: season in Season,
@@ -117,7 +124,7 @@ defmodule MediaCentaur.Library.SeriesWatchPositions do
     case Repo.one(query) do
       {series_id, season_number, episode_number}
       when is_integer(season_number) and is_integer(episode_number) ->
-        {:tv_series, series_id, EpisodeOrder.order_key(season_number, episode_number)}
+        {:tv_series, series_id, EpisodeOrder.order_key(season_number, episode_number + count - 1)}
 
       _unordered ->
         nil

@@ -88,7 +88,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.IdentityVerifierTest do
 
       assert :ok =
                IdentityVerifier.perform(
-                 job(pursuit, path, %{"season_number" => 3, "episode_number" => 7})
+                 job(pursuit, path, %{"season_number" => 3, "episode_number" => 7, "episode_count" => 1})
                )
 
       assert unit_states(pursuit.id) == %{
@@ -105,6 +105,62 @@ defmodule MediaCentaur.Acquisition.Pursuits.IdentityVerifierTest do
       assert "identity_verified" in kinds
     end
 
+    test "a file covering a range satisfies each wanted episode in it, on whichever release each waits" do
+      # Episode 7 waits on its own release and episode 8 on none: one file
+      # arrived holding both.
+      %{pursuit: pursuit} = composite_pursuit()
+
+      assert :ok =
+               IdentityVerifier.perform(
+                 job(pursuit, "/watch/tv/Sample.Show.S03E07-E08.mkv", %{
+                   "season_number" => 3,
+                   "episode_number" => 7,
+                   "episode_count" => 2
+                 })
+               )
+
+      assert unit_states(pursuit.id) == %{
+               {2, 1} => "active",
+               {3, 7} => "satisfied",
+               {3, 8} => "satisfied"
+             }
+
+      assert ["identity_verified"] = Enum.map(Repo.all(Event), & &1.kind)
+    end
+
+    test "a range landing satisfies the wanted episode it starts before" do
+      %{pursuit: pursuit} = composite_pursuit()
+
+      assert :ok =
+               IdentityVerifier.perform(
+                 job(pursuit, "/watch/tv/Sample.Show.S03E05-E07.mkv", %{
+                   "season_number" => 3,
+                   "episode_number" => 5,
+                   "episode_count" => 3
+                 })
+               )
+
+      assert %{{2, 1} => "active", {3, 7} => "satisfied", {3, 8} => "active"} = unit_states(pursuit.id)
+    end
+
+    test "a range landing that holds every open unit closes the pursuit once" do
+      %{pursuit: pursuit} = composite_pursuit()
+      e201 = Enum.find(Units.for_pursuit(pursuit.id), &(&1.season_number == 2))
+      force_state(e201, "satisfied")
+
+      assert :ok =
+               IdentityVerifier.perform(
+                 job(pursuit, "/watch/tv/Sample.Show.S03E07-E08.mkv", %{
+                   "season_number" => 3,
+                   "episode_number" => 7,
+                   "episode_count" => 2
+                 })
+               )
+
+      assert Repo.get!(Pursuit, pursuit.id).state == "satisfied"
+      assert ["pursuit_satisfied"] = for(%{kind: "pursuit_satisfied"} = e <- Repo.all(Event), do: e.kind)
+    end
+
     test "a landing for an episode the pursuit never wanted is ignored" do
       %{pursuit: pursuit} = composite_pursuit()
 
@@ -112,7 +168,8 @@ defmodule MediaCentaur.Acquisition.Pursuits.IdentityVerifierTest do
                IdentityVerifier.perform(
                  job(pursuit, "/watch/tv/Sample.Show.S03E09.mkv", %{
                    "season_number" => 3,
-                   "episode_number" => 9
+                   "episode_number" => 9,
+                   "episode_count" => 1
                  })
                )
 
@@ -123,7 +180,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.IdentityVerifierTest do
 
     test "a duplicate landing for an already-satisfied unit is a no-op" do
       %{pursuit: pursuit} = composite_pursuit()
-      args = %{"season_number" => 3, "episode_number" => 7}
+      args = %{"season_number" => 3, "episode_number" => 7, "episode_count" => 1}
 
       assert :ok = IdentityVerifier.perform(job(pursuit, "/watch/a.mkv", args))
       events_after_first = length(Repo.all(Event))
@@ -142,7 +199,8 @@ defmodule MediaCentaur.Acquisition.Pursuits.IdentityVerifierTest do
                  IdentityVerifier.perform(
                    job(pursuit, "/watch/s#{season}e#{episode}.mkv", %{
                      "season_number" => season,
-                     "episode_number" => episode
+                     "episode_number" => episode,
+                     "episode_count" => 1
                    })
                  )
       end
@@ -160,9 +218,9 @@ defmodule MediaCentaur.Acquisition.Pursuits.IdentityVerifierTest do
       assert Repo.all(Event) == []
     end
 
-    test "satisfying a unit whose target covers siblings satisfies the covered span" do
-      # A landed pack member satisfies every unit the pack target covers
-      # (the torrent landed whole) — same semantics as LibraryReconciler.
+    # Regression: a landed pack member satisfied every unit the pack was
+    # taken for, including an episode the pack did not hold.
+    test "a pack's file lands its own episode and leaves the pack's other episodes waiting" do
       %{pursuit: pursuit} = composite_pursuit()
 
       [e307, e308] =
@@ -170,21 +228,27 @@ defmodule MediaCentaur.Acquisition.Pursuits.IdentityVerifierTest do
         |> Units.for_pursuit()
         |> Enum.filter(&(&1.season_number == 3))
 
-      _pack = create_covering_target(pursuit, [e307, e308], %{release_title: "Sample.Show.S03.pack"})
+      pack =
+        create_covering_target(pursuit, [e307, e308], %{
+          status: "acquired",
+          release_title: "Sample.Show.S03.pack"
+        })
 
       assert :ok =
                IdentityVerifier.perform(
                  job(pursuit, "/watch/tv/pack/s03e07.mkv", %{
                    "season_number" => 3,
-                   "episode_number" => 7
+                   "episode_number" => 7,
+                   "episode_count" => 1
                  })
                )
 
       states = unit_states(pursuit.id)
       assert states[{3, 7}] == "satisfied"
-      assert states[{3, 8}] == "satisfied"
+      assert states[{3, 8}] == "active"
       assert states[{2, 1}] == "active"
       assert Repo.get!(Pursuit, pursuit.id).state == "active"
+      assert Repo.reload!(pack).status == "acquired"
     end
   end
 
@@ -204,7 +268,8 @@ defmodule MediaCentaur.Acquisition.Pursuits.IdentityVerifierTest do
                IdentityVerifier.perform(
                  job(pursuit, "/watch/tv/Sample.Show.S01E03.mkv", %{
                    "season_number" => 1,
-                   "episode_number" => 3
+                   "episode_number" => 3,
+                   "episode_count" => 1
                  })
                )
 
@@ -226,7 +291,8 @@ defmodule MediaCentaur.Acquisition.Pursuits.IdentityVerifierTest do
                IdentityVerifier.perform(
                  job(pursuit, "/watch/tv/Sample.Show.S01E04.mkv", %{
                    "season_number" => 1,
-                   "episode_number" => 4
+                   "episode_number" => 4,
+                   "episode_count" => 1
                  })
                )
 

@@ -93,11 +93,11 @@ defmodule MediaCentaur.Library.EpisodesTest do
 
       assert Episodes.ordered_items_by_tv_series([series.id, other.id]) == %{
                series.id => [
-                 %{id: second.id, key: EpisodeOrder.order_key(1, 2)},
-                 %{id: tenth.id, key: EpisodeOrder.order_key(1, 10)},
-                 %{id: later.id, key: EpisodeOrder.order_key(2, 1)}
+                 %{id: second.id, key: EpisodeOrder.order_key(1, 2), size: 1},
+                 %{id: tenth.id, key: EpisodeOrder.order_key(1, 10), size: 1},
+                 %{id: later.id, key: EpisodeOrder.order_key(2, 1), size: 1}
                ],
-               other.id => [%{id: elsewhere.id, key: EpisodeOrder.order_key(1, 1)}]
+               other.id => [%{id: elsewhere.id, key: EpisodeOrder.order_key(1, 1), size: 1}]
              }
     end
 
@@ -131,7 +131,7 @@ defmodule MediaCentaur.Library.EpisodesTest do
       })
 
       assert Episodes.ordered_items_by_tv_series([series.id]) == %{
-               series.id => [%{id: numbered.id, key: EpisodeOrder.order_key(1, 1)}]
+               series.id => [%{id: numbered.id, key: EpisodeOrder.order_key(1, 1), size: 1}]
              }
     end
 

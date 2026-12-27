@@ -14,6 +14,7 @@ defmodule MediaCentaur.EpisodeMapping do
       Spine,
       SpineNode,
       Models.GapFill,
+      Models.PartTitles,
       Models.Shift,
       Models.TitleMatch,
       Models.YearMatch
@@ -43,15 +44,17 @@ defmodule MediaCentaur.EpisodeMapping do
     reconciles against.
   - `Artifact` — a file with **claims** (`claimed_season/episode/title`):
     evidence, not truth.
-  - `Placement` — a proposed `artifact → {season, episode}` link.
+  - `Placement` — a proposed `artifact → position` link. A **position** is
+    an episode range, `{season, first, count}`; one episode is a range of
+    one.
   - `Interpretation` — one model's full proposal: placements + confidence
     + rationale.
 
   ## Import asks here
 
   Every TV file import brings in is placed by `Engine.place/3`: it links
-  to the episode its name claims when that episode is on the spine and
-  nothing contradicts it (its length against the runtime, a title naming
+  to the episodes its name claims (one, or every episode of a range) when
+  they are on the spine and nothing contradicts them (its length against the runtime, a title naming
   another episode), and waits in the queue otherwise
   (`Pipeline.Stages.FetchMetadata`, ADR-086). No caller links a file on
   its name alone.
@@ -119,7 +122,7 @@ defmodule MediaCentaur.EpisodeMapping do
   require MediaCentaur.Log, as: Log
   alias MediaCentaur.Format
   alias MediaCentaur.Library
-  alias MediaCentaur.EpisodeMapping.{Artifact, AwaitingFile, Engine, ShowReview, Spine}
+  alias MediaCentaur.EpisodeMapping.{Artifact, AwaitingFile, Engine, Placement, ShowReview, Spine}
   alias MediaCentaur.Parser
   alias MediaCentaur.TMDB
   alias MediaCentaur.Repo
@@ -261,15 +264,14 @@ defmodule MediaCentaur.EpisodeMapping do
     judged = for file <- files, artifact = name_linked(file, season_count), do: {file, artifact}
 
     # Files waiting unlinked are evidence for the files beside them.
+    unlinked =
+      Enum.filter(rows, &(&1.status == :pending and not MapSet.member?(linked_paths, &1.file_path)))
+
+    durations = durations_by_path(unlinked)
+
     waiting =
-      for row <- rows, row.status == :pending, not MapSet.member?(linked_paths, row.file_path) do
-        %Artifact{
-          id: row.file_path,
-          claimed_season: row.claimed_season,
-          claimed_episode: row.claimed_episode,
-          claimed_title: row.claimed_title
-        }
-      end
+      for row <- unlinked,
+          do: %{Artifact.from_awaiting(row, durations[row.file_path]) | id: row.file_path}
 
     flagged = Engine.flagged(spine, Enum.map(judged, &elem(&1, 1)) ++ waiting, season_count)
 
@@ -292,23 +294,19 @@ defmodule MediaCentaur.EpisodeMapping do
   end
 
   # The artifact of a file linked where its name puts it, or nil for a
-  # file linked anywhere else.
+  # file linked anywhere else: other episodes, or more or fewer of them.
   defp name_linked(file, season_count) do
-    parsed = Parser.parse(file.file_path)
-    claimed_season = parsed.season || Parser.implied_season(season_count)
+    artifact = file.file_path |> Parser.parse() |> Artifact.from_name(file.duration_seconds)
+    claimed_season = artifact.claimed_season || Parser.implied_season(season_count)
 
-    if {claimed_season, parsed.episode} == {file.season_number, file.episode_number} do
-      %Artifact{
-        id: file.file_path,
-        claimed_season: parsed.season,
-        claimed_episode: parsed.episode,
-        claimed_last_episode: parsed.last_episode,
-        claimed_title: parsed.episode_title,
-        claimed_year: parsed.year,
-        duration_seconds: file.duration_seconds
-      }
-    end
+    if {claimed_season, artifact.claimed_episode, Artifact.episode_count(artifact)} == position(file),
+      do: artifact
   end
+
+  # Where the library has a file now.
+  defp position(file), do: {file.season_number, file.episode_number, file.episode_count}
+
+  defp label({season, first, count}), do: Format.episode_range_label(season, first, count)
 
   defp flag(tmdb_id, file, artifact) do
     Repo.insert!(
@@ -327,7 +325,7 @@ defmodule MediaCentaur.EpisodeMapping do
     Log.info(
       :pipeline,
       "episode mapping — flagged the link of #{Path.basename(file.file_path)} " <>
-        "(#{Format.episode_label(file.season_number, file.episode_number)}) for review"
+        "(#{label(position(file))}) for review"
     )
   end
 
@@ -426,8 +424,8 @@ defmodule MediaCentaur.EpisodeMapping do
     # one being placed.
     id_by_path = Map.new(awaiting, &{&1.file_path, &1.id})
     {queued, settled} = Enum.split_with(episode_files, &Map.has_key?(id_by_path, &1.file_path))
-    present_keys = MapSet.new(settled, &{&1.season_number, &1.episode_number})
-    linked = Map.new(queued, &{id_by_path[&1.file_path], {&1.season_number, &1.episode_number}})
+    present_keys = settled |> Enum.flat_map(&Placement.covered(position(&1))) |> MapSet.new()
+    linked = Map.new(queued, &{id_by_path[&1.file_path], position(&1)})
 
     ShowReview.assemble(
       %{
@@ -470,14 +468,14 @@ defmodule MediaCentaur.EpisodeMapping do
     do: {:ok, %{linked: 0, failed: 0}}
 
   def confirm_recommended(%ShowReview{resolution: %{recommended: recommended}} = review) do
-    targets = Map.new(recommended.placements, &{&1.artifact_id, {&1.season, &1.episode}})
+    targets = Map.new(recommended.placements, &{&1.artifact_id, Placement.position(&1)})
     confirm(review, targets)
   end
 
   @doc """
   Links the chosen files to their canonical episodes and resolves their
-  awaiting records. `targets` maps an awaiting-file id to a
-  `{season, episode}` canonical node — supporting per-file override and
+  awaiting records. `targets` maps an awaiting-file id to the position it
+  goes to (`t:Placement.position/0`) — supporting per-file override and
   partial-accept (omit a file to leave it pending).
 
   A file the library already has linked (a flagged link, `rejudge/1`) is
@@ -487,26 +485,29 @@ defmodule MediaCentaur.EpisodeMapping do
   (`Library.ProgressRecords.follow_moves/1`). Chosen where it already is, it is kept and not
   flagged again.
 
-  A confirmed mapping **materializes the real TMDB episode** (creating the
-  season/episode row from the spine title when the library hadn't imported
-  it yet) and links the file — it never fabricates a phantom season. Each
+  A confirmed mapping **materializes the real TMDB episodes** (creating the
+  season row, and a row for each covered episode with the details the TMDB
+  store holds, when the library hadn't imported them yet) and links the
+  file — it never fabricates a phantom season. Each
   file is linked independently, so a single failure doesn't roll back the
   others (matching partial-accept semantics).
   """
-  @spec confirm(ShowReview.t(), %{Ecto.UUID.t() => {integer(), integer()}}) ::
+  @spec confirm(ShowReview.t(), %{Ecto.UUID.t() => Placement.position()}) ::
           {:ok, %{linked: non_neg_integer(), failed: non_neg_integer()}}
           | {:error, :series_not_in_library}
   def confirm(%ShowReview{tv_series_id: nil}, _targets), do: {:error, :series_not_in_library}
 
   def confirm(%ShowReview{} = review, targets) do
     awaiting_by_id = Map.new(review.awaiting_files, &{&1.id, &1})
-    title_by_node = Map.new(review.spine, &{{&1.season, &1.episode}, &1.title})
 
     # Where each already linked file is now. A file confirmed there is
     # kept; one confirmed elsewhere moves, and what it leaves empty is
     # removed once the whole batch has moved.
     moving =
-      for {id, node} <- targets, Map.has_key?(review.linked, id), review.linked[id] != node, do: id
+      for {id, position} <- targets,
+          Map.has_key?(review.linked, id),
+          review.linked[id] != position,
+          do: id
 
     moving_paths = for id <- moving, file = awaiting_by_id[id], do: file.file_path
     source_by_path = item_by_path(moving_paths)
@@ -514,18 +515,10 @@ defmodule MediaCentaur.EpisodeMapping do
     sole_files = sole_file_items(left_behind)
 
     results =
-      Enum.map(targets, fn {awaiting_id, {season, episode} = node} ->
-        if review.linked[awaiting_id] == node do
-          keep(awaiting_by_id[awaiting_id])
-        else
-          link_one(
-            review.tv_series_id,
-            awaiting_by_id[awaiting_id],
-            season,
-            episode,
-            title_by_node[node]
-          )
-        end
+      Enum.map(targets, fn {awaiting_id, position} ->
+        if review.linked[awaiting_id] == position,
+          do: keep(awaiting_by_id[awaiting_id]),
+          else: link_one(review, awaiting_by_id[awaiting_id], position)
       end)
 
     # Progress belongs to what was watched: a file that was its episode's
@@ -566,23 +559,23 @@ defmodule MediaCentaur.EpisodeMapping do
     end
   end
 
-  defp link_one(_tv_series_id, nil, season, episode, _title) do
+  defp link_one(_review, nil, position) do
     Log.warning(
       :pipeline,
-      "episode mapping — no awaiting file for #{Format.episode_label(season, episode)}; skipped"
+      "episode mapping — no awaiting file for #{label(position)}; skipped"
     )
 
     :error
   end
 
-  defp link_one(tv_series_id, %AwaitingFile{} = file, season, episode_number, title) do
-    with {:ok, episode} <- ensure_episode(tv_series_id, season, episode_number, title),
-         {:ok, playable_item_id} <- ensure_episode_playable_item(episode),
+  defp link_one(review, %AwaitingFile{} = file, {_season, _first, count} = position) do
+    with {:ok, first_episode} <- ensure_episodes(review, position),
+         {:ok, playable_item} <- Library.PlayableItems.find_or_create_for_range(first_episode, count),
          {:ok, _watched} <-
            Library.Files.link(%{
              file_path: file.file_path,
              media_dir: file.media_dir,
-             playable_item_id: playable_item_id
+             playable_item_id: playable_item.id
            }),
          {:ok, _deleted} <- file |> Repo.delete() |> broadcast() do
       :ok
@@ -591,48 +584,43 @@ defmodule MediaCentaur.EpisodeMapping do
         Log.warning(
           :pipeline,
           "episode mapping — could not link #{Path.basename(file.file_path)} as " <>
-            "#{Format.episode_label(season, episode_number)}: #{inspect(reason)}"
+            "#{label(position)}: #{inspect(reason)}"
         )
 
         :error
     end
   end
 
-  defp ensure_episode(tv_series_id, season_number, episode_number, title) do
+  # A row for every episode of the position, with the details the stored
+  # season gives it. Returns the first.
+  defp ensure_episodes(review, {season_number, first, count}) do
+    payload =
+      case TMDB.Store.get_season(review.tmdb_id, season_number) do
+        %{payload: %{} = payload} -> payload
+        _not_stored -> %{}
+      end
+
     with {:ok, season} <-
            Library.Seasons.find_or_create(%{
-             tv_series_id: tv_series_id,
+             tv_series_id: review.tv_series_id,
              season_number: season_number,
-             name: "Season #{season_number}"
-           }) do
-      case Library.Episodes.find_by_season_episode(tv_series_id, season_number, episode_number) do
-        nil ->
-          Library.Episodes.create(%{
-            season_id: season.id,
-            episode_number: episode_number,
-            name: title
-          })
-
-        episode ->
-          {:ok, episode}
-      end
+             name: "Season #{season_number}",
+             episode_list: TMDB.Mapper.episode_list(payload)
+           }),
+         {:ok, first_episode} <- ensure_episode(season, payload, first) do
+      Enum.reduce_while((first + 1)..(first + count - 1)//1, {:ok, first_episode}, fn number, result ->
+        case ensure_episode(season, payload, number) do
+          {:ok, _episode} -> {:cont, result}
+          {:error, _reason} = error -> {:halt, error}
+        end
+      end)
     end
   end
 
-  defp ensure_episode_playable_item(episode) do
-    case Library.PlayableItems.create(%{
-           container_type: :episode,
-           container_id: episode.id,
-           position: episode.episode_number || 1
-         }) do
-      {:ok, item} ->
-        {:ok, item.id}
-
-      {:error, %Ecto.Changeset{}} ->
-        case Library.PlayableItems.list_for(:episode, episode.id) do
-          [item | _] -> {:ok, item.id}
-          [] -> {:error, :playable_item_missing}
-        end
-    end
+  defp ensure_episode(season, payload, number) do
+    payload
+    |> TMDB.Mapper.episode_attrs(number)
+    |> Map.put(:season_id, season.id)
+    |> Library.Episodes.find_or_create()
   end
 end

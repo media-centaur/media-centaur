@@ -11,10 +11,10 @@ defmodule MediaCentaur.Acquisition.Pursuits.Watcher do
     2. Reconciles pursuits whose file already landed, and prunes the corpus.
 
   A job carrying a `pursuit_id` is the pass that one pursuit is owed
-  outside the schedule: step 1 for its units alone. `Observations`
+  outside the schedule: step 1 for its units alone. `save_owing_pass/2`
   enqueues it with a fact that has no window to wait out: the release has
-  failed, and waiting for the next scheduled tick would only delay its
-  replacement.
+  failed (`Observations`, `LibraryReconciler`), and waiting for the next
+  scheduled tick would only delay its replacement.
 
   It *decides*; it does not *observe*. Observation runs on the download
   client's clock in `Pursuits.QueueListener` — every 10–30 s rather than every
@@ -41,7 +41,26 @@ defmodule MediaCentaur.Acquisition.Pursuits.Watcher do
     RequestDecision
   }
 
+  alias MediaCentaur.Acquisition.Target
   alias MediaCentaur.Features
+  alias MediaCentaur.Repo
+
+  @doc """
+  Saves a fact about a target that has no window to wait out, together
+  with the pass its pursuit is owed for it (ADR-077): the scheduled tick is
+  up to 15 minutes away. Returns the saved target.
+  """
+  @spec save_owing_pass(Ecto.Changeset.t(), Ecto.UUID.t()) :: Target.t()
+  def save_owing_pass(%Ecto.Changeset{} = changeset, pursuit_id) when is_binary(pursuit_id) do
+    {:ok, target} =
+      Repo.transaction(fn ->
+        target = Repo.update!(changeset)
+        {:ok, _job} = Oban.insert(new(%{"pursuit_id" => pursuit_id}))
+        target
+      end)
+
+    target
+  end
 
   # Cron is fixed at boot, so the job asks the flag (ADR-081): while the
   # downloads feature is off the queue is not polled, and a policy pass

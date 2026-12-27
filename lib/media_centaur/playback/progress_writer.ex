@@ -232,39 +232,21 @@ defmodule MediaCentaur.Playback.ProgressWriter do
 
   defp resolve_playable_item_id(entry, nil), do: resolve_or_create_playable_item_id(entry)
 
-  # Resolves the canonical PlayableItem for the entry's playable without
+  # Resolves the item that plays the entry's leaf (for an episode inside
+  # another item's range, the covering item) without
   # writing any WatchProgress row — that's the Progress worker's job.
-  defp resolve_or_create_playable_item_id(%Entry{movie_id: movie_id}) when not is_nil(movie_id) do
-    position =
-      case Library.Containers.fetch(:movie, movie_id) do
-        {:ok, %{position: pos}} when is_integer(pos) -> pos
-        _ -> 1
-      end
+  defp resolve_or_create_playable_item_id(%Entry{movie_id: movie_id}) when not is_nil(movie_id),
+    do: leaf_playable_item_id(:movie, movie_id)
 
-    case Library.PlayableItems.find_or_create(:movie, movie_id, position) do
-      {:ok, %{id: id}} -> {:ok, id}
-      other -> other
-    end
-  end
+  defp resolve_or_create_playable_item_id(%Entry{episode_id: episode_id}) when not is_nil(episode_id),
+    do: leaf_playable_item_id(:episode, episode_id)
 
-  defp resolve_or_create_playable_item_id(%Entry{episode_id: episode_id}) when not is_nil(episode_id) do
-    position =
-      case Library.Episodes.fetch(episode_id) do
-        {:ok, %{episode_number: n}} when is_integer(n) -> n
-        _ -> 1
-      end
+  defp resolve_or_create_playable_item_id(%Entry{video_object_id: video_object_id})
+       when not is_nil(video_object_id), do: leaf_playable_item_id(:video_object, video_object_id)
 
-    case Library.PlayableItems.find_or_create(:episode, episode_id, position) do
-      {:ok, %{id: id}} -> {:ok, id}
-      other -> other
-    end
-  end
-
-  defp resolve_or_create_playable_item_id(%Entry{video_object_id: vo_id}) when not is_nil(vo_id) do
-    case Library.PlayableItems.find_or_create(:video_object, vo_id, 1) do
-      {:ok, %{id: id}} -> {:ok, id}
-      other -> other
-    end
+  defp leaf_playable_item_id(container_type, container_id) do
+    with {:ok, %{id: id}} <- Library.PlayableItems.find_or_create_for_leaf(container_type, container_id),
+         do: {:ok, id}
   end
 
   # The session judged the finish and holds the item in its completed

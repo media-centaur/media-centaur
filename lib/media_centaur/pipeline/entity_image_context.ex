@@ -17,6 +17,7 @@ defmodule MediaCentaur.Pipeline.EntityImageContext do
 
   alias MediaCentaur.Library
   alias MediaCentaur.Library.Episode
+  alias MediaCentaur.Library.EpisodeCoverage
   alias MediaCentaur.Library.Movie
   alias MediaCentaur.Library.PlayableItem
   alias MediaCentaur.Library.Season
@@ -69,7 +70,7 @@ defmodule MediaCentaur.Pipeline.EntityImageContext do
 
   # -- media_dir lookup ----------------------------------------------------
   #
-  #   :episode      — PlayableItem(:episode, container_id=episode_id)
+  #   :episode      — the items that cover it (`EpisodeCoverage`)
   #   :movie /      — PlayableItem(:movie | :video_object,
   #   :video_object   container_id=entity_id)
   #   :tv_series    — through seasons → episodes → playable_items
@@ -81,9 +82,9 @@ defmodule MediaCentaur.Pipeline.EntityImageContext do
     direct =
       Repo.one(
         from(wf in WatchedFile,
-          join: pi in PlayableItem,
-          on: pi.id == wf.playable_item_id and pi.container_type == :episode,
-          where: pi.container_id == ^episode_id and not is_nil(wf.media_dir),
+          join: coverage in EpisodeCoverage,
+          on: coverage.playable_item_id == wf.playable_item_id,
+          where: coverage.episode_id == ^episode_id and not is_nil(wf.media_dir),
           select: wf.media_dir,
           limit: 1
         )

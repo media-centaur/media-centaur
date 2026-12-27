@@ -84,6 +84,7 @@ defmodule MediaCentaurWeb.Components.DetailPanel do
     only: [format_type: 1, format_human_duration: 1, seasons_label: 1]
 
   alias MediaCentaur.Format
+  alias MediaCentaur.Library.TitleProgress
   alias MediaCentaur.Settings.Preferences.PlanningMode
   alias MediaCentaur.Social.Person
   alias MediaCentaurWeb.Components.CinematicShell
@@ -123,7 +124,6 @@ defmodule MediaCentaurWeb.Components.DetailPanel do
   alias MediaCentaurWeb.Live.ArmGesture
   alias MediaCentaurWeb.TitleRef
   alias MediaCentaurWeb.ViewModel.CollectionDetail
-  alias MediaCentaurWeb.ViewModel.EpisodeRow
   alias MediaCentaurWeb.ViewModel.Orientation
   alias MediaCentaurWeb.ViewModel.SeriesDetail
 
@@ -208,7 +208,7 @@ defmodule MediaCentaurWeb.Components.DetailPanel do
       |> assign(:finish, Logic.finish_prompt(detail, assigns.finished_id, assigns.today))
       |> assign(:seasons, seasons(half.entry))
       |> assign(:movies, movies(half.entry))
-      |> assign(:resume_episode_key, resume_episode_key(half.entry))
+      |> assign(:next_item_id, next_item_id(half.entry))
       |> assign(:extra_progress_by_id, index_extra_progress(half.entity))
       |> assign(:autoscroll_resume?, autoscroll_resume?(orientation))
       |> assign(
@@ -411,7 +411,7 @@ defmodule MediaCentaurWeb.Components.DetailPanel do
                 entity={@subject}
                 cast_filter={@state.cast_filter}
                 cast_limit={@state.cast_limit}
-                resume_episode_key={@resume_episode_key}
+                next_item_id={@next_item_id}
                 filter_in_header?={@cast_filter_in_header?}
               />
             </div>
@@ -1078,22 +1078,8 @@ defmodule MediaCentaurWeb.Components.DetailPanel do
 
   defp index_extra_progress(_), do: %{}
 
-  # --- The next episode (Cast view) ---
-
-  # `{season_number, episode_number}` of the series' next episode, whose
-  # cast the Cast view leads with; nil for any other entry and for a
-  # complete series.
-  defp resume_episode_key(%SeriesDetail{seasons: seasons}) do
-    Enum.find_value(seasons, fn season ->
-      Enum.find_value(season.items, fn
-        %EpisodeRow.Library{is_resume_target: true, episode: episode} ->
-          {season.season_number, episode.episode_number}
-
-        _other ->
-          nil
-      end)
-    end)
-  end
-
-  defp resume_episode_key(_entry), do: nil
+  # The title progress's next item, whose cast the Cast view leads with;
+  # nil when there is none (a complete title).
+  defp next_item_id(%{title_progress: %TitleProgress{next: %{item_id: id}}}), do: id
+  defp next_item_id(_entry), do: nil
 end

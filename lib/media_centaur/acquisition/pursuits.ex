@@ -673,9 +673,11 @@ defmodule MediaCentaur.Acquisition.Pursuits do
   @doc """
   Returns active pursuits with a unit covering the given landing.
 
-  Accepts `%{tmdb_id, tmdb_type}` and optional `:season_number` /
-  `:episode_number`. A TV pursuit matches when one of its units names
-  that episode, or has no scope of its own (a series-level unit stands
+  Accepts `%{tmdb_id, tmdb_type}`, optionally with `:season_number`, and
+  with the episode range the landed file covers as `:episode_number` (its
+  first) and `:episode_count`. A TV pursuit matches when one of its units
+  names an episode of the range, or has no scope of its own (a
+  series-level unit stands
   for every episode; a season-level unit for every episode of its
   season). A nil part on the landing is a wildcard. Movie pursuits match
   by `tmdb_id` alone.
@@ -695,13 +697,13 @@ defmodule MediaCentaur.Acquisition.Pursuits do
 
   def find_active_for_target(%{tmdb_id: tmdb_id, tmdb_type: "tv"} = target) when is_binary(tmdb_id) do
     season = Map.get(target, :season_number)
-    episode = Map.get(target, :episode_number)
+    episodes = landed_episodes(target)
 
     Pursuit
     |> join(:inner, [p], u in Unit, on: u.pursuit_id == p.id)
     |> where([p, u], p.state == "active" and p.recipe_type == "tmdb")
     |> where([p, u], p.tmdb_id == ^tmdb_id and p.tmdb_type == "tv")
-    |> where([p, u], ^unit_covers(season, episode))
+    |> where([p, u], ^unit_covers(season, episodes))
     |> distinct(true)
     |> Repo.all()
   end
@@ -710,11 +712,11 @@ defmodule MediaCentaur.Acquisition.Pursuits do
 
   # A nil part on either side is a wildcard: a unit without a season
   # stands for the series, one without an episode for its season.
-  defp unit_covers(season, episode) do
+  defp unit_covers(season, episodes) do
     dynamic(
       [p, u],
       is_nil(u.season_number) or
-        (^season_part(season) and (is_nil(u.episode_number) or ^episode_part(episode)))
+        (^season_part(season) and (is_nil(u.episode_number) or ^episode_part(episodes)))
     )
   end
 
@@ -722,7 +724,20 @@ defmodule MediaCentaur.Acquisition.Pursuits do
   defp season_part(season), do: dynamic([p, u], u.season_number == ^season)
 
   defp episode_part(nil), do: dynamic(true)
-  defp episode_part(episode), do: dynamic([p, u], u.episode_number == ^episode)
+
+  defp episode_part(first..last//1),
+    do: dynamic([p, u], u.episode_number >= ^first and u.episode_number <= ^last)
+
+  @doc """
+  The episode numbers a landing names, as a range, or `nil` when it names
+  none (a season-only landing). A landing that names an episode always
+  states the count.
+  """
+  @spec landed_episodes(map()) :: Range.t() | nil
+  def landed_episodes(%{episode_number: first, episode_count: count})
+      when is_integer(first) and is_integer(count), do: first..(first + count - 1)//1
+
+  def landed_episodes(landing) when not is_map_key(landing, :episode_number), do: nil
 
   @doc """
   Returns the target the pursuit's lead unit is currently chasing, if

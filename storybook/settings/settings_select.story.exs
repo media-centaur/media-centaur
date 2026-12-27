@@ -50,6 +50,35 @@ defmodule MediaCentaurWeb.Storybook.Settings.SettingsSelect do
           aria_label: "Episode",
           class: "w-full"
         }
+      },
+      %Variation{
+        id: :disabled,
+        description: "Nothing to choose from yet: another field decides what this one offers.",
+        attributes: %{
+          name: "through",
+          options: [{"", "Only this episode"}],
+          selected: "",
+          disabled: true,
+          aria_label: "Last episode in the file"
+        }
+      },
+      %VariationGroup{
+        id: :nav,
+        description:
+          "What the cursor sees: an item of its own, or one of a row's controls, reached with RIGHT (an Episode mapping row).",
+        variations:
+          for nav <- [:item, :sub_item] do
+            %Variation{
+              id: nav,
+              attributes: %{
+                name: "follow",
+                options: @follow,
+                selected: "added",
+                aria_label: "Who to follow",
+                nav: nav
+              }
+            }
+          end
       }
     ]
   end

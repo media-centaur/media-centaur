@@ -124,15 +124,15 @@ A match has two parts: the **identity** (TMDB type and id) and, for a TV file, t
 
 | The file | Outcome |
 |---|---|
-| claims an episode TMDB lists, and nothing contradicts it | placed there. A file that could not be probed, or an episode with no runtime, has nothing to contradict it |
+| claims an episode TMDB lists, or an episode range (`S01E05-06`, `Parser.episode_range/1`) whose every episode TMDB lists, and nothing contradicts it | placed there, a range on all of its episodes. A file that could not be probed, or an episode with no runtime, has nothing to contradict it |
 | claims an episode TMDB lists, but runs under 60% or over 150% of its runtime (for a name with an episode range, `S01E05-06`, of the runtimes of the episodes it covers together), or carries the title of a different episode | **parked** in the episode-mapping queue (`EpisodeMapping.divert/1`) with its claims; the library creates the series and links nothing |
-| claims no season, no episode, a season TMDB does not list, or a number past the season's list | **parked**, as above |
+| claims no season, no episode, a season TMDB does not list, or a number past the season's list, the end of a range included | **parked**, as above |
 | claims an episode number, no season, on a one-season show | season 1 is implied (`Parser.implied_season/1`), then judged as above; parked claiming no season when it does not link |
 | is a bonus feature | no position — it belongs to the series |
 
 The season is fetched fresh from TMDB for an episode the library does not have. When that fetch fails, the show's own episode count still refuses a number past the season's end; with no count either, the file links on its name.
 
-`EpisodeMapping` decides a parked file's position: its engine proposes placements from the claims (`GapFill` by order, `TitleMatch` by episode title, `YearMatch` by the year a yearly special is named for), never one the file's length contradicts, and a person confirms them at `/episode-mapping`. The page says why each file waits from the same `place/3` verdict.
+`EpisodeMapping` decides a parked file's position: its engine proposes placements from the claims (`GapFill` by order, `TitleMatch` by episode title, `YearMatch` by the year a yearly special is named for, `PartTitles` a file as long as the marked parts of one episode on all of them), never one the file's length contradicts, and a person confirms them at `/episode-mapping`. The page says why each file waits from the same `place/3` verdict.
 
 A link import made is judged again as the rest of a show arrives (`EpisodeMapping.rejudge/1`, after every link or park for that show and for the whole library at boot, from the seasons the TMDB store holds). Only a link the file's name made is judged. One that does not hold up gets a pending queue row while the file stays linked: its own length or title contradicts it, its season has no such episode, or the season read whole is a release numbered ahead of or behind the list (`Models.Shift`). Confirming moves the file and removes an episode the move leaves empty (`Library.Deletion.prune_emptied_episodes/1`); dismissing keeps the link and stops the question.
 

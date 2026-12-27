@@ -3,7 +3,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.LibraryReconcilerTest do
 
   import MediaCentaur.TestFactory
 
-  alias MediaCentaur.Acquisition.Pursuits.{Event, LibraryReconciler, Pursuit}
+  alias MediaCentaur.Acquisition.Pursuits.{Event, LibraryReconciler, Pursuit, Units, Watcher}
 
   defp insert_active_pursuit(overrides) do
     {pursuit, _target} =
@@ -72,6 +72,29 @@ defmodule MediaCentaur.Acquisition.Pursuits.LibraryReconcilerTest do
 
       assert :ok = LibraryReconciler.reconcile_active()
 
+      assert Repo.get!(Pursuit, pursuit.id).state == "satisfied"
+    end
+
+    test "satisfies a pursuit whose episode sits inside another file's range" do
+      tv_series = create_tv_series(%{name: "Sample Show", tmdb_id: "889"})
+      season = create_season(%{tv_series_id: tv_series.id, season_number: 1})
+      item = create_range_item(create_episode(%{season_id: season.id, episode_number: 4}), 2)
+
+      create_linked_file(%{
+        playable_item_id: item.id,
+        file_path: "/library/Sample.Show.S01E04-E05.mkv"
+      })
+
+      pursuit =
+        insert_active_pursuit(%{
+          tmdb_id: "889",
+          tmdb_type: "tv",
+          title: "Sample Show",
+          season_number: 1,
+          episode_number: 5
+        })
+
+      assert :ok = LibraryReconciler.reconcile_active()
       assert Repo.get!(Pursuit, pursuit.id).state == "satisfied"
     end
 
@@ -496,6 +519,166 @@ defmodule MediaCentaur.Acquisition.Pursuits.LibraryReconcilerTest do
       satisfied_events = Enum.filter(pursuit_events(pursuit.id), &(&1.kind == "pursuit_satisfied"))
 
       assert length(satisfied_events) == 1
+    end
+  end
+
+  describe "reconcile_active/0 — a season pack" do
+    @release "Sample.Show.S01.1080p.WEB-DL-GROUP"
+
+    # A pack taken for episodes 1 to `count` of season 1, with one file per
+    # entry of `on_disk` in its folder under a media directory, those in
+    # `in_library` linked to their episodes.
+    defp pack(tmp_dir, opts) do
+      count = Keyword.get(opts, :count, 3)
+      register_media_dir(tmp_dir)
+      folder = Path.join(tmp_dir, @release)
+      File.mkdir_p!(folder)
+
+      tv_series = create_tv_series(%{name: "Sample Show", tmdb_id: "4242"})
+      season = create_season(%{tv_series_id: tv_series.id, season_number: 1})
+
+      for episode <- Keyword.fetch!(opts, :on_disk) do
+        File.write!(episode_path(folder, episode), "video")
+      end
+
+      for episode <- Keyword.fetch!(opts, :in_library) do
+        create_episode(%{
+          season_id: season.id,
+          episode_number: episode,
+          content_url: episode_path(folder, episode)
+        })
+      end
+
+      pursuit =
+        create_pursuit(%{
+          tmdb_id: "4242",
+          tmdb_type: "tv",
+          title: "Sample Show",
+          season_number: 1,
+          episode_number: 1
+        })
+
+      others =
+        for episode <- 2..count//1 do
+          create_pursuit_unit(pursuit, %{
+            season_number: 1,
+            episode_number: episode,
+            position: episode - 1
+          })
+        end
+
+      target =
+        create_covering_target(pursuit, [Units.lead(pursuit.id) | others], %{
+          status: "acquired",
+          release_title: @release,
+          last_queue_state: Keyword.get(opts, :queue_state, "completed")
+        })
+
+      {pursuit, target}
+    end
+
+    defp episode_path(folder, episode),
+      do: Path.join(folder, "Sample.Show.S01E#{String.pad_leading("#{episode}", 2, "0")}.mkv")
+
+    defp unit_states(pursuit) do
+      pursuit.id |> Units.for_pursuit() |> Map.new(&{&1.episode_number, &1.state})
+    end
+
+    defp owed_passes(pursuit) do
+      import Ecto.Query
+
+      Repo.all(
+        from j in Oban.Job,
+          where:
+            j.worker == "MediaCentaur.Acquisition.Pursuits.Watcher" and
+              j.args["pursuit_id"] == ^pursuit.id
+      )
+    end
+
+    # Regression: the first file of a pack marked every episode the pack was
+    # taken for landed, including one the pack did not hold.
+    @tag :tmp_dir
+    test "lands the episodes whose files are in the library and leaves the others waiting", %{
+      tmp_dir: tmp_dir
+    } do
+      {pursuit, target} = pack(tmp_dir, on_disk: [1, 2, 3], in_library: [1, 2])
+
+      assert :ok = LibraryReconciler.reconcile_active()
+
+      assert unit_states(pursuit) == %{1 => "satisfied", 2 => "satisfied", 3 => "active"}
+      assert Repo.get!(Pursuit, pursuit.id).state == "active"
+
+      # Episode 3's file is on disk and not imported yet: no verdict.
+      assert %{status: "acquired", failure_reason: nil} = Repo.reload!(target)
+      assert owed_passes(pursuit) == []
+    end
+
+    @tag :tmp_dir
+    test "a finished download with every file in the library has failed for the episode it lacks",
+         %{tmp_dir: tmp_dir} do
+      {pursuit, target} = pack(tmp_dir, on_disk: [1, 2], in_library: [1, 2])
+
+      assert :ok = LibraryReconciler.reconcile_active()
+
+      assert unit_states(pursuit) == %{1 => "satisfied", 2 => "satisfied", 3 => "active"}
+      assert Repo.reload!(target).failure_reason == "The download finished without S01E03."
+      assert [_pass] = owed_passes(pursuit)
+    end
+
+    @tag :tmp_dir
+    test "the pass it owes replaces the lacking episode alone and leaves the download at the client",
+         %{tmp_dir: tmp_dir} do
+      MediaCentaur.DownloadClientStubs.setup_qbittorrent_client()
+      MediaCentaur.DownloadClientStubs.forward_deletes_to(self())
+      {pursuit, target} = pack(tmp_dir, on_disk: [1, 2], in_library: [1, 2])
+      force_attrs(target, torrent_hash: "deadbeef00deadbeef00deadbeef00deadbeef00")
+
+      assert :ok = LibraryReconciler.reconcile_active()
+      assert :ok = Watcher.perform(%Oban.Job{args: %{"pursuit_id" => pursuit.id}})
+
+      assert %{status: "failed", cancelled_reason: "download_failed"} = Repo.reload!(target)
+      assert unit_states(pursuit) == %{1 => "satisfied", 2 => "satisfied", 3 => "active"}
+
+      third = Enum.find(Units.for_pursuit(pursuit.id), &(&1.episode_number == 3))
+      assert third.current_target_id != target.id
+      assert Units.current_target(third).status == "seeking"
+
+      assert Repo.get!(Pursuit, pursuit.id).state == "active"
+      refute_receive {:qbit_delete, _params}, 50
+    end
+
+    @tag :tmp_dir
+    test "names every episode the download lacks, once", %{tmp_dir: tmp_dir} do
+      {pursuit, target} = pack(tmp_dir, count: 4, on_disk: [1], in_library: [1])
+
+      assert :ok = LibraryReconciler.reconcile_active()
+      assert :ok = LibraryReconciler.reconcile_active()
+
+      assert Repo.reload!(target).failure_reason ==
+               "The download finished without S01E02, S01E03 and S01E04."
+
+      assert [_pass] = owed_passes(pursuit)
+    end
+
+    @tag :tmp_dir
+    test "a download the client has not reported complete gets no verdict", %{tmp_dir: tmp_dir} do
+      {pursuit, target} = pack(tmp_dir, on_disk: [1, 2], in_library: [1, 2], queue_state: "downloading")
+
+      assert :ok = LibraryReconciler.reconcile_active()
+
+      assert unit_states(pursuit)[3] == "active"
+      assert Repo.reload!(target).failure_reason == nil
+      assert owed_passes(pursuit) == []
+    end
+
+    @tag :tmp_dir
+    test "a download with no file in the library yet gets no verdict", %{tmp_dir: tmp_dir} do
+      {pursuit, target} = pack(tmp_dir, on_disk: [1, 2], in_library: [])
+
+      assert :ok = LibraryReconciler.reconcile_active()
+
+      assert Repo.reload!(target).failure_reason == nil
+      assert owed_passes(pursuit) == []
     end
   end
 end
