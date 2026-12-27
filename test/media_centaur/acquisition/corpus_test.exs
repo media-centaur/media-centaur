@@ -105,6 +105,42 @@ defmodule MediaCentaur.Acquisition.CorpusTest do
     end
   end
 
+  describe "search_again/1 — the searches that hold a release" do
+    test "searches live every key that holds the guid, fresh or not" do
+      test_pid = self()
+
+      Req.Test.stub(:prowlarr, fn conn ->
+        case {conn.method, conn.request_path} do
+          {"GET", "/api/v1/search"} ->
+            query = URI.decode_query(conn.query_string)
+            send(test_pid, {:live_search, query["query"]})
+            Req.Test.json(conn, [])
+
+          _other ->
+            Req.Test.json(conn, [])
+        end
+      end)
+
+      held = %SearchResult{title: "Sample.Show.S01.1080p.WEB-DL", guid: "held", indexer_id: 1}
+      other = %SearchResult{title: "Sample.Show.S02.1080p.WEB-DL", guid: "other", indexer_id: 1}
+      Corpus.record!("Sample Show S01", [categories: :tv], [held])
+      Corpus.record!("Sample Show", [categories: :tv], [held, other])
+      Corpus.record!("Sample Show S02", [categories: :tv], [other])
+
+      assert :ok = Corpus.search_again("held")
+
+      assert_received {:live_search, "Sample Show S01"}
+      assert_received {:live_search, "Sample Show"}
+      refute_received {:live_search, "Sample Show S02"}
+    end
+
+    test "a guid no search holds has nothing to search" do
+      Req.Test.stub(:prowlarr, fn _conn -> flunk("nothing holds the guid") end)
+
+      assert :ok = Corpus.search_again("unknown")
+    end
+  end
+
   describe "fresh?/2" do
     test "false for a never-searched term" do
       refute Corpus.fresh?("Never Searched", [])

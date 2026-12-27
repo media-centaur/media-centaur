@@ -109,6 +109,27 @@ defmodule MediaCentaur.Acquisition.Pursuits.PolicyTest do
     end
   end
 
+  describe "evaluate/1 — a hand-off the client never took" do
+    defp never_taken(status),
+      do: %{current_target: %Target{status: status, handoff_missed_at: ~U[2026-04-09 00:00:00Z]}}
+
+    test "fails the target as never taken" do
+      assert Policy.evaluate(build_snapshot(%{}, never_taken("acquired"))) ==
+               {:fail_target, :never_taken}
+    end
+
+    test "a unit waiting for a pick does not hide it" do
+      snapshot =
+        build_snapshot(%{awaiting_decision_at: ~U[2026-04-09 00:00:00Z]}, never_taken("acquired"))
+
+      assert Policy.evaluate(snapshot) == {:fail_target, :never_taken}
+    end
+
+    test "a target that has already ended is not failed again" do
+      assert Policy.evaluate(build_snapshot(%{}, never_taken("failed"))) == :no_action
+    end
+  end
+
   describe "evaluate/1 — the limit" do
     # Regression: any unit whose count had reached the limit was given up on
     # the next tick, so its fourth release was dropped while downloading.
@@ -137,6 +158,22 @@ defmodule MediaCentaur.Acquisition.Pursuits.PolicyTest do
     # than the releases, and replacing would run through every release.
     test "two refused grabs in a row end the unit" do
       assert next([tried_release_guids: ~w(a b)], ["grab_refused", "grab_refused"]) == :give_up
+    end
+
+    test "one grab the client never took is that release's failure" do
+      assert next([tried_release_guids: ~w(a b)], ["never_taken", "download_failed"]) == :replace
+    end
+
+    # A hand-off fails when Prowlarr refuses it or the client never takes
+    # it. Two in a row, of either kind, say the trouble is not the releases.
+    test "two failed hand-offs in a row end the unit, refused or never taken" do
+      for outcomes <- [
+            ~w(never_taken never_taken),
+            ~w(never_taken grab_refused),
+            ~w(grab_refused never_taken)
+          ] do
+        assert next([tried_release_guids: ~w(a b)], outcomes) == :give_up
+      end
     end
 
     test "a unit waiting for a pick keeps waiting, whatever failed" do

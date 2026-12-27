@@ -132,7 +132,7 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
   # evidence reads the corpus the way it was filled.
   defp evidence_terms(%Plan{} = plan, gap_units) do
     wanted = Enum.map(gap_units, &{&1.season_number, &1.episode_number})
-    SearchOrder.terms(plan, wanted, fit_prefs(plan))
+    plan |> MatchCriteria.from() |> SearchOrder.terms(wanted, fit_prefs(plan))
   end
 
   # One unit's terms in search order — the picker's term universe and
@@ -140,7 +140,8 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
   defp unit_terms(%Plan{} = plan, %PlanUnit{} = unit),
     do: SearchOrder.terms_for_unit(plan, unit, fit_prefs(plan))
 
-  defp fit_prefs(%Plan{} = plan), do: SearchOrder.fit_prefs(plan, AutoGrabSettings.load())
+  defp fit_prefs(%Plan{} = plan),
+    do: plan |> MatchCriteria.from() |> SearchOrder.fit_prefs(AutoGrabSettings.load())
 
   # Each raw candidate carries the FIRST gate it fails, mirroring the
   # run's order. A candidate failing no gate is one the planner had and

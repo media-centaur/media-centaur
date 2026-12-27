@@ -478,8 +478,9 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatusTest do
         )
 
       assert action.verb == "Not at your client"
+      assert action.description == "Your download client never took it."
       assert action.severity == :warning
-      assert next.description =~ "different release"
+      assert next.description == "A different release will be tried automatically."
       assert :request_decision in actions
     end
 
@@ -783,6 +784,9 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatusTest do
 
       assert gave_up_for.("grab_refused", ~w(a b)) ==
                "Prowlarr refused the last two releases, so the indexer may be limiting grabs."
+
+      assert gave_up_for.("never_taken", ~w(a b)) ==
+               "Your download client did not take the last two releases."
 
       {cancelled, _, _} = derive(pursuit(:cancelled), unit(%{state: "cancelled"}), nil, nil)
       assert cancelled.description == "This download was cancelled."

@@ -123,6 +123,9 @@ defmodule MediaCentaur.Acquisition.Target do
     # detect transitions across ticks. All three are written solely by
     # `Pursuits.Observations`.
     field :first_seen_in_queue_at, :utc_datetime
+    # When the client answered, after the hand-off window, without ever
+    # having shown the release: it never took it. Write-once.
+    field :handoff_missed_at, :utc_datetime
     field :last_queue_state, :string
     field :last_queue_health, :string
     # Open observation windows feeding `Pursuits.Policy`: set on the first
@@ -211,6 +214,19 @@ defmodule MediaCentaur.Acquisition.Target do
       when is_binary(reason), do: put_change(changeset, :failure_reason, reason)
 
   def failure_changeset(%Ecto.Changeset{} = changeset, _reason), do: changeset
+
+  @doc """
+  Records that the download client never took the release: it answered at
+  `now` without it, and has never shown it. Write-once, and only for a
+  handed-off release the app is still waiting on; otherwise unchanged.
+  """
+  @spec handoff_missed_changeset(t(), DateTime.t()) :: Ecto.Changeset.t()
+  def handoff_missed_changeset(
+        %__MODULE__{status: "acquired", first_seen_in_queue_at: nil, handoff_missed_at: nil} = target,
+        %DateTime{} = now
+      ), do: change(target, handoff_missed_at: now)
+
+  def handoff_missed_changeset(%__MODULE__{} = target, %DateTime{}), do: change(target)
 
   @doc """
   Opens, holds or clears the observation windows `Pursuits.Policy` decides on,

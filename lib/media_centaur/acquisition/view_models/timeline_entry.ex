@@ -114,6 +114,9 @@ defmodule MediaCentaur.Acquisition.ViewModels.TimelineEntry do
   defp summary_for("pursuit_exhausted", %{"reason" => "grab_refused"}),
     do: "Gave up — Prowlarr refused two releases in a row"
 
+  defp summary_for("pursuit_exhausted", %{"reason" => "never_taken"}),
+    do: "Gave up — your download client did not take two releases in a row"
+
   # Before 2026-12-26 a unit stopped at a limit of four releases.
   defp summary_for("pursuit_exhausted", %{"reason" => "max_attempts"}),
     do: "Gave up — four releases failed"
@@ -137,9 +140,11 @@ defmodule MediaCentaur.Acquisition.ViewModels.TimelineEntry do
   # so a future reason — and the historical ones — never render raw.
   @download_failed CancelReasons.download_failed()
   @zero_seeders CancelReasons.zero_seeders()
+  @never_taken CancelReasons.never_taken()
 
   defp cancel_reason_phrase(@download_failed), do: "download failed"
   defp cancel_reason_phrase(@zero_seeders), do: "no seeders"
+  defp cancel_reason_phrase(@never_taken), do: "your download client never took it"
   defp cancel_reason_phrase(reason), do: String.replace(reason, "_", " ")
 
   # The client slug the event payload carries → the name the queue shows

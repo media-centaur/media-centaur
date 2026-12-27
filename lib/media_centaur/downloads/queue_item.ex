@@ -44,9 +44,11 @@ defmodule MediaCentaur.Downloads.QueueItem do
     :progress,
     :timeleft,
     :health,
-    # Terminal failure detail from the client (SABnzbd's `fail_message`,
-    # e.g. "Repair failed, not enough repair blocks"). Nil for torrents —
-    # qBittorrent expresses failure only as a state.
+    # Set when the client declared the download failed, with its words
+    # (SABnzbd's `fail_message`, e.g. "Repair failed, not enough repair
+    # blocks"). SABnzbd's `Failed` is a declaration with or without words,
+    # so a blank one gets ours. Nil for torrents — qBittorrent expresses
+    # failure only as a state, which can also mean files a person moved.
     :failure_message,
     # On-disk path the download lands at (qBittorrent's `content_path`):
     # the file for a single-file torrent, the folder for a multi-file one.
@@ -162,8 +164,12 @@ defmodule MediaCentaur.Downloads.QueueItem do
   Non-terminal post-processing phases (`Verifying`/`Repairing`/
   `Extracting`) map to their own states so the UI can say "Repairing…"
   instead of looking stalled; `Failed` maps to `:error` and keeps the
-  client's `fail_message` as `failure_message`.
+  client's `fail_message` as `failure_message`. A `Failed` entry with no
+  message still carries one: readers take a `failure_message` to mean the
+  client declared the download failed.
   """
+  @no_reason_given "Failed, with no reason given"
+
   @spec from_sabnzbd_history(map()) :: t()
   def from_sabnzbd_history(raw) when is_map(raw) do
     title = raw["name"] || ""
@@ -180,7 +186,7 @@ defmodule MediaCentaur.Downloads.QueueItem do
       size: raw["bytes"],
       size_left: if(state == :completed, do: 0),
       progress: if(state == :completed, do: 100.0),
-      failure_message: if(state == :error, do: blank_to_nil(raw["fail_message"])),
+      failure_message: if(state == :error, do: blank_to_nil(raw["fail_message"]) || @no_reason_given),
       content_path: if(state == :completed, do: blank_to_nil(raw["storage"])),
       stage_line: blank_to_nil(raw["action_line"]),
       normalized_title: normalize_title(title)

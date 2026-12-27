@@ -119,6 +119,59 @@ defmodule MediaCentaur.Acquisition.Jobs.GrabTargetTest do
       end
     end
 
+    # Losing the cache says nothing about the release. It used to fail as
+    # refused, which marked a good release failed and counted toward the
+    # two-refusals stop.
+    test "a release Prowlarr lost from its cache is searched for again and grabbed" do
+      Corpus.record!("Sample Show S01", [categories: :tv], [chosen_release()])
+      test_pid = self()
+      grabs = :counters.new(1, [])
+
+      Req.Test.stub(:prowlarr, fn conn ->
+        case {conn.method, conn.request_path} do
+          {"POST", "/api/v1/search"} ->
+            :counters.add(grabs, 1, 1)
+
+            if :counters.get(grabs, 1) == 1 do
+              conn
+              |> Plug.Conn.put_status(404)
+              |> Req.Test.json(%{
+                "description" => "Couldn't find requested release in cache, try searching again"
+              })
+            else
+              Req.Test.json(conn, %{"approved" => true})
+            end
+
+          {"GET", "/api/v1/search"} ->
+            send(test_pid, {:live_search, URI.decode_query(conn.query_string)["query"]})
+
+            Req.Test.json(conn, [
+              %{
+                "title" => "Sample.Show.S01.COMPLETE.1080p.WEB-DL",
+                "guid" => "chosen-1",
+                "indexerId" => 1,
+                "indexer" => "Sample Indexer",
+                "protocol" => "usenet"
+              }
+            ])
+
+          _other ->
+            Req.Test.json(conn, [])
+        end
+      end)
+
+      {target, units} = grabbing_target()
+
+      assert :ok = perform(target)
+
+      assert_received {:live_search, "Sample Show S01"}
+      acquired = Repo.reload!(target)
+      assert acquired.status == "acquired"
+      assert acquired.cancelled_reason == nil
+      assert Enum.all?(units, &(Repo.reload!(&1).current_target_id == target.id))
+      refute_enqueued(worker: PursueTarget)
+    end
+
     # Prowlarr grabs only from its own cache of recent searches and loses it
     # when it restarts. Every release the corpus still calls fresh is then
     # refused the same way, and two refusals in a row end the unit.

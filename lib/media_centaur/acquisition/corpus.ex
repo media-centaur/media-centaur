@@ -84,6 +84,29 @@ defmodule MediaCentaur.Acquisition.Corpus do
     :ok
   end
 
+  @doc """
+  Searches live every key that holds the release `guid`, whatever its
+  freshness. Prowlarr grabs from its cache of search results, so this is
+  how a release it no longer holds gets back into that cache. A guid no
+  search holds has nothing to search. Stops at the first search that
+  fails.
+  """
+  @spec search_again(String.t()) :: :ok | {:error, term()}
+  def search_again(guid) when is_binary(guid) do
+    SearchRecord
+    |> join(:inner, [s], c in Candidate, on: c.search_key == s.search_key)
+    |> where([_s, c], c.guid == ^guid)
+    |> select([s, _c], {s.term, s.search_key})
+    |> distinct(true)
+    |> Repo.all()
+    |> Enum.reduce_while(:ok, fn {term, key}, :ok ->
+      case search(term, Keyword.put(keyed_opts(term, key), :force, true)) do
+        {:ok, _results} -> {:cont, :ok}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+  end
+
   # A zero-result 200 from Prowlarr is ambiguous: "no releases exist" or
   # "every indexer I'd ask is backed off / unreachable" look identical
   # (UIDR-016). Only the empty case pays for the disambiguating health
@@ -255,6 +278,18 @@ defmodule MediaCentaur.Acquisition.Corpus do
     |> then(fn
       [] -> term
       parts -> Enum.join([term | parts], "|")
+    end)
+  end
+
+  # The options `search_key/2` wrote into a key, read back: what follows
+  # the term, as `|opt:value` parts.
+  defp keyed_opts(term, key) do
+    key
+    |> String.replace_prefix(term, "")
+    |> String.split("|", trim: true)
+    |> Enum.map(fn part ->
+      [opt, value] = String.split(part, ":", parts: 2)
+      {String.to_existing_atom(opt), String.to_existing_atom(value)}
     end)
   end
 

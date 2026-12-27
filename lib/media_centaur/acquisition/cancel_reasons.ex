@@ -28,6 +28,7 @@ defmodule MediaCentaur.Acquisition.CancelReasons do
   | `download_failed`        | `Commands.FailTarget` — `Policy` rule 2          |
   | `zero_seeders`           | `Commands.FailTarget` — `Policy` rule 3          |
   | `grab_refused`           | `Commands.FailTarget` — Prowlarr refused it      |
+  | `never_taken`            | `Commands.FailTarget` — the client never took it |
 
   **Historical values.** Old rows may carry reasons no longer declared here —
   `superseded_by_plans` (legacy seeker, system-cancelled at the ADR-056
@@ -50,6 +51,7 @@ defmodule MediaCentaur.Acquisition.CancelReasons do
   @download_failed "download_failed"
   @zero_seeders "zero_seeders"
   @grab_refused "grab_refused"
+  @never_taken "never_taken"
 
   @all [
     @user_request,
@@ -63,7 +65,8 @@ defmodule MediaCentaur.Acquisition.CancelReasons do
     @outside_quality,
     @download_failed,
     @zero_seeders,
-    @grab_refused
+    @grab_refused,
+    @never_taken
   ]
 
   @type t :: String.t()
@@ -107,6 +110,16 @@ defmodule MediaCentaur.Acquisition.CancelReasons do
   @spec grab_refused() :: t()
   def grab_refused, do: @grab_refused
 
+  @spec never_taken() :: t()
+  def never_taken, do: @never_taken
+
+  @doc """
+  The reasons that say a hand-off failed: Prowlarr refused the release, or
+  the download client never took it. `Pursuits.Policy` counts them alike.
+  """
+  @spec failed_handoffs() :: [t()]
+  def failed_handoffs, do: [@grab_refused, @never_taken]
+
   @spec download_failed() :: t()
   def download_failed, do: @download_failed
 
@@ -120,10 +133,11 @@ defmodule MediaCentaur.Acquisition.CancelReasons do
   rather than with `Atom.to_string/1` at the write site, keeps a new kind of
   failure from silently minting a reason outside this set.
   """
-  @spec for_failure(:download_failed | :zero_seeders | :grab_refused) :: t()
+  @spec for_failure(:download_failed | :zero_seeders | :grab_refused | :never_taken) :: t()
   def for_failure(:download_failed), do: @download_failed
   def for_failure(:zero_seeders), do: @zero_seeders
   def for_failure(:grab_refused), do: @grab_refused
+  def for_failure(:never_taken), do: @never_taken
 
   # `all/0` and `valid?/1` have no production caller and are kept deliberately:
   # they are the surface `CancelReasonsTest` asserts the vocabulary through,

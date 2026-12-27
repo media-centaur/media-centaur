@@ -27,7 +27,13 @@ defmodule MediaCentaur.Acquisition.Pursuits.Observations do
 
      An error *without* the client's words is not a failure: qBittorrent's
      `error` and `missingFiles` often mean files a person moved.
-  5. **The timeline** — `DownloadStarted` on the first sighting,
+  5. **The missed hand-off** — `handoff_missed_at`, write-once: the client
+     answered without a release it was handed longer ago than the hand-off
+     window (`Thresholds.handoff_window_minutes`) and has never shown. A
+     grab Prowlarr reported as accepted and the client does not have was
+     dropped between them, and nothing will bring it back, so this write
+     owes the policy pass too.
+  6. **The timeline** — `DownloadStarted` on the first sighting,
      `HealthChanged` on every later transition. Story beats, not heartbeats:
      an unchanged tick writes nothing at all.
 
@@ -56,6 +62,8 @@ defmodule MediaCentaur.Acquisition.Pursuits.Observations do
   A `:unknown` queue (client unreachable) is a no-op: we don't penalise the
   user for an outage. A target absent from *this* tick's snapshot keeps its
   last observation — a transient absence must not synthesize a transition.
+  The one thing absence does establish is the missed hand-off above, and
+  only for a release the client has never shown.
   A `content_path` the host can't stat is dropped rather than pinned, because
   a docker-namespace path (SABnzbd's `/downloads/completed/…`) can never match
   a library path and would poison a write-once slot forever.
@@ -65,7 +73,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Observations do
 
   alias MediaCentaur.Acquisition.Pursuits.Events
   alias MediaCentaur.Acquisition.Pursuits.Events.{DownloadStarted, HealthChanged}
-  alias MediaCentaur.Acquisition.Pursuits.{Pursuit, Watcher}
+  alias MediaCentaur.Acquisition.Pursuits.{Pursuit, Thresholds, Watcher}
   alias MediaCentaur.Acquisition.{DeliveredFiles, QueueMatcher, Target, TargetStatus}
   alias MediaCentaur.Downloads.DownloadClient.Dispatcher
   alias MediaCentaur.Downloads.QueueItem
@@ -85,10 +93,31 @@ defmodule MediaCentaur.Acquisition.Pursuits.Observations do
 
   def observe!(%Pursuit{} = pursuit, %Target{} = target, queue, %DateTime{} = now) when is_list(queue) do
     case QueueMatcher.find_item(queue, target.torrent_hash, target.release_title, ended_jobs(target)) do
-      nil -> target
+      nil -> note_absence!(pursuit, target, now)
       %QueueItem{} = item -> record!(pursuit, target, item, now)
     end
   end
+
+  # Only a release handed off and never seen can have been missed, so only
+  # that one reads the window.
+  defp note_absence!(
+         %Pursuit{} = pursuit,
+         %Target{status: "acquired", first_seen_in_queue_at: nil, handoff_missed_at: nil} = target,
+         now
+       ) do
+    if handoff_window_over?(target, now) do
+      target |> Target.handoff_missed_changeset(now) |> save_owing_pass(pursuit)
+    else
+      target
+    end
+  end
+
+  defp note_absence!(%Pursuit{}, %Target{} = target, _now), do: target
+
+  defp handoff_window_over?(%Target{acquired_at: nil}, _now), do: false
+
+  defp handoff_window_over?(%Target{acquired_at: %DateTime{} = acquired_at}, now),
+    do: DateTime.diff(now, acquired_at, :second) >= Thresholds.load().handoff_window_minutes * 60
 
   # Only pairing by name needs this; a target with a hash pairs by it alone.
   defp ended_jobs(%Target{torrent_hash: nil, pursuit_id: pursuit_id}) do
@@ -149,8 +178,12 @@ defmodule MediaCentaur.Acquisition.Pursuits.Observations do
   # A failure has no window to wait out, so the write that records it owes the
   # pursuit its policy pass (ADR-077): the scheduled tick is up to 15 minutes
   # away.
-  defp save(%Ecto.Changeset{changes: %{failure_reason: reason}} = changeset, %Pursuit{id: pursuit_id})
-       when is_binary(reason) do
+  defp save(%Ecto.Changeset{changes: %{failure_reason: reason}} = changeset, %Pursuit{} = pursuit)
+       when is_binary(reason), do: save_owing_pass(changeset, pursuit)
+
+  defp save(changeset, _pursuit), do: Repo.update!(changeset)
+
+  defp save_owing_pass(%Ecto.Changeset{} = changeset, %Pursuit{id: pursuit_id}) do
     {:ok, target} =
       Repo.transaction(fn ->
         target = Repo.update!(changeset)
@@ -160,8 +193,6 @@ defmodule MediaCentaur.Acquisition.Pursuits.Observations do
 
     target
   end
-
-  defp save(changeset, _pursuit), do: Repo.update!(changeset)
 
   # A dockerized client reports paths in its own mount namespace (SABnzbd's
   # history `storage`: /downloads/completed/…). Pinning a path this host can't

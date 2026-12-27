@@ -26,7 +26,8 @@ defmodule MediaCentaur.Acquisition.CancelReasonsTest do
     :outside_quality,
     :download_failed,
     :zero_seeders,
-    :grab_refused
+    :grab_refused,
+    :never_taken
   ]
 
   describe "all/0" do

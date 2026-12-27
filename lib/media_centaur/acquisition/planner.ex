@@ -52,7 +52,7 @@ defmodule MediaCentaur.Acquisition.Planner do
   whole season pack and then re-grab the pack anyway for the leftovers
   (7 grabs where 2 sufficed).
 
-  Pure module — no I/O, no DB. Inputs are pre-verified: the plan runner
+  Pure module — no I/O, no DB. Inputs are pre-verified: `Acquisition.Choosing`
   passes only options `Search.Assessment` accepted (bait, exclusions,
   identity). The quality bounds are applied here.
   """
@@ -66,8 +66,8 @@ defmodule MediaCentaur.Acquisition.Planner do
     scope, and an optional `coverable` cap.
 
     `coverable` is a `MapSet` of the `{season, episode}` units the release
-    can *physically* contain — the cour-aware coverage guard. The plan
-    runner computes it (units that aired on or before the release was
+    can *physically* contain — the cour-aware coverage guard.
+    `Acquisition.Choosing` computes it (units that aired on or before the release was
     published) and the planner intersects it with the scope wherever it
     credits the option, so a first-run pack is never assigned episodes it
     was encoded before. `:all` (the default) means "no cap" — the scope

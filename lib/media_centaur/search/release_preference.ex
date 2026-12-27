@@ -5,8 +5,8 @@ defmodule MediaCentaur.Search.ReleasePreference do
 
       resolution tier -> source ladder -> popularity
 
-  Every automated picker sorts by this: the plan runner's movie solve
-  (`Acquisition.Jobs.RunPlan`), the TV planner (`Acquisition.Planner`,
+  Every automated picker sorts by this: the choice of a film's release
+  (`Acquisition.Choosing`), the TV planner (`Acquisition.Planner`,
   after breadth, which is its own concern) and the pursuit retry loop
   (`Acquisition.Jobs.PursueTarget`), so they cannot drift on what "best"
   means. They previously did: the TV planner broke ties on seeders

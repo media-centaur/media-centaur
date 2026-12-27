@@ -12,7 +12,7 @@ defmodule MediaCentaur.Acquisition.CoverageGuard do
   not block on data we do not have). The guard only ever *removes*
   coverage a release demonstrably cannot deliver.
 
-  Pure module — no I/O, no DB. The impure caller (`Jobs.RunPlan`) holds
+  Pure module — no I/O, no DB. The impure caller (`Acquisition.Choosing`) holds
   the units' air dates and feeds `coverable_units/2` into
   `Planner.Option.coverable`.
   """

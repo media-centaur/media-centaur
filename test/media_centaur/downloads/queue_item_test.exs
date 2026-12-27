@@ -333,6 +333,17 @@ defmodule MediaCentaur.Downloads.QueueItemTest do
       assert item.failure_message == nil
     end
 
+    # A job SABnzbd marked Failed after the disk filled carried no reason.
+    # Without words the app read it as an ambiguous error and never
+    # replaced the release.
+    test "a Failed entry with no fail_message says the client declared it failed" do
+      item =
+        QueueItem.from_sabnzbd_history(base_sab_history(%{"status" => "Failed", "fail_message" => ""}))
+
+      assert item.state == :error
+      assert item.failure_message == "Failed, with no reason given"
+    end
+
     test "a Failed entry is :error and carries the fail_message" do
       raw =
         base_sab_history(%{
