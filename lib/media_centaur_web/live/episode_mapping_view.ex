@@ -5,43 +5,51 @@ defmodule MediaCentaurWeb.EpisodeMappingView do
   socket. Operates on `EpisodeMapping` read structs (`ShowReview`,
   `Resolution`, `SpineNode`, `AwaitingFile`).
 
-  The picker is a native select: `skip_option/0` first, then
-  `episode_groups/1`, the episodes under a heading per season. `reason/1`
-  is the sentence above the files saying why they wait.
+  A file's target is the position it goes to, `{season, first, count}`
+  (`t:EpisodeMapping.Placement.position/0`), and a file with none is left
+  out of the map: that is what `EpisodeMapping.confirm/2` takes, and
+  leaving a file out is a partial accept.
 
-  The `<select>` value encoding is `"season-episode"` (e.g. `"1-29"`), with
-  the sentinel `"skip"` meaning "leave this file unmapped". `included_targets/1`
-  turns the select state back into the `%{id => {season, episode}}` map
-  `EpisodeMapping.confirm/2` expects, dropping skips (that *is* partial-accept).
+  Two native selects choose it. The first is the episode: `skip_option/0`,
+  then `episode_groups/1`, the episodes under a heading per season, each
+  valued `"season-episode"`. The second is the last episode the file holds:
+  `through_options/2`, valued by its number. `choose/3` turns a change of
+  either into the new targets. `reason/1` is the sentence above the files
+  saying why they wait.
   """
 
-  alias MediaCentaur.EpisodeMapping.{Resolution, ShowReview, SpineNode}
+  alias MediaCentaur.EpisodeMapping.{Artifact, Placement, Resolution, ShowReview, SpineNode}
+  alias MediaCentaur.Format
 
   @skip "skip"
 
-  @doc "The skip sentinel — leave a file unmapped."
-  def skip, do: @skip
-
-  def encode_node(%{season: season, episode: episode}), do: "#{season}-#{episode}"
-  def encode_node({season, episode}), do: "#{season}-#{episode}"
-
-  def decode_node(@skip), do: :skip
-
-  def decode_node(value) when is_binary(value) do
-    [season, episode] = String.split(value, "-")
-    {String.to_integer(season), String.to_integer(episode)}
-  end
-
-  @doc "Seeds the per-file select values from the engine's recommendation."
+  @doc "Each file's target from the engine's recommendation."
   def initial_targets(%Resolution{recommended: nil}), do: %{}
 
-  def initial_targets(%Resolution{recommended: %{placements: placements}}) do
-    Map.new(placements, &{&1.artifact_id, encode_node(&1)})
-  end
+  def initial_targets(%Resolution{recommended: %{placements: placements}}),
+    do: targets_from_placements(placements)
 
-  @doc "Per-file select values from an interpretation's placements (adopting an alternative)."
-  def targets_from_placements(placements) do
-    Map.new(placements, &{&1.artifact_id, encode_node(&1)})
+  @doc "Each file's target from an interpretation's placements (adopting an alternative)."
+  def targets_from_placements(placements),
+    do: Map.new(placements, &{&1.artifact_id, Placement.position(&1)})
+
+  @doc """
+  The targets after a file's menus changed, from the form's params. A new
+  episode stands alone until a last episode is chosen for it; no episode
+  leaves the file out.
+  """
+  def choose(targets, file_id, %{"target" => @skip}), do: Map.delete(targets, file_id)
+
+  def choose(targets, file_id, %{"target" => target} = params) do
+    [season, first] = target |> String.split("-") |> Enum.map(&String.to_integer/1)
+
+    last =
+      case params do
+        %{"_target" => ["through"], "through" => through} -> String.to_integer(through)
+        _episode_changed -> first
+      end
+
+    Map.put(targets, file_id, {season, first, max(last - first + 1, 1)})
   end
 
   @doc "The picker's option for no choice yet (`settings_select/1`'s `options`)."
@@ -57,9 +65,39 @@ defmodule MediaCentaurWeb.EpisodeMappingView do
     |> Enum.sort_by(&{&1.season, &1.episode})
     |> Enum.chunk_by(& &1.season)
     |> Enum.map(fn [%{season: season} | _rest] = nodes ->
-      {season_heading(season), Enum.map(nodes, &{encode_node(&1), option_label(&1)})}
+      {season_heading(season),
+       Enum.map(nodes, &{encode_episode({&1.season, &1.episode, 1}), option_label(&1)})}
     end)
   end
+
+  @doc """
+  The second menu's options for a file at `position`: the episode alone,
+  then each later episode the season lists without a break.
+  """
+  def through_options(_spine, nil), do: [{"", "Only this episode"}]
+
+  def through_options(spine, {season, first, _count}) do
+    listed = for %{season: ^season, episode: episode} <- spine, into: MapSet.new(), do: episode
+
+    following =
+      (first + 1)
+      |> Stream.iterate(&(&1 + 1))
+      |> Enum.take_while(&MapSet.member?(listed, &1))
+
+    [
+      {to_string(first), "Only this episode"}
+      | Enum.map(following, &{to_string(&1), through_label(season, &1)})
+    ]
+  end
+
+  defp through_label(0, episode), do: "through Special #{episode}"
+  defp through_label(_season, episode), do: "through E#{episode}"
+
+  defp encode_episode({season, episode, _count}), do: "#{season}-#{episode}"
+  defp encode_episode(nil), do: @skip
+
+  defp through_value({_season, first, count}), do: to_string(first + count - 1)
+  defp through_value(nil), do: ""
 
   defp season_heading(0), do: "Specials"
   defp season_heading(season), do: "Season #{season}"
@@ -70,11 +108,16 @@ defmodule MediaCentaurWeb.EpisodeMappingView do
   says when the library already has a file there.
   """
   def option_label(%SpineNode{} = node) do
-    Enum.join([position_label(node), title_suffix(node.title), present_suffix(node.present?)])
+    Enum.join([
+      position_label({node.season, node.episode, 1}),
+      title_suffix(node.title),
+      present_suffix(node.present?)
+    ])
   end
 
-  defp position_label(%{season: 0, episode: episode}), do: "Special #{episode}"
-  defp position_label(%{season: season, episode: episode}), do: "S#{season} E#{episode}"
+  defp position_label({0, episode, 1}), do: "Special #{episode}"
+  defp position_label({0, first, count}), do: "Specials #{first}–#{first + count - 1}"
+  defp position_label({season, first, count}), do: Format.episode_range_label(season, first, count)
 
   defp title_suffix(title) when title in [nil, ""], do: ""
   defp title_suffix(title), do: " — " <> title
@@ -82,24 +125,13 @@ defmodule MediaCentaurWeb.EpisodeMappingView do
   defp present_suffix(true), do: " (has a file)"
   defp present_suffix(_absent), do: ""
 
-  def target_value(targets, artifact_id), do: Map.get(targets, artifact_id, @skip)
-
-  @doc "Turns the select state into confirm/2's target map, dropping skipped files."
-  def included_targets(targets) do
-    targets
-    |> Enum.reject(fn {_id, value} -> value == @skip end)
-    |> Map.new(fn {id, value} -> {id, decode_node(value)} end)
-  end
-
-  @doc "Whether any file has an episode chosen — what Confirm matches needs."
-  def any_chosen?(targets), do: included_targets(targets) != %{}
-
   def confidence_pct(nil), do: nil
   def confidence_pct(confidence) when is_float(confidence), do: "#{round(confidence * 100)}%"
 
   def humanize_model(:gap_fill), do: "Fills the gap, in order"
   def humanize_model(:title_match), do: "Episode titles"
   def humanize_model(:shift), do: "Numbered ahead of or behind the list"
+  def humanize_model(:part_titles), do: "Parts of one episode"
   def humanize_model(:year_in_title), do: "Year in the episode title"
   def humanize_model(:air_date_year), do: "Year it aired"
   def humanize_model(:recommended), do: "Recommended"
@@ -109,18 +141,23 @@ defmodule MediaCentaurWeb.EpisodeMappingView do
   One row per awaiting file: its file name and path, what its name says,
   what contradicts that (when its episode exists and something says the
   file is not it), where the library has it now (a flagged link), and
-  its current target.
+  its two menus: the chosen episode, and the last one the file holds.
   """
   def file_rows(%ShowReview{} = review, targets) do
     Enum.map(review.awaiting_files, fn file ->
+      artifact = review.artifacts[file.id]
+      target = targets[file.id]
+
       %{
         id: file.id,
         file_name: Path.basename(file.file_path),
         file_path: file.file_path,
-        claimed: claimed_label(file),
-        contradiction: contradiction_sentence(review.reasons[file.id]),
+        claimed: claimed_label(artifact),
+        contradiction: contradiction_sentence(review.reasons[file.id], Artifact.episode_count(artifact)),
         linked: linked_label(review.linked[file.id]),
-        target_value: target_value(targets, file.id)
+        target_value: encode_episode(target),
+        through_options: through_options(review.spine, target),
+        through_value: through_value(target)
       }
     end)
   end
@@ -130,14 +167,21 @@ defmodule MediaCentaurWeb.EpisodeMappingView do
 
   defp claimed_label(%{claimed_season: nil, claimed_episode: nil}), do: "The name gives no episode"
 
-  defp claimed_label(%{claimed_season: nil, claimed_episode: episode}),
-    do: "The name says episode #{episode}, no season"
+  defp claimed_label(%{claimed_season: nil} = artifact),
+    do: "The name says #{claimed_episodes(artifact)}, no season"
 
   defp claimed_label(%{claimed_season: season, claimed_episode: nil}),
     do: "The name says season #{season}, no episode"
 
-  defp claimed_label(%{claimed_season: season, claimed_episode: episode}),
-    do: "The name says season #{season}, episode #{episode}"
+  defp claimed_label(%{claimed_season: season} = artifact),
+    do: "The name says season #{season}, #{claimed_episodes(artifact)}"
+
+  defp claimed_episodes(%{claimed_episode: first} = artifact) do
+    case Artifact.episode_count(artifact) do
+      1 -> "episode #{first}"
+      count -> "episodes #{first} to #{first + count - 1}"
+    end
+  end
 
   @doc """
   Why a show's files wait here, as one sentence: what their names say
@@ -183,8 +227,7 @@ defmodule MediaCentaurWeb.EpisodeMappingView do
 
   defp linked_label(nil), do: nil
 
-  defp linked_label({season, episode}),
-    do: "In your library as #{position_label(%{season: season, episode: episode})}."
+  defp linked_label(position), do: "In your library as #{position_label(position)}."
 
   @doc """
   The dismiss button's label and its armed label. When every waiting
@@ -197,14 +240,19 @@ defmodule MediaCentaurWeb.EpisodeMappingView do
       else: {"Dismiss all", "Press again to dismiss all"}
   end
 
-  defp contradiction_sentence({:runtime, duration_seconds, runtime_seconds}),
+  defp contradiction_sentence({:runtime, duration_seconds, runtime_seconds}, 1),
     do:
       "It runs #{minutes(duration_seconds)} min, and that episode runs #{minutes(runtime_seconds)} min."
 
-  defp contradiction_sentence({:title, season, episode}),
-    do: "Its title is the title of #{position_label(%{season: season, episode: episode})}."
+  defp contradiction_sentence({:runtime, duration_seconds, runtime_seconds}, _count),
+    do:
+      "It runs #{minutes(duration_seconds)} min, and those episodes run " <>
+        "#{minutes(runtime_seconds)} min together."
 
-  defp contradiction_sentence(_reason), do: nil
+  defp contradiction_sentence({:title, season, episode}, _count),
+    do: "Its title is the title of #{position_label({season, episode, 1})}."
+
+  defp contradiction_sentence(_reason, _count), do: nil
 
   defp minutes(seconds), do: round(seconds / 60)
 

@@ -147,9 +147,9 @@ defmodule MediaCentaurWeb.Live.TitleDetailHost.LibraryHalf do
   @spec merge_progress(Half.t(), map()) :: Half.t() | nil
   def merge_progress(%Half{entry: entry} = half, %{
         title_progress: %TitleProgress{} = title_progress,
-        changed_record: changed_record
+        changed_records: changed_records
       }) do
-    records = LibraryProgress.merge_progress_record(entry.progress_records, changed_record)
+    records = LibraryProgress.merge_progress_records(entry.progress_records, changed_records)
 
     entry =
       case entry do

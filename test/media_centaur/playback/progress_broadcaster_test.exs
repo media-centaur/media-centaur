@@ -46,8 +46,31 @@ defmodule MediaCentaur.Playback.ProgressBroadcasterTest do
       Phoenix.PubSub.subscribe(MediaCentaur.PubSub, MediaCentaur.Topics.playback_events())
       ProgressBroadcaster.broadcast(owner_profile_id(), tv_series.id, record)
 
-      assert_receive {:entity_progress_updated, %{changed_record: changed_record}}
+      assert_receive {:entity_progress_updated, %{changed_records: [changed_record]}}
       assert changed_record.completed == true
+    end
+
+    test "an item covering two episodes is named under both" do
+      tv_series = create_entity(%{type: :tv_series, name: "Two Part Show"})
+      season = create_season(%{tv_series_id: tv_series.id, season_number: 6})
+      sixth = create_episode(%{season_id: season.id, episode_number: 6, name: "The Story (1)"})
+      item = create_range_item(sixth, 2)
+      create_linked_file(%{playable_item_id: item.id, file_path: "/tv/show/s06e06-e07.mkv"})
+
+      {:ok, record} =
+        ProgressRecords.toggle_watched(
+          MediaCentaur.Profiles.Actor.new(owner_profile_id()),
+          :episode,
+          sixth.id
+        )
+
+      Phoenix.PubSub.subscribe(MediaCentaur.PubSub, MediaCentaur.Topics.playback_events())
+      ProgressBroadcaster.broadcast(owner_profile_id(), tv_series.id, record)
+
+      assert_receive {:entity_progress_updated, %{changed_records: changed}}
+      assert length(changed) == 2
+      assert Enum.all?(changed, & &1.completed)
+      assert sixth.id in Enum.map(changed, &ProgressRecords.progress_container_id/1)
     end
 
     test "broadcasts entity_progress_updated for entity with progress" do
@@ -76,12 +99,12 @@ defmodule MediaCentaur.Playback.ProgressBroadcasterTest do
                       %{
                         entity_id: entity_id,
                         title_progress: title_progress,
-                        changed_record: changed_record
+                        changed_records: changed_records
                       }}
 
       assert entity_id == tv_series.id
       assert %MediaCentaur.Library.TitleProgress{state: :in_progress} = title_progress
-      assert changed_record == nil
+      assert changed_records == []
     end
 
     test "carries the title progress: the next item at its viewing's offset" do
@@ -150,7 +173,7 @@ defmodule MediaCentaur.Playback.ProgressBroadcasterTest do
                       %{title_progress: %{state: :in_progress, before_next: 2}}}
     end
 
-    test "threads changed_record through the broadcast payload" do
+    test "threads changed_records through the broadcast payload" do
       tv_series = create_entity(%{type: :tv_series, name: "Threaded Show"})
       season = create_season(%{tv_series_id: tv_series.id, season_number: 1})
 
@@ -178,7 +201,7 @@ defmodule MediaCentaur.Playback.ProgressBroadcasterTest do
       assert_receive {:entity_progress_updated,
                       %{
                         entity_id: entity_id,
-                        changed_record: changed_record
+                        changed_records: [changed_record]
                       }}
 
       assert entity_id == tv_series.id
@@ -199,9 +222,9 @@ defmodule MediaCentaur.Playback.ProgressBroadcasterTest do
       assert :ok == ProgressBroadcaster.broadcast(owner_profile_id(), Ecto.UUID.generate(), nil)
     end
 
-    test "changed_record in payload carries :playable_item container info" do
+    test "changed_records in payload carries :playable_item container info" do
       # Regression: subscribers (EntityModal hook) rebuild per-episode
-      # state from the broadcast payload's `changed_record` by reading
+      # state from the broadcast payload's `changed_records` by reading
       # `record.playable_item.container_id` (via
       # `ProgressRecords.progress_container_id/1`). The caller's raw record
       # — what `Library.fetch_watch_progress_by_fk/2` and
@@ -248,7 +271,7 @@ defmodule MediaCentaur.Playback.ProgressBroadcasterTest do
 
       ProgressBroadcaster.broadcast(owner_profile_id(), tv_series.id, raw_progress)
 
-      assert_receive {:entity_progress_updated, %{changed_record: changed_record}}
+      assert_receive {:entity_progress_updated, %{changed_records: [changed_record]}}
 
       assert changed_record.id == raw_progress.id
       assert is_map(changed_record.playable_item)
@@ -261,8 +284,8 @@ defmodule MediaCentaur.Playback.ProgressBroadcasterTest do
       # Regression: the playback path (`MediaCentaur.Playback.MpvSession`)
       # knows the *playable item* that ticked, not a `%WatchProgress{}`
       # struct, so it called `broadcast/1` with no changed record. The
-      # payload arrived with `changed_record: nil`, the detail modal's
-      # in-memory merge no-op'd (`merge_progress_record(records, nil)`),
+      # payload arrived with no changed record, the detail modal's
+      # in-memory merge no-op'd (`merge_progress_records(records, [])`),
       # and the per-episode watched badge never flipped live — only a
       # full remount showed the new state. The broadcaster must accept a
       # `playable_item_id` and resolve it to the freshly-loaded record
@@ -290,7 +313,7 @@ defmodule MediaCentaur.Playback.ProgressBroadcasterTest do
 
       ProgressBroadcaster.broadcast(owner_profile_id(), tv_series.id, record.playable_item_id)
 
-      assert_receive {:entity_progress_updated, %{changed_record: changed_record}}
+      assert_receive {:entity_progress_updated, %{changed_records: [changed_record]}}
 
       assert changed_record
       assert changed_record.playable_item_id == record.playable_item_id

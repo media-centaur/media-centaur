@@ -214,8 +214,9 @@ defmodule MediaCentaur.Library.Deletion do
   end
 
   # The walk upward from the removed file rows: a playable item left with
-  # no file goes, and an episode left with no playable item goes with it.
-  # An item that still has a file keeps its episode and its progress.
+  # no file goes, and every episode it covered that no item covers any
+  # longer goes with it. An item that still has a file keeps its
+  # episodes and its progress.
   #
   # Only episodes need this step. A movie or video object is the entity
   # the files were grouped under (a collection's movie included), so the
@@ -230,16 +231,17 @@ defmodule MediaCentaur.Library.Deletion do
         )
       )
 
-    Repo.delete_all(from(p in PlayableItem, where: p.id in ^Enum.map(emptied, & &1.id)))
+    emptied_ids = Enum.map(emptied, & &1.id)
+    episode_ids = Library.PlayableItems.covered_episode_ids(emptied_ids)
 
-    episode_ids = emptied |> Enum.map(& &1.container_id) |> Enum.uniq()
+    Repo.delete_all(from(p in PlayableItem, where: p.id in ^emptied_ids))
 
     episodes =
       Repo.all(
         from(e in Library.Episode,
-          left_join: p in PlayableItem,
-          on: p.container_type == :episode and p.container_id == e.id,
-          where: e.id in ^episode_ids and is_nil(p.id),
+          left_join: coverage in Library.EpisodeCoverage,
+          on: coverage.episode_id == e.id,
+          where: e.id in ^episode_ids and is_nil(coverage.playable_item_id),
           preload: [:images]
         )
       )

@@ -457,9 +457,11 @@ defmodule MediaCentaurWeb.Components.ViewingLayer do
   def prompt_label(:next_episode), do: "Next Episode"
   def prompt_label({:next_episode_in, seconds}), do: "Next episode in #{seconds} s"
 
-  defp episode_line(%Viewing{season_number: season, episode_number: episode, episode_name: name})
+  defp episode_line(
+         %Viewing{season_number: season, episode_number: episode, episode_name: name} = viewing
+       )
        when is_integer(season) and is_integer(episode) do
-    Enum.join(["S#{season} E#{episode}", name], " · ")
+    Enum.join([Format.episode_range_label(season, episode, viewing.episode_count), name], " · ")
   end
 
   defp episode_line(%Viewing{episode_name: name}) when is_binary(name), do: name

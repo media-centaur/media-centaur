@@ -9,54 +9,74 @@ defmodule MediaCentaurWeb.Components.Detail.CastPanelTest do
 
   defp series(seasons), do: %{type: :tv_series, seasons: seasons}
 
-  defp episode(number, ids, content_url \\ "/tv/sample.mkv") do
-    %{episode_number: number, cast_person_ids: ids, content_url: content_url}
+  defp episode(id, number, ids, overrides \\ %{}) do
+    Map.merge(
+      %{id: id, episode_number: number, cast_person_ids: ids, content_url: "/tv/sample.mkv"},
+      overrides
+    )
   end
 
-  describe "lead_episode/2" do
-    test "the resume-target episode's membership wins, keyed by that episode" do
+  describe "lead/2" do
+    test "the next item's membership wins, with where it sits" do
       entity =
         series([
-          %{season_number: 1, episodes: [episode(1, [10]), episode(2, [20])]},
-          %{season_number: 2, episodes: [episode(1, [30])]}
+          %{season_number: 1, episodes: [episode("a", 1, [10]), episode("b", 2, [20])]},
+          %{season_number: 2, episodes: [episode("c", 1, [30])]}
         ])
 
-      assert CastPanel.lead_episode(entity, {2, 1}) == %{key: {2, 1}, cast_person_ids: [30]}
+      assert %{item: %{season_number: 2, episode_number: 1}, cast_person_ids: [30]} =
+               CastPanel.lead(entity, "c")
     end
 
-    test "without a resume target, the first present episode is what Play would start" do
+    test "an item covering two episodes leads with everyone in either" do
+      range = %{range_first_episode_id: "f", range_episode_count: 2}
+
+      entity =
+        series([
+          %{
+            season_number: 6,
+            episodes: [episode("f", 6, [10, 20], range), episode("g", 7, [20, 30], range)]
+          }
+        ])
+
+      assert %{item: %{episode_number: 6, episode_count: 2}, cast_person_ids: [10, 20, 30]} =
+               CastPanel.lead(entity, "f")
+    end
+
+    test "without a next item, the first present episode is what Play would start" do
       entity =
         series([
           %{
             season_number: 1,
-            episodes: [episode(1, [10], nil), episode(2, [20])]
+            episodes: [episode("a", 1, [10], %{content_url: nil}), episode("b", 2, [20])]
           }
         ])
 
-      assert CastPanel.lead_episode(entity, nil) == %{key: {1, 2}, cast_person_ids: [20]}
+      assert %{item: %{season_number: 1, episode_number: 2}, cast_person_ids: [20]} =
+               CastPanel.lead(entity, nil)
     end
 
-    test "no present episode at all yields no lead episode" do
-      entity = series([%{season_number: 1, episodes: [episode(1, [10], nil)]}])
+    test "no present episode at all yields no lead" do
+      entity = series([%{season_number: 1, episodes: [episode("a", 1, [10], %{content_url: nil})]}])
 
-      assert CastPanel.lead_episode(entity, nil) == nil
+      assert CastPanel.lead(entity, nil) == nil
     end
 
-    test "a resume key pointing at a missing episode falls back to the first present one" do
-      entity = series([%{season_number: 1, episodes: [episode(1, [10])]}])
+    test "an id the series does not hold falls back to the first present episode" do
+      entity = series([%{season_number: 1, episodes: [episode("a", 1, [10])]}])
 
-      assert CastPanel.lead_episode(entity, {4, 9}) == %{key: {1, 1}, cast_person_ids: [10]}
+      assert %{item: %{id: "a"}, cast_person_ids: [10]} = CastPanel.lead(entity, "unknown")
     end
 
     test "an episode without membership data yields empty ids (single-list degrade)" do
-      entity = series([%{season_number: 1, episodes: [episode(1, [])]}])
+      entity = series([%{season_number: 1, episodes: [episode("a", 1, [])]}])
 
-      assert CastPanel.lead_episode(entity, {1, 1}) == %{key: {1, 1}, cast_person_ids: []}
+      assert %{cast_person_ids: []} = CastPanel.lead(entity, "a")
     end
 
-    test "movies and entities without seasons have no lead episode" do
-      assert CastPanel.lead_episode(%{type: :movie}, nil) == nil
-      assert CastPanel.lead_episode(%{type: :tv_series, seasons: nil}, nil) == nil
+    test "movies and entities without seasons have no lead" do
+      assert CastPanel.lead(%{type: :movie}, nil) == nil
+      assert CastPanel.lead(%{type: :tv_series, seasons: nil}, nil) == nil
     end
   end
 end

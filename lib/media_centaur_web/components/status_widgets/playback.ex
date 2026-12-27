@@ -15,6 +15,8 @@ defmodule MediaCentaurWeb.Components.StatusWidgets.Playback do
   import MediaCentaurWeb.StatusHelpers
   import MediaCentaurWeb.LiveHelpers, only: [time_ago: 1, sized_image_url: 2]
 
+  alias MediaCentaur.Format
+
   # A `w-10` thumbnail — 40 CSS px, doubled on a 4K panel. It was serving the
   # 1120px poster master.
 
@@ -224,13 +226,12 @@ defmodule MediaCentaurWeb.Components.StatusWidgets.Playback do
     end
   end
 
-  defp episode_line(%{episode_name: name} = now_playing) when is_binary(name) do
-    if Map.get(now_playing, :season_number) do
-      "S#{Map.get(now_playing, :season_number)}E#{Map.get(now_playing, :episode_number) || "?"} · #{name}"
-    else
-      name
-    end
+  defp episode_line(%{season_number: season, episode_number: episode, episode_name: name} = now_playing)
+       when is_integer(season) and is_integer(episode) and is_binary(name) do
+    "#{Format.episode_range_label(season, episode, Map.get(now_playing, :episode_count))} · #{name}"
   end
+
+  defp episode_line(%{episode_name: name}) when is_binary(name), do: name
 
   defp episode_line(_now_playing), do: nil
 

@@ -26,7 +26,7 @@ defmodule MediaCentaur.Library.Views.ContinueWatching do
       title lookup lags or fails, instead of lingering until a manual
       page reload.
     * `watch_history:events` — the async, best-effort
-      `{:watch_event_created, _, _}` the Recorder emits after resolving a
+      `{:watch_events_created, _, _}` the Recorder emits after resolving a
       title.
     * `playback:events` — `:entity_progress_updated` keeps the
       progress bar live during active playback. Rebuild cost is a
@@ -92,7 +92,7 @@ defmodule MediaCentaur.Library.Views.ContinueWatching do
 
   @impl MediaCentaur.Cache
   def relevant?({:entities_changed, _}), do: true
-  def relevant?({:watch_event_created, _event, _actor}), do: true
+  def relevant?({:watch_events_created, _events, _actor}), do: true
   def relevant?({:entity_progress_updated, _}), do: true
   def relevant?({:entity_watch_completed, _record, _actor}), do: true
   def relevant?({:availability_changed, _dir, _state}), do: true

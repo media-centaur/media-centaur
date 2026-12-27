@@ -393,19 +393,13 @@ defmodule MediaCentaur.ReleaseTracking.Wants do
     count
   end
 
-  # Best-effort quality of the file that satisfied the unit, read off
-  # the playable chain and classified from the filename without its
+  # Best-effort quality of the file that satisfied the unit, the
+  # one the library plays for it, classified from the filename without its
   # extension (`.ts` would read as a telesync). Nil when the chain is
   # incomplete or the name carries no quality marker — the column is a
   # hook for the future upgrades campaign, not a guarantee.
   defp quality_for_container(container_type, container_id) do
-    first_playable_item =
-      container_type
-      |> Library.PlayableItems.list_for(container_id)
-      |> List.first()
-
-    with %{id: id} <- first_playable_item,
-         path when is_binary(path) <- Library.Files.playable_file_path(id),
+    with path when is_binary(path) <- Library.Files.playing_file_path(container_type, container_id),
          quality when not is_nil(quality) <-
            path |> Path.basename() |> Path.rootname() |> Quality.parse() do
       Atom.to_string(quality)

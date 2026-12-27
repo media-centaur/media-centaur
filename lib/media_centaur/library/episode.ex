@@ -46,6 +46,12 @@ defmodule MediaCentaur.Library.Episode do
     # Phase 2 Task I). The persisted column was dropped; `WatchedFile` is
     # the sole source of truth.
     field :content_url, :string, virtual: true
+    # Virtual, set with `content_url`: the episode range of the playable
+    # item that file belongs to, as the first episode it covers and how
+    # many (`MediaCentaur.Library.EpisodeOrder.items/1` reads them). An
+    # episode inside another item's range names that item's first episode.
+    field :range_first_episode_id, Ecto.UUID, virtual: true
+    field :range_episode_count, :integer, virtual: true
 
     belongs_to :season, MediaCentaur.Library.Season
 
@@ -55,11 +61,12 @@ defmodule MediaCentaur.Library.Episode do
       foreign_key: :owner_id,
       where: [owner_type: :episode]
 
-    # Polymorphic has_many via Ecto's `where:` filter. See
-    # `Library.PlayableItem` moduledoc for the discriminator design.
-    has_many :playable_items, MediaCentaur.Library.PlayableItem,
-      foreign_key: :container_id,
-      where: [container_type: :episode]
+    # The items that cover this episode: its own, and any item of an
+    # earlier episode whose range reaches it. Read through coverage
+    # (`Library.EpisodeCoverage`), never written through it.
+    many_to_many :playable_items, MediaCentaur.Library.PlayableItem,
+      join_through: MediaCentaur.Library.EpisodeCoverage,
+      join_keys: [episode_id: :id, playable_item_id: :id]
 
     # WatchedFiles reach this Episode via its PlayableItems
     # (Library Schema v2 Phase 2 Task B). An episode with N

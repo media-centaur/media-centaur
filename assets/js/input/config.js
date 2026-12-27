@@ -158,7 +158,8 @@ export const inputConfig = {
     "review-results": Context.SHELF,
     "episode-mapping-list": Context.MENU,
     "episode-mapping-actions": Context.TOOLBAR,
-    "episode-mapping-detail": Context.MENU,
+    // Each file's row is an item, its two menus the row's sub-items.
+    "episode-mapping-detail": Context.TREE,
     "drill-in": Context.MENU,
     // The Status tiles wrap in a responsive grid: geometry answers adjacency,
     // and as a named instance it enters at the selected tile (entryDefaults).

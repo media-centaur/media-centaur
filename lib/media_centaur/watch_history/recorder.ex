@@ -1,17 +1,19 @@
 defmodule MediaCentaur.WatchHistory.Recorder do
   @moduledoc """
-  GenServer that subscribes to `"library:watch_completed"` and records a
-  `WatchEvent` for each completion.
+  GenServer that subscribes to `"library:watch_completed"` and records
+  what each completion finished: one `WatchHistory.Event`, or one per
+  episode for a file covering an episode range.
 
   `{:entity_watch_completed, record, actor}` is published once per
   completion — by `Library.ProgressRecords.finish/3` for every playback
   finish (a second finish of an item is a second viewing, and a second
   event), and by `Library.ProgressRecords.mark_completed/2` when Mark
   watched sets a mark that was not set — so no dedup is needed here.
-  The event takes the profile from the progress row that completed
+  An event takes the profile from the progress row that completed
   (ADR-078). The actor is not stored — the row records whose viewing it
-  is — but rides on `{:watch_event_created, event, actor}`, so the
-  completion is shared only when a person finished it (ADR-082).
+  is — but rides on `{:watch_events_created, events, actor}`, one message
+  per completion with its events in episode order, so the completion is
+  shared only when a person finished it (ADR-082).
   """
   use GenServer
 
@@ -20,7 +22,7 @@ defmodule MediaCentaur.WatchHistory.Recorder do
   import Ecto.Query
 
   alias MediaCentaur.{Repo, Topics, WatchHistory}
-  alias MediaCentaur.Library.{Episode, Movie, VideoObject}
+  alias MediaCentaur.Library.{Episode, EpisodeCoverage, Movie, VideoObject}
 
   def start_link(opts) do
     GenServer.start_link(__MODULE__, opts, name: __MODULE__)
@@ -34,7 +36,7 @@ defmodule MediaCentaur.WatchHistory.Recorder do
 
   @impl true
   def handle_info({:entity_watch_completed, record, actor}, state) do
-    # `record_completion/1` does two DB lookups to resolve the title before
+    # `record_completion/2` reads the title from the database before
     # inserting. Running them inline blocks the mailbox — a binge restoration
     # that fires several `:entity_watch_completed` events at once would
     # serialize on this single GenServer. Offload to the task supervisor.
@@ -50,109 +52,78 @@ defmodule MediaCentaur.WatchHistory.Recorder do
   # --- Private ---
 
   defp record_completion(record, actor) do
-    case build_event_attrs(record) do
-      {:ok, attrs} ->
-        case WatchHistory.create_event(attrs) do
-          {:ok, event} ->
-            Topics.publish(
-              Topics.watch_history_events(),
-              {:watch_event_created, event, actor}
-            )
-
-            Log.info(:playback, "watch history: recorded — #{attrs.title}")
-
-          {:error, reason} ->
-            Log.error(:playback, "watch history: insert failed — #{inspect(reason)}")
-        end
-
-      {:error, reason} ->
-        Log.error(:playback, "watch history: could not resolve title — #{inspect(reason)}")
-    end
-  end
-
-  # WatchProgress names its leaf only by `playable_item_id` (its key is
-  # `(profile_id, playable_item_id)`, ADR-078). The owning leaf is reached via the linked
-  # `PlayableItem`'s `(container_type, container_id)` discriminator.
-  # The published record doesn't have `:playable_item` preloaded —
-  # we do it here so each clause can dispatch on container type.
-  defp build_event_attrs(record) do
     record = Repo.preload(record, :playable_item)
-    build_event_attrs_for_container(record, record.playable_item)
-  end
 
-  defp build_event_attrs_for_container(record, %{container_type: :movie, container_id: movie_id}) do
-    case Repo.get(Movie, movie_id) do
-      nil ->
-        {:error, :movie_not_found}
-
-      movie ->
-        {:ok,
-         %{
-           profile_id: record.profile_id,
-           entity_type: :movie,
-           movie_id: movie_id,
-           title: movie.name,
-           duration_seconds: record.duration_seconds,
-           completed_at: DateTime.utc_now(:second)
-         }}
+    with {:ok, finished} <- finished(record.playable_item),
+         {:ok, events} <- finished |> event_attrs(record) |> WatchHistory.create_events() do
+      Topics.publish(Topics.watch_history_events(), {:watch_events_created, events, actor})
+      Log.info(:playback, "watch history: recorded — #{Enum.map_join(events, ", ", & &1.title)}")
+    else
+      {:error, reason} ->
+        Log.error(:playback, "watch history: could not record — #{inspect(reason)}")
     end
   end
 
-  defp build_event_attrs_for_container(record, %{container_type: :episode, container_id: episode_id}) do
-    # Single JOIN query instead of Repo.get + Repo.preload(season: :tv_series),
-    # which fanned out to three round trips. All we need is four strings
-    # for the title — no reason to hydrate full schemas.
+  # The events of one completion share its time and the file's length.
+  defp event_attrs(finished, record) do
+    completed_at = DateTime.utc_now(:second)
+    share = record.duration_seconds / length(finished)
+
+    for attrs <- finished do
+      Map.merge(attrs, %{
+        profile_id: record.profile_id,
+        duration_seconds: share,
+        completed_at: completed_at
+      })
+    end
+  end
+
+  # What finishing the item finished: the movie, the extra, or every
+  # episode the item covers, in episode order.
+  defp finished(%{container_type: :movie, container_id: id}) do
+    case Repo.get(Movie, id) do
+      nil -> {:error, :movie_not_found}
+      movie -> {:ok, [%{entity_type: :movie, movie_id: id, title: movie.name}]}
+    end
+  end
+
+  defp finished(%{container_type: :video_object, container_id: id}) do
+    case Repo.get(VideoObject, id) do
+      nil -> {:error, :video_object_not_found}
+      video -> {:ok, [%{entity_type: :video_object, video_object_id: id, title: video.name}]}
+    end
+  end
+
+  defp finished(%{container_type: :episode, id: playable_item_id}) do
     query =
-      from e in Episode,
+      from coverage in EpisodeCoverage,
+        join: e in Episode,
+        on: e.id == coverage.episode_id,
         join: s in assoc(e, :season),
         join: tv in assoc(s, :tv_series),
-        where: e.id == ^episode_id,
+        where: coverage.playable_item_id == ^playable_item_id,
+        order_by: e.episode_number,
         select: %{
+          episode_id: e.id,
           episode_name: e.name,
           episode_number: e.episode_number,
           season_number: s.season_number,
           series_name: tv.name
         }
 
-    case Repo.one(query) do
-      nil ->
+    case Repo.all(query) do
+      [] ->
         {:error, :episode_not_found}
 
-      parts ->
+      episodes ->
         {:ok,
-         %{
-           profile_id: record.profile_id,
-           entity_type: :episode,
-           episode_id: episode_id,
-           title: format_episode_title(parts),
-           duration_seconds: record.duration_seconds,
-           completed_at: DateTime.utc_now(:second)
-         }}
+         for episode <- episodes do
+           %{entity_type: :episode, episode_id: episode.episode_id, title: format_episode_title(episode)}
+         end}
     end
   end
 
-  defp build_event_attrs_for_container(record, %{
-         container_type: :video_object,
-         container_id: video_object_id
-       }) do
-    case Repo.get(VideoObject, video_object_id) do
-      nil ->
-        {:error, :video_object_not_found}
-
-      video_object ->
-        {:ok,
-         %{
-           profile_id: record.profile_id,
-           entity_type: :video_object,
-           video_object_id: video_object_id,
-           title: video_object.name,
-           duration_seconds: record.duration_seconds,
-           completed_at: DateTime.utc_now(:second)
-         }}
-    end
-  end
-
-  defp build_event_attrs_for_container(_record, _missing), do: {:error, :playable_item_missing}
+  defp finished(nil), do: {:error, :playable_item_missing}
 
   defp format_episode_title(%{
          series_name: series,

@@ -231,7 +231,7 @@ defmodule MediaCentaur.TestFactory do
       end
 
     # Pure-function tests use the legacy FK key as the conceptual identity
-    # of the progress record. Since `LibraryProgress.merge_progress_record/2`
+    # of the progress record. Since `LibraryProgress.merge_progress_records/2`
     # keys solely on `:playable_item_id` (Phase 2 Task C), fall back to the
     # legacy id when no `:playable_item_id` was passed so each record retains
     # a stable, unique key.
@@ -418,8 +418,7 @@ defmodule MediaCentaur.TestFactory do
   end
 
   defp do_link_factory_content_url(record, container_type, url, position) do
-    {:ok, playable_item} =
-      Library.PlayableItems.find_or_create(container_type, record.id, position)
+    playable_item = find_or_create_factory_playable_item(container_type, record.id, position)
 
     Library.Files.link!(%{
       playable_item_id: playable_item.id,
@@ -676,8 +675,30 @@ defmodule MediaCentaur.TestFactory do
     find_or_create_factory_playable_item(:video_object, video_object_id, position)
   end
 
+  # The single item of a leaf at an explicit `position`, which is how a
+  # test lays down a second cut. Production code never names a position:
+  # it asks `Library.PlayableItems` for the item of a range or of a leaf.
   defp find_or_create_factory_playable_item(container_type, container_id, position) do
-    {:ok, item} = Library.PlayableItems.find_or_create(container_type, container_id, position)
+    existing =
+      container_type
+      |> Library.PlayableItems.list_for(container_id)
+      |> Enum.find(&(&1.container_id == container_id and &1.position == position))
+
+    existing ||
+      Library.PlayableItems.create!(%{
+        container_type: container_type,
+        container_id: container_id,
+        position: position
+      })
+  end
+
+  @doc """
+  The playable item that covers `count` episodes from `first_episode`
+  on, with a row for every covered episode: the shape of a multi-episode
+  file. Link a file to it with `create_linked_file/1`.
+  """
+  def create_range_item(%Episode{} = first_episode, count) do
+    {:ok, item} = Library.PlayableItems.find_or_create_for_range(first_episode, count)
     item
   end
 
@@ -718,8 +739,8 @@ defmodule MediaCentaur.TestFactory do
   translated to a PlayableItem on the fly so existing test setups keep
   working through the Library Schema v2 Phase 2 Task B refit:
 
-    * `:movie_id` — ensures `PlayableItem(:movie, movie_id, 1)`.
-    * `:video_object_id` — ensures `PlayableItem(:video_object, vo_id, 1)`.
+    * `:movie_id` — ensures the movie's `PlayableItem`.
+    * `:video_object_id` — ensures the video object's `PlayableItem`.
     * `:tv_series_id` — auto-creates a Season + Episode under the series
       whose `content_url == file_path`, then a `PlayableItem(:episode, …)`.
     * `:movie_series_id` — auto-creates a child Movie under the series
@@ -769,12 +790,12 @@ defmodule MediaCentaur.TestFactory do
   defp resolve_playable_item_id_for_factory(%{playable_item: %{id: id}}), do: id
 
   defp resolve_playable_item_id_for_factory(%{movie_id: movie_id} = _attrs) when is_binary(movie_id) do
-    ensure_factory_playable_item(:movie, movie_id, 1)
+    ensure_factory_playable_item(:movie, movie_id)
   end
 
   defp resolve_playable_item_id_for_factory(%{video_object_id: video_object_id})
        when is_binary(video_object_id) do
-    ensure_factory_playable_item(:video_object, video_object_id, 1)
+    ensure_factory_playable_item(:video_object, video_object_id)
   end
 
   defp resolve_playable_item_id_for_factory(%{tv_series_id: tv_series_id, file_path: file_path})
@@ -789,7 +810,7 @@ defmodule MediaCentaur.TestFactory do
       Library.Episodes.find_by_path(tv_series_id, file_path) ||
         create_factory_episode_for_tv_series(tv_series_id)
 
-    ensure_factory_playable_item(:episode, episode.id, episode.episode_number || 1)
+    ensure_factory_playable_item(:episode, episode.id)
   end
 
   defp resolve_playable_item_id_for_factory(%{movie_series_id: movie_series_id, file_path: file_path})
@@ -798,7 +819,7 @@ defmodule MediaCentaur.TestFactory do
       Library.Containers.find_child_movie_by_path(movie_series_id, file_path) ||
         create_factory_movie_for_series(movie_series_id)
 
-    ensure_factory_playable_item(:movie, movie.id, movie.position || 1)
+    ensure_factory_playable_item(:movie, movie.id)
   end
 
   # Factory-created Episodes live in a synthetic season (9001) so they
@@ -838,19 +859,9 @@ defmodule MediaCentaur.TestFactory do
     movie
   end
 
-  defp ensure_factory_playable_item(container_type, container_id, position) do
-    case Library.PlayableItems.create(%{
-           container_type: container_type,
-           container_id: container_id,
-           position: position
-         }) do
-      {:ok, item} ->
-        item.id
-
-      {:error, %Ecto.Changeset{}} ->
-        [item | _] = Library.PlayableItems.list_for(container_type, container_id)
-        item.id
-    end
+  defp ensure_factory_playable_item(container_type, container_id) do
+    {:ok, item} = Library.PlayableItems.find_or_create_for_leaf(container_type, container_id)
+    item.id
   end
 
   @doc "A `Review.PendingFile` struct, not persisted — for pure tests."
@@ -1360,11 +1371,12 @@ defmodule MediaCentaur.TestFactory do
       completed_at: DateTime.utc_now(:second)
     }
 
-    {:ok, event} =
+    event_attrs =
       defaults
       |> Map.merge(Map.new(attrs))
       |> Map.put_new_lazy(:profile_id, &owner_profile_id/0)
-      |> MediaCentaur.WatchHistory.create_event()
+
+    {:ok, [event]} = MediaCentaur.WatchHistory.create_events([event_attrs])
 
     event
   end

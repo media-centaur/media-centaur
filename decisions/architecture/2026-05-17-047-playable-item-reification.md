@@ -24,3 +24,5 @@ Before Schema v2 the supporting tables (`WatchedFile`, `WatchProgress`, `Image`,
 * Every Library projection fans out from `playable_item_id`, so a new container type is a new enum value, not a new set of nullable columns.
 
 **Amendment, 2026-10-08.** The `has_one :watch_progress` association was removed; a playable item has one progress row per profile, unique on `(profile_id, playable_item_id)`, read through `ProgressRecords` (ADR-078).
+
+**Amendment, 2026-12-20.** A playable item of an episode covers an episode range: `container_id` names the first episode and a new `episode_count` says how many, so one item can belong to several episodes (ADR-087). "Which items cover which episodes" is derived in `Library.EpisodeCoverage`; `Episode` reaches its items through it and no longer by `container_id`.

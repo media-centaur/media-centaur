@@ -20,6 +20,8 @@ defmodule MediaCentaurWeb.ViewModel.SeriesDetail do
 
   alias MediaCentaur.Acquisition
   alias MediaCentaur.Library
+  alias MediaCentaur.Library.EpisodeOrder
+  alias MediaCentaur.Library.ProgressRecords
   alias MediaCentaur.Library.TitleProgress
   alias MediaCentaur.Library.Views.DetailItem
   alias MediaCentaur.ReleaseTracking
@@ -190,7 +192,6 @@ defmodule MediaCentaurWeb.ViewModel.SeriesDetail do
         claimed
       )
 
-    watched_count = count_watched_episodes(season.episodes || [], progress_by_episode_id)
     total_count = max(length(season.episodes || []), length(season.episode_list || []))
 
     %SeasonView{
@@ -199,7 +200,7 @@ defmodule MediaCentaurWeb.ViewModel.SeriesDetail do
       kind: :library,
       items: items,
       extras: Map.get(season, :extras),
-      watched_count: watched_count,
+      watched_count: count_watched_episodes(items),
       total_count: total_count
     }
   end
@@ -207,6 +208,9 @@ defmodule MediaCentaurWeb.ViewModel.SeriesDetail do
   # One row per episode number the season knows about, in order: the
   # episode list TMDB gave us, plus any library or release row numbered
   # outside it (a misparsed `E1080`, an absolute episode number).
+  #
+  # An episode a file covers (`EpisodeOrder.items/1`) that has no record in
+  # the library has no row: the file is there, so it is not a gap to offer.
   #
   # A library row wins over everything — a file is a file. A release row
   # wins over an episode-list entry, because the calendar is refreshed on
@@ -222,14 +226,25 @@ defmodule MediaCentaurWeb.ViewModel.SeriesDetail do
     release_map = Map.new(releases, &{&1.episode_number, &1})
     listed = Map.new(season.episode_list || [], &{&1.episode_number, &1})
     today = Date.utc_today()
+    items = EpisodeOrder.items(%{seasons: [season]})
+
+    item_by_episode_id = for item <- items, id <- item.episode_ids, into: %{}, do: {id, item}
+    unrecorded = Enum.flat_map(items, &covered_numbers/1) -- Map.keys(episode_map)
 
     (Map.keys(listed) ++ Map.keys(episode_map) ++ Map.keys(release_map))
     |> Enum.uniq()
+    |> Enum.reject(&(&1 in unrecorded))
     |> Enum.sort()
     |> Enum.map(fn number ->
       cond do
         episode = Map.get(episode_map, number) ->
-          build_library_item(episode, season.season_number, progress_by_episode_id, next_id)
+          %EpisodeRow.Library{
+            episode: episode,
+            playable_item: Map.get(item_by_episode_id, episode.id),
+            season_number: season.season_number,
+            progress: Map.get(progress_by_episode_id, episode.id),
+            is_resume_target: next_id != nil and episode.id == next_id
+          }
 
         release = Map.get(release_map, number) ->
           build_release_item(release, claimed)
@@ -239,6 +254,9 @@ defmodule MediaCentaurWeb.ViewModel.SeriesDetail do
       end
     end)
   end
+
+  defp covered_numbers(item),
+    do: Enum.to_list(item.episode_number..(item.episode_number + item.episode_count - 1)//1)
 
   # An episode TMDB lists that no file was imported for. Dated in the
   # future means it has not aired; a past date — or no date at all — is a
@@ -264,17 +282,6 @@ defmodule MediaCentaurWeb.ViewModel.SeriesDetail do
     if MapSet.member?(claimed, {season_number, episode_number}),
       do: EpisodeRow.InFlight,
       else: EpisodeRow.Missing
-  end
-
-  defp build_library_item(episode, season_number, progress_by_episode_id, next_id) do
-    progress = Map.get(progress_by_episode_id, episode.id)
-
-    %EpisodeRow.Library{
-      episode: episode,
-      season_number: season_number,
-      progress: progress,
-      is_resume_target: next_id != nil and episode.id == next_id
-    }
   end
 
   # --- Future season construction ---
@@ -319,25 +326,23 @@ defmodule MediaCentaurWeb.ViewModel.SeriesDetail do
 
   # --- Helpers (extracted from DetailPanel) ---
 
-  defp count_watched_episodes(episodes, progress_by_episode_id) do
-    Enum.count(episodes, fn episode ->
-      case Map.get(progress_by_episode_id, episode.id) do
-        %{completed: true} -> true
-        _ -> false
-      end
+  defp count_watched_episodes(items) do
+    Enum.count(items, fn
+      %EpisodeRow.Library{progress: progress} -> ProgressRecords.watched?(progress)
+      _absent -> false
     end)
   end
 
   defp index_progress_by_episode_id(progress_records) do
-    # The records are one profile's, so `playable_item_id` is unique
-    # among them (`(profile_id, playable_item_id)`, ADR-078). The
+    # The records are one profile's: one per playable item (ADR-078),
+    # listed under every episode the item covers. The
     # container id (Episode UUID) lives on the synthesised
     # `:playable_item` field that
     # `ProgressRecords.list_for_container/3` attaches at runtime (or that
     # tests inject via `build_progress`).
     progress_records
     |> Enum.map(fn record ->
-      {MediaCentaur.Library.ProgressRecords.progress_container_id(record), record}
+      {ProgressRecords.progress_container_id(record), record}
     end)
     |> Enum.reject(fn {episode_id, _record} -> is_nil(episode_id) end)
     |> Map.new()

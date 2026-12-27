@@ -78,7 +78,7 @@ Kind 32160 (Recommendation, `sentiment` of `like` or `love` with absent meaning 
 
 ### Watched (kind 32161)
 
-The person finished watching the title: a movie, or an episode of a series. On a series the latest episode finished is what the address holds — a person watching through a season replaces one record, not one per episode.
+The person finished watching the title: a movie, or an episode of a series. On a series the latest episode finished is what the address holds — a person watching through a season replaces one record, not one per episode. Finishing a file that holds several episodes is one message, naming the last of them.
 
 | Field | Type | Cap | Notes |
 |---|---|---|---|

@@ -75,8 +75,7 @@ defmodule MediaCentaur.Library.EntityTest do
       movie = create_entity(%{type: :movie, name: "Direct Play"})
       assert movie.content_url == nil
 
-      {:ok, playable_item} =
-        Library.PlayableItems.find_or_create(:movie, movie.id, movie.position || 1)
+      {:ok, playable_item} = Library.PlayableItems.find_or_create_for_leaf(:movie, movie.id)
 
       _file =
         Library.Files.link!(%{

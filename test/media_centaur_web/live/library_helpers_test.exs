@@ -358,7 +358,7 @@ defmodule MediaCentaurWeb.LibraryHelpersTest do
       }
 
       assert LibraryFormatters.playback_failed_flash(payload) ==
-               "Couldn't play Sample Show S3E5 — Failed to recognize file format."
+               "Couldn't play Sample Show S3 E5 — Failed to recognize file format."
     end
 
     test "movie without season/episode falls back to entity name only" do
@@ -400,7 +400,7 @@ defmodule MediaCentaurWeb.LibraryHelpersTest do
       }
 
       assert LibraryFormatters.playback_failed_flash(payload) ==
-               "Couldn't play Show S1E2 — Nope!"
+               "Couldn't play Show S1 E2 — Nope!"
     end
 
     test "hints about storage when message looks like a missing-file error" do
@@ -415,7 +415,7 @@ defmodule MediaCentaurWeb.LibraryHelpersTest do
 
       flash = LibraryFormatters.playback_failed_flash(payload)
 
-      assert flash =~ "Couldn't play Show S2E3"
+      assert flash =~ "Couldn't play Show S2 E3"
       assert flash =~ "drive is mounted"
     end
   end

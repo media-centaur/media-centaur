@@ -56,3 +56,13 @@ Two of the consequences above are now built, by other records' rules:
   other file, by `EpisodeMapping.Engine.place/3` (ADR-086): it links as a
   rendition unless its length or title contradicts the episode. Telling
   a cut from a rendition by an edition marker is still not built.
+
+## Amendment 2026-12-20
+
+A two-part story delivered as one file is not a cut. It is one playable
+item that covers both episodes (an episode range, ADR-087), and a second
+copy of it is a rendition of that item. A cut is still a second item on
+the same container with different content; a combined edit kept beside
+the separate episodes is one, as an item of a different count on the
+same first episode. "A two-part edit" as an example of a cut in the
+decision above predates that distinction.

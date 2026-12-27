@@ -85,7 +85,7 @@ defmodule MediaCentaur.Library.Views.SearchTest do
 
     test "rejects unrelated messages" do
       refute Search.relevant?(:something_else)
-      refute Search.relevant?({:watch_event_created, %{}, nil})
+      refute Search.relevant?({:watch_events_created, [%{}], nil})
       refute Search.relevant?({:entity_progress_updated, %{}})
       refute Search.relevant?({:other, "payload"})
     end
@@ -259,7 +259,7 @@ defmodule MediaCentaur.Library.Views.SearchTest do
       # no WatchedFile, which after Phase 4 is the canonical "absent"
       # state. The :present_only filter must hide this entity.
       absent = create_standalone_movie(%{name: "Absent Movie"})
-      {:ok, _pi} = PlayableItems.find_or_create(:movie, absent.id, 1)
+      {:ok, _pi} = PlayableItems.find_or_create_for_leaf(:movie, absent.id)
 
       assert :ok = Search.refresh_cache()
 
@@ -284,7 +284,7 @@ defmodule MediaCentaur.Library.Views.SearchTest do
       # Post-Phase-4 (library-presence-unification): absent = has a
       # PlayableItem (so Search indexes it) but no WatchedFile.
       absent = create_standalone_movie(%{name: "Absent Movie"})
-      {:ok, _pi} = PlayableItems.find_or_create(:movie, absent.id, 1)
+      {:ok, _pi} = PlayableItems.find_or_create_for_leaf(:movie, absent.id)
 
       assert :ok = Search.refresh_cache()
 
@@ -404,7 +404,7 @@ defmodule MediaCentaur.Library.Views.SearchTest do
       # PlayableItem but no WatchedFile so Search indexes the entity
       # with present? = false. Stamping a WatchedFile flips it to true.
       movie = create_standalone_movie(%{name: "Late Arrival"})
-      {:ok, _pi} = PlayableItems.find_or_create(:movie, movie.id, 1)
+      {:ok, _pi} = PlayableItems.find_or_create_for_leaf(:movie, movie.id)
 
       :ok = Search.refresh_cache()
 

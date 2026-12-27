@@ -4,11 +4,21 @@ defmodule MediaCentaur.Library.PlayableItems do
   identity that files, progress, and subtitles key against (Library
   Schema v2 Phase 2).
 
-  A PlayableItem is addressed by `(container_type, container_id,
-  position)`. The three leaf types are `:movie`, `:episode`, and
-  `:video_object`; `position` distinguishes multi-cut movies and
-  multi-part episodes, and defaults to the leaf's own natural ordinal
-  (see `canonical_position/2`).
+  An item sits on a leaf, `(container_type, container_id)`, at a
+  `position`; the three leaf types are `:movie`, `:episode`, and
+  `:video_object`. An episode's item covers an episode range, from its
+  container on (`PlayableItem`, ADR-087).
+
+  Two writes make an item, one per reason to want one:
+
+    * `find_or_create_for_range/2` — a file is being linked: the item of
+      exactly this first episode and count.
+    * `find_or_create_for_leaf/2` — progress is being written: the item
+      that plays this leaf, which for an episode may be one that started
+      on an earlier episode.
+
+  The items of a leaf come in choice order (`in_choice_order/2`): the
+  first is the one the leaf plays.
 
   There is no DB-level FK from the discriminator pair to the container
   table — see the `PlayableItem` moduledoc for that design decision — so
@@ -17,7 +27,7 @@ defmodule MediaCentaur.Library.PlayableItems do
 
   import Ecto.Query
 
-  alias MediaCentaur.Library.{Episode, Movie, PlayableItem, Season}
+  alias MediaCentaur.Library.{Episode, EpisodeCoverage, Episodes, Movie, PlayableItem, Season}
   alias MediaCentaur.Repo
 
   @leaf_types [:movie, :episode, :video_object]
@@ -48,68 +58,107 @@ defmodule MediaCentaur.Library.PlayableItems do
   end
 
   @doc """
-  Lists every `PlayableItem` for a container, ordered by `:position`
-  ascending. Empty list when the container has none.
+  The playable items of a leaf, in choice order (`in_choice_order/2`).
+  For an episode these are the items that cover it, its own and any that
+  started on an earlier episode. Empty list when the leaf has none.
   """
   @spec list_for(PlayableItem.container_type(), Ecto.UUID.t()) :: [PlayableItem.t()]
+  def list_for(:episode, episode_id) when is_binary(episode_id) do
+    from(item in PlayableItem,
+      join: coverage in EpisodeCoverage,
+      on: coverage.playable_item_id == item.id,
+      where: coverage.episode_id == ^episode_id
+    )
+    |> Repo.all()
+    |> in_choice_order(episode_id)
+  end
+
   def list_for(container_type, container_id)
       when container_type in @leaf_types and is_binary(container_id) do
+    from(item in PlayableItem,
+      where: item.container_type == ^container_type and item.container_id == ^container_id
+    )
+    |> Repo.all()
+    |> in_choice_order(container_id)
+  end
+
+  @doc """
+  Orders the items of the leaf `leaf_id` by which one it plays: the
+  leaf's own items first, by `position`, then items that started on an
+  earlier episode and reach this one, by `position`. The head is the
+  chosen item. The one statement of that choice.
+  """
+  @spec in_choice_order([PlayableItem.t()], Ecto.UUID.t()) :: [PlayableItem.t()]
+  def in_choice_order(items, leaf_id),
+    do: Enum.sort_by(items, &{&1.container_id != leaf_id, &1.position})
+
+  @doc """
+  The item the leaf `leaf_id` plays: the first of its items, in choice
+  order, that has a file (`file?` answers for an item). `nil` when none
+  has.
+  """
+  @spec playing([PlayableItem.t()], Ecto.UUID.t(), (PlayableItem.t() -> boolean())) ::
+          PlayableItem.t() | nil
+  def playing(items, leaf_id, file?), do: items |> in_choice_order(leaf_id) |> Enum.find(file?)
+
+  @doc """
+  The ids of every episode the given items cover. Read before deleting
+  an item: once it is gone, so is its coverage.
+  """
+  @spec covered_episode_ids([Ecto.UUID.t()]) :: [Ecto.UUID.t()]
+  def covered_episode_ids([]), do: []
+
+  def covered_episode_ids(playable_item_ids) do
     Repo.all(
-      from(p in PlayableItem,
-        where: p.container_type == ^container_type and p.container_id == ^container_id,
-        order_by: [asc: p.position]
+      from(coverage in EpisodeCoverage,
+        where: coverage.playable_item_id in ^playable_item_ids,
+        distinct: true,
+        select: coverage.episode_id
       )
     )
   end
 
   @doc """
-  The natural ordinal a leaf's canonical PlayableItem sits at.
+  The item that covers `count` episodes from `first_episode` on, created
+  if absent. A file being linked asks for this.
 
-  Each leaf type carries its own notion of position — a Movie's
-  `:position` within its collection, an Episode's `:episode_number` —
-  and a VideoObject has no multi-part variants, so it is always 1.
-  Falls back to 1 when the leaf is absent or carries no ordinal.
-
-  This is the only genuinely per-type behaviour in the progress write
-  path; everything else dispatches on the type atom alone.
+  Every covered episode has a library row when this returns: a missing
+  one is made first (`Episodes.ensure_covered/2`), in the same
+  transaction. A new item takes the first episode's number as its
+  `position`, or the next free position when another item of that
+  episode (a cut, or an item of another count) already holds it.
   """
-  @spec canonical_position(PlayableItem.container_type(), Ecto.UUID.t()) :: integer()
-  def canonical_position(:movie, movie_id) do
-    case Repo.get(Movie, movie_id) do
-      %Movie{position: position} when is_integer(position) -> position
-      _ -> 1
-    end
+  @spec find_or_create_for_range(Episode.t(), pos_integer()) ::
+          {:ok, PlayableItem.t()} | {:error, term()}
+  def find_or_create_for_range(%Episode{} = first_episode, count)
+      when is_integer(count) and count >= 1 do
+    Repo.transact(fn ->
+      with :ok <- Episodes.ensure_covered(first_episode, count) do
+        case find_range(first_episode.id, count) do
+          %PlayableItem{} = item -> {:ok, item}
+          nil -> create_for_range(first_episode, count)
+        end
+      end
+    end)
   end
-
-  def canonical_position(:episode, episode_id) do
-    case Repo.get(Episode, episode_id) do
-      %Episode{episode_number: number} when is_integer(number) -> number
-      _ -> 1
-    end
-  end
-
-  def canonical_position(:video_object, _video_object_id), do: 1
 
   @doc """
-  Finds the `PlayableItem` at `(container_type, container_id, position)`,
-  creating it if absent.
+  The item that plays a leaf, created if the leaf has none. Progress and
+  the watched mark ask for this.
 
-  Race-loss recovery follows the same pattern as
-  `Library.Inbound.ensure_playable_item_for_event/2`: a concurrent
-  insert surfaces as a `unique_constraint` changeset error and the
-  winning row is re-fetched. Used by the progress writer seam so a save
-  against a not-yet-ingested leaf does not race with `Library.Inbound`.
+  For an episode it is the chosen covering item (`list_for/2`), so an
+  episode inside another item's range gets its progress on that item and
+  never a second, file-less one. A leaf with no item gets a single one
+  at its own ordinal: a movie's `position` in its collection, an
+  episode's number, 1 otherwise.
   """
-  @spec find_or_create(PlayableItem.container_type(), Ecto.UUID.t(), integer()) ::
+  @spec find_or_create_for_leaf(PlayableItem.container_type(), Ecto.UUID.t()) ::
           {:ok, PlayableItem.t()} | {:error, term()}
-  def find_or_create(container_type, container_id, position)
-      when container_type in @leaf_types and is_binary(container_id) and is_integer(position) do
-    case find(container_type, container_id, position) do
-      %PlayableItem{} = item ->
-        {:ok, item}
-
-      nil ->
-        create_recovering_from_race(container_type, container_id, position)
+  def find_or_create_for_leaf(container_type, container_id)
+      when container_type in @leaf_types and is_binary(container_id) do
+    case list_for(container_type, container_id) do
+      [item | _] -> {:ok, item}
+      [] -> create_for_leaf(container_type, container_id)
     end
   end
 
@@ -157,33 +206,80 @@ defmodule MediaCentaur.Library.PlayableItems do
     Enum.uniq(Repo.all(direct) ++ Repo.all(via_tv_series) ++ Repo.all(via_movie_series))
   end
 
-  defp find(container_type, container_id, position) do
+  defp find_range(first_episode_id, count) do
     Repo.one(
-      from(p in PlayableItem,
+      from(item in PlayableItem,
         where:
-          p.container_type == ^container_type and p.container_id == ^container_id and
-            p.position == ^position
+          item.container_type == :episode and item.container_id == ^first_episode_id and
+            item.episode_count == ^count,
+        order_by: [asc: item.position],
+        limit: 1
       )
     )
   end
 
-  defp create_recovering_from_race(container_type, container_id, position) do
-    attrs = %{container_type: container_type, container_id: container_id, position: position}
+  defp create_for_range(%Episode{} = first_episode, count) do
+    attrs = %{
+      container_type: :episode,
+      container_id: first_episode.id,
+      episode_count: count,
+      position: free_position(:episode, first_episode.id, first_episode.episode_number || 1)
+    }
 
-    case create(attrs) do
-      {:ok, item} ->
-        {:ok, item}
+    recovering_from_race(create(attrs), fn -> find_range(first_episode.id, count) end)
+  end
 
-      {:error, %Ecto.Changeset{errors: errors}} ->
-        if Keyword.has_key?(errors, :container_type) or Keyword.has_key?(errors, :container_id) or
-             Keyword.has_key?(errors, :position) do
-          case find(container_type, container_id, position) do
-            %PlayableItem{} = item -> {:ok, item}
-            nil -> {:error, :race_loss_recovery_failed}
-          end
-        else
-          {:error, errors}
-        end
+  defp create_for_leaf(:episode, episode_id) do
+    case Repo.get(Episode, episode_id) do
+      %Episode{} = episode -> find_or_create_for_range(episode, 1)
+      nil -> {:error, :not_found}
+    end
+  end
+
+  defp create_for_leaf(container_type, container_id) do
+    attrs = %{
+      container_type: container_type,
+      container_id: container_id,
+      position: ordinal(container_type, container_id)
+    }
+
+    recovering_from_race(create(attrs), fn -> List.first(list_for(container_type, container_id)) end)
+  end
+
+  # A movie's place in its collection; a video object has no ordinal.
+  defp ordinal(:movie, movie_id) do
+    case Repo.get(Movie, movie_id) do
+      %Movie{position: position} when is_integer(position) -> position
+      _ -> 1
+    end
+  end
+
+  defp ordinal(:video_object, _video_object_id), do: 1
+
+  # `wanted` when no item of the leaf holds it, else one past the highest
+  # position taken.
+  defp free_position(container_type, container_id, wanted) do
+    taken =
+      Repo.all(
+        from(item in PlayableItem,
+          where:
+            item.container_type == ^container_type and item.container_id == ^container_id and
+              not is_nil(item.position),
+          select: item.position
+        )
+      )
+
+    if wanted in taken, do: Enum.max(taken) + 1, else: wanted
+  end
+
+  # A concurrent insert of the same item fails on the unique index; the
+  # row that won is read back.
+  defp recovering_from_race({:ok, item}, _find), do: {:ok, item}
+
+  defp recovering_from_race({:error, %Ecto.Changeset{}} = error, find) do
+    case find.() do
+      %PlayableItem{} = item -> {:ok, item}
+      nil -> error
     end
   end
 end

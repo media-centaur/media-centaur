@@ -704,29 +704,33 @@ defmodule MediaCentaur.Showcase do
   end
 
   defp create_movie_event!(owner_id, movie, completed_at, duration_seconds) do
-    {:ok, event} =
-      WatchHistory.create_event(%{
-        profile_id: owner_id,
-        entity_type: :movie,
-        movie_id: movie.id,
-        title: movie.name,
-        duration_seconds: duration_seconds,
-        completed_at: completed_at
-      })
+    {:ok, [event]} =
+      WatchHistory.create_events([
+        %{
+          profile_id: owner_id,
+          entity_type: :movie,
+          movie_id: movie.id,
+          title: movie.name,
+          duration_seconds: duration_seconds,
+          completed_at: completed_at
+        }
+      ])
 
     event
   end
 
   defp create_episode_event!(owner_id, episode, completed_at, duration_seconds) do
-    {:ok, event} =
-      WatchHistory.create_event(%{
-        profile_id: owner_id,
-        entity_type: :episode,
-        episode_id: episode.id,
-        title: episode.name,
-        duration_seconds: duration_seconds,
-        completed_at: completed_at
-      })
+    {:ok, [event]} =
+      WatchHistory.create_events([
+        %{
+          profile_id: owner_id,
+          entity_type: :episode,
+          episode_id: episode.id,
+          title: episode.name,
+          duration_seconds: duration_seconds,
+          completed_at: completed_at
+        }
+      ])
 
     event
   end
@@ -1199,9 +1203,14 @@ defmodule MediaCentaur.Showcase do
   # Episode under that series whose `content_url == file_path` (Library
   # Schema v2 Phase 2 Task B — the WatchedFile keys to PlayableItem,
   # and the leaf is the Episode, not the TVSeries).
-  defp seed_presence!(entity_id, fk_column, file_path) do
-    {container_type, container_id, position} = showcase_leaf_for(entity_id, fk_column)
-    do_seed_presence!(container_type, container_id, position, file_path)
+  defp seed_presence!(movie_id, :movie_id, file_path),
+    do: seed_item_presence!(Library.PlayableItems.find_or_create_for_leaf(:movie, movie_id), file_path)
+
+  defp seed_presence!(video_object_id, :video_object_id, file_path) do
+    seed_item_presence!(
+      Library.PlayableItems.find_or_create_for_leaf(:video_object, video_object_id),
+      file_path
+    )
   end
 
   # Episode-specific variant — the caller has the Episode struct in hand
@@ -1210,13 +1219,10 @@ defmodule MediaCentaur.Showcase do
   # the Episode no longer carries `content_url`, which makes the path-
   # based lookup structurally impossible — the leaf identity has to
   # come from the caller.
-  defp seed_episode_presence!(episode, file_path) do
-    do_seed_presence!(:episode, episode.id, episode.episode_number || 1, file_path)
-  end
+  defp seed_episode_presence!(episode, file_path),
+    do: seed_item_presence!(Library.PlayableItems.find_or_create_for_range(episode, 1), file_path)
 
-  defp do_seed_presence!(container_type, container_id, position, file_path) do
-    {:ok, playable_item} = ensure_showcase_playable_item(container_type, container_id, position)
-
+  defp seed_item_presence!({:ok, playable_item}, file_path) do
     media_dir = showcase_media_dir()
 
     {:ok, _} =
@@ -1230,24 +1236,6 @@ defmodule MediaCentaur.Showcase do
     File.touch!(file_path)
 
     :ok
-  end
-
-  defp showcase_leaf_for(movie_id, :movie_id), do: {:movie, movie_id, 1}
-  defp showcase_leaf_for(video_object_id, :video_object_id), do: {:video_object, video_object_id, 1}
-
-  defp ensure_showcase_playable_item(container_type, container_id, position) do
-    case MediaCentaur.Library.PlayableItems.create(%{
-           container_type: container_type,
-           container_id: container_id,
-           position: position
-         }) do
-      {:ok, item} ->
-        {:ok, item}
-
-      {:error, %Ecto.Changeset{}} ->
-        [item | _] = MediaCentaur.Library.PlayableItems.list_for(container_type, container_id)
-        {:ok, item}
-    end
   end
 
   # Belt-and-suspenders: the Mix task wrapper refuses to run without

@@ -7,8 +7,8 @@ defmodule MediaCentaur.Acquisition.Pursuits.TargetUnit do
   [ADR-055](../../../../decisions/architecture/2026-06-09-055-composite-pursuits.md)).
   This join is deliberately a table rather than a `unit_id` FK on
   targets so pack coverage (campaign Phase 2) is a data change, not a
-  schema retrofit. Until packs land, every target covers exactly one
-  unit.
+  schema retrofit. A release of one file holding several episodes covers
+  each of them the same way.
   """
 
   use Ecto.Schema

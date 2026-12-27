@@ -6,9 +6,10 @@ defmodule MediaCentaur.WatchHistory do
   @moduledoc """
   Public API for the WatchHistory bounded context.
 
-  Records a permanent, append-only `Event` for each completion: every
+  Records permanent, append-only `Event`s for each completion: every
   playback finish, and Mark watched on an item that was not marked
-  (`MediaCentaur.WatchHistory.Recorder`). The `Recorder` GenServer drives
+  (`MediaCentaur.WatchHistory.Recorder`). A completion of a file covering
+  an episode range is one event per episode. The `Recorder` GenServer drives
   writes; this module exposes queries and the `delete_event!/1` mutation.
 
   The history is a log of completions. It is not the source of a
@@ -38,11 +39,20 @@ defmodule MediaCentaur.WatchHistory do
     Topics.subscribe(Topics.watch_history_events())
   end
 
-  @doc "Insert a new Event. Called by Recorder."
-  def create_event(attrs) do
-    attrs
-    |> Event.create_changeset()
-    |> Repo.insert()
+  @doc "Inserts the events of one completion, in the order given: all of them or none."
+  @spec create_events([map()]) :: {:ok, [Event.t()]} | {:error, Ecto.Changeset.t()}
+  def create_events(attrs_list) when is_list(attrs_list) do
+    Repo.transact(fn ->
+      Enum.reduce_while(attrs_list, {:ok, []}, fn attrs, {:ok, events} ->
+        attrs
+        |> Event.create_changeset()
+        |> Repo.insert()
+        |> case do
+          {:ok, event} -> {:cont, {:ok, events ++ [event]}}
+          {:error, changeset} -> {:halt, {:error, changeset}}
+        end
+      end)
+    end)
   end
 
   @doc "One of `profile_id`'s events by id, or nil. A delete is never install-wide, so no `:all`."
@@ -68,7 +78,7 @@ defmodule MediaCentaur.WatchHistory do
     |> scoped(profile_id)
     |> maybe_filter_type(Keyword.get(opts, :entity_type))
     |> maybe_filter_search(Keyword.get(opts, :search))
-    |> order_by([e], desc: e.completed_at)
+    |> newest_first()
     |> limit(^limit)
     |> offset(^offset)
     |> Repo.all()
@@ -79,7 +89,7 @@ defmodule MediaCentaur.WatchHistory do
   def recent_events(scope, limit \\ 5) do
     Event
     |> scoped(scope)
-    |> order_by([e], desc: e.completed_at)
+    |> newest_first()
     |> limit(^limit)
     |> Repo.all()
   end
@@ -202,6 +212,10 @@ defmodule MediaCentaur.WatchHistory do
   end
 
   # --- Private ---
+
+  # The events of one completion share its time; the last one written, the
+  # last episode of the file, is the newest.
+  defp newest_first(query), do: order_by(query, [e], desc: e.completed_at, desc: e.inserted_at)
 
   defp maybe_filter_type(query, nil), do: query
   defp maybe_filter_type(query, type), do: where(query, [e], e.entity_type == ^type)

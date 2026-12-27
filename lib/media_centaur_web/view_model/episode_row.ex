@@ -11,8 +11,10 @@ defmodule MediaCentaurWeb.ViewModel.EpisodeRow do
   Three variants:
 
     * `Library` — a real `MediaCentaur.Library.Episode` we have a file
-      for. Carries its progress record, whose watched mark and viewing
-      in flight the renderer reads, and a precomputed `is_resume_target`.
+      for. Every episode is its own row, also when one file holds
+      several. Carries its progress record, whose watched mark and
+      viewing in flight the renderer reads, and a precomputed
+      `is_resume_target`.
     * `Missing` — an episode that has aired (or carries no air date)
       that the library has no file for, and that nothing is already
       acquiring. Actionable: clicking it downloads that episode.
@@ -40,13 +42,22 @@ defmodule MediaCentaurWeb.ViewModel.EpisodeRow do
     its two facts, the watched mark and the viewing in flight
     (`MediaCentaur.Library.ProgressRecords.watched?/1`, `viewing?/1`);
     `is_resume_target` is precomputed from the title progress.
+
+    The row is one episode: its number, name, length, still and synopsis
+    are the episode's own. `playable_item` is the item that plays it, nil
+    for an episode with no file. Episodes in one file share the item, and
+    with it the watched mark and the viewing in flight; only the first of
+    them can be the resume target.
     """
 
+    alias MediaCentaur.Library.EpisodeOrder
+
     @enforce_keys [:episode, :season_number, :is_resume_target]
-    defstruct [:episode, :season_number, :progress, :is_resume_target]
+    defstruct [:episode, :playable_item, :season_number, :progress, :is_resume_target]
 
     @type t :: %__MODULE__{
             episode: MediaCentaur.Library.Episode.t(),
+            playable_item: EpisodeOrder.Item.t() | nil,
             season_number: non_neg_integer(),
             progress: MediaCentaur.Library.WatchProgress.t() | nil,
             is_resume_target: boolean()

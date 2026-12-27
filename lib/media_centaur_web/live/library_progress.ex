@@ -1,29 +1,22 @@
 defmodule MediaCentaurWeb.LibraryProgress do
   @moduledoc """
   Pure helpers for watch progress on a page: the merge logic the title
-  detail host uses to fold the record a progress event carries into the
+  detail host uses to fold the records a progress event carries into the
   records it holds, without reloading them.
   """
 
   # --- Progress record merging ---
 
-  def merge_progress_record(records, nil), do: records
-
-  def merge_progress_record(records, changed) do
-    key = progress_record_key(changed)
-
-    case Enum.find_index(records, &(progress_record_key(&1) == key)) do
-      nil -> records ++ [changed]
-      index -> List.replace_at(records, index, changed)
-    end
-  end
-
-  defp progress_record_key(record) do
-    # A page holds one profile's records, within which `playable_item_id`
-    # is unique (`(profile_id, playable_item_id)`, ADR-078) — the natural
-    # identity for the merge. Extras flow through `merge_extra_progress/2`,
-    # so we don't need a cross-stream tiebreak here.
-    Map.get(record, :playable_item_id)
+  @doc """
+  Puts the changed records in place of those the page holds of the same
+  items. A page holds one profile's records: one per playable item,
+  listed under every episode the item covers, so an item is replaced
+  whole.
+  """
+  @spec merge_progress_records([map()], [map()]) :: [map()]
+  def merge_progress_records(records, changed) do
+    changed_item_ids = MapSet.new(changed, & &1.playable_item_id)
+    Enum.reject(records, &(&1.playable_item_id in changed_item_ids)) ++ changed
   end
 
   def merge_extra_progress(records, nil), do: records

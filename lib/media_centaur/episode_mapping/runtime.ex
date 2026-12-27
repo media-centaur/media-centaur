@@ -20,7 +20,7 @@ defmodule MediaCentaur.EpisodeMapping.Runtime do
   episode late in a season of equal-length episodes fits every node.
   """
 
-  alias MediaCentaur.EpisodeMapping.{Artifact, SpineNode}
+  alias MediaCentaur.EpisodeMapping.{Placement, SpineNode}
 
   @shortest 0.6
   @longest 1.5
@@ -42,23 +42,13 @@ defmodule MediaCentaur.EpisodeMapping.Runtime do
   def verdict(_duration_seconds, _runtime_seconds), do: :silent
 
   @doc """
-  The runtime a file is judged against when placed on `{season,
-  episode}`: that node's, or for a file whose name gives an episode
-  range, the sum over as many nodes from there as the range holds. nil
-  when any of them is not on the spine or has no runtime.
+  The runtime a file at `position` is judged against: the runtimes of the
+  episodes it covers, together. nil when any of them is not on the spine
+  or has no runtime.
   """
-  @spec expected([SpineNode.t()], Artifact.t(), {integer(), integer()}) :: integer() | nil
-  def expected(spine, %Artifact{} = artifact, {season, episode}) do
-    covered = episode..(episode + Artifact.episode_count(artifact) - 1)
-
-    runtimes =
-      for node <- spine,
-          node.season == season,
-          node.episode in covered,
-          is_integer(node.runtime_seconds) do
-        node.runtime_seconds
-      end
-
-    if length(runtimes) == Range.size(covered), do: Enum.sum(runtimes)
+  @spec expected([SpineNode.t()], Placement.position()) :: integer() | nil
+  def expected(spine, position) do
+    runtimes = for node <- Placement.nodes(spine, position) || [], do: node.runtime_seconds
+    if runtimes != [] and Enum.all?(runtimes, &is_integer/1), do: Enum.sum(runtimes)
   end
 end

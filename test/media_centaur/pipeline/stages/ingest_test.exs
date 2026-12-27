@@ -205,14 +205,16 @@ defmodule MediaCentaur.Pipeline.Stages.IngestTest do
             season_number: 1,
             name: "Season 1",
             number_of_episodes: 7,
-            episode: %{
-              attrs: %{
-                episode_number: 1,
-                name: "Pilot",
-                content_url: "/media/TV/Sample.Show.Eight.S01E01.mkv"
-              },
-              images: []
-            }
+            episodes: [
+              %{
+                attrs: %{
+                  episode_number: 1,
+                  name: "Pilot",
+                  content_url: "/media/TV/Sample.Show.Eight.S01E01.mkv"
+                },
+                images: []
+              }
+            ]
           },
           extra: nil
         }
@@ -223,7 +225,7 @@ defmodule MediaCentaur.Pipeline.Stages.IngestTest do
       assert_receive {:entity_published, event}
       assert event.entity_type == :tv_series
       assert event.season.season_number == 1
-      assert event.season.episode.attrs.name == "Pilot"
+      assert [%{attrs: %{name: "Pilot"}}] = event.season.episodes
       assert event.media_dir == "/media/TV"
     end
   end

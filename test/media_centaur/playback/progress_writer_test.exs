@@ -10,7 +10,10 @@ defmodule MediaCentaur.Playback.ProgressWriterTest do
     # session's state: the entry's identity, the mirror, the tracker, the set.
     defp watching_state(overrides) do
       {entry_fields, overrides} =
-        Map.split(overrides, ~w(movie_id episode_id extra_id season_number episode_number)a)
+        Map.split(
+          overrides,
+          ~w(movie_id episode_id extra_id season_number episode_number episode_count)a
+        )
 
       Map.merge(
         %{
@@ -63,24 +66,46 @@ defmodule MediaCentaur.Playback.ProgressWriterTest do
           episode_id: "episode-2",
           season_number: 1,
           episode_number: 2,
-          completed: MapSet.new([{:episode, "episode-1", 1, 1}])
+          episode_count: 1,
+          completed: MapSet.new([{:episode, "episode-1", 1, 1..1}])
         })
 
       {_reason, completed} = judge(state)
 
       assert MapSet.equal?(
                completed,
-               MapSet.new([{:episode, "episode-1", 1, 1}, {:episode, "episode-2", 1, 2}])
+               MapSet.new([{:episode, "episode-1", 1, 1..1}, {:episode, "episode-2", 1, 2..2}])
              )
     end
 
     test "names an episode by its id and its season and episode numbers" do
       {_reason, completed} =
         judge(
-          watching_state(%{movie_id: nil, episode_id: "episode-7", season_number: 3, episode_number: 7})
+          watching_state(%{
+            movie_id: nil,
+            episode_id: "episode-7",
+            season_number: 3,
+            episode_number: 7,
+            episode_count: 1
+          })
         )
 
-      assert MapSet.equal?(completed, MapSet.new([{:episode, "episode-7", 3, 7}]))
+      assert MapSet.equal?(completed, MapSet.new([{:episode, "episode-7", 3, 7..7}]))
+    end
+
+    test "names an item covering two episodes by both numbers" do
+      {_reason, completed} =
+        judge(
+          watching_state(%{
+            movie_id: nil,
+            episode_id: "episode-6",
+            season_number: 6,
+            episode_number: 6,
+            episode_count: 2
+          })
+        )
+
+      assert MapSet.equal?(completed, MapSet.new([{:episode, "episode-6", 6, 6..7}]))
     end
 
     test "names an extra by its own id" do

@@ -1,7 +1,7 @@
 defmodule MediaCentaur.EpisodeMapping.RuntimeTest do
   use MediaCentaur.Case, async: true
 
-  alias MediaCentaur.EpisodeMapping.{Artifact, Runtime, SpineNode}
+  alias MediaCentaur.EpisodeMapping.{Runtime, SpineNode}
 
   describe "verdict/2" do
     test "a file near the runtime says nothing" do
@@ -27,7 +27,7 @@ defmodule MediaCentaur.EpisodeMapping.RuntimeTest do
     end
   end
 
-  describe "expected/3" do
+  describe "expected/2" do
     setup do
       %{
         spine: [
@@ -38,20 +38,17 @@ defmodule MediaCentaur.EpisodeMapping.RuntimeTest do
       }
     end
 
-    test "a single-episode file is judged against its node", %{spine: spine} do
-      artifact = %Artifact{id: "file", claimed_episode: 2}
-      assert Runtime.expected(spine, artifact, {1, 2}) == 1320
+    test "one episode's runtime is its node's", %{spine: spine} do
+      assert Runtime.expected(spine, {1, 2, 1}) == 1320
     end
 
-    test "an episode range is judged against its nodes together, wherever it is placed", %{spine: spine} do
-      artifact = %Artifact{id: "file", claimed_episode: 2, claimed_last_episode: 3}
-      assert Runtime.expected(spine, artifact, {1, 1}) == 2580
+    test "an episode range's is its nodes' together", %{spine: spine} do
+      assert Runtime.expected(spine, {1, 1, 2}) == 2580
     end
 
     test "nothing to judge against when a covered node is missing or has no runtime", %{spine: spine} do
-      artifact = %Artifact{id: "file", claimed_episode: 2, claimed_last_episode: 3}
-      assert Runtime.expected(spine, artifact, {1, 2}) == nil
-      assert Runtime.expected(spine, artifact, {1, 3}) == nil
+      assert Runtime.expected(spine, {1, 2, 2}) == nil
+      assert Runtime.expected(spine, {1, 3, 2}) == nil
     end
   end
 end

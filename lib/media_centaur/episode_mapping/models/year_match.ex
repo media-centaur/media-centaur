@@ -28,7 +28,7 @@ defmodule MediaCentaur.EpisodeMapping.Models.YearMatch do
       for %{claimed_year: year, claimed_episode: nil} = artifact <- artifacts,
           is_integer(year),
           {model, node} <- [place(spine, year)],
-          do: {model, %Placement{artifact_id: artifact.id, season: node.season, episode: node.episode}}
+          do: {model, Placement.new(artifact.id, {node.season, node.episode, 1})}
 
     placed
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))

@@ -146,8 +146,26 @@ defmodule MediaCentaurWeb.Components.Detail.LogicTest do
         id: "tv-uuid",
         type: :tv_series,
         seasons: [
-          %{season_number: 1, episodes: [%{id: "e3", episode_number: 3, name: "Episode 3"}]},
-          %{season_number: 2, episodes: [%{id: "s2e1", episode_number: 1, name: "Episode 1"}]}
+          %{
+            season_number: 1,
+            episodes: [
+              %{id: "e3", episode_number: 3, name: "Episode 3", content_url: "/tv/sample/S01E03.mkv"}
+            ]
+          },
+          %{
+            season_number: 2,
+            episodes: [
+              %{id: "s2e1", episode_number: 1, name: "Episode 1", content_url: "/tv/sample/S02E01.mkv"},
+              %{
+                id: "s2e2",
+                episode_number: 2,
+                name: "The Story (1)",
+                content_url: "/tv/sample/S02E02-E03.mkv",
+                range_first_episode_id: "s2e2",
+                range_episode_count: 2
+              }
+            ]
+          }
         ]
       }
     end
@@ -171,8 +189,12 @@ defmodule MediaCentaurWeb.Components.Detail.LogicTest do
     end
 
     test "a next episode beyond season 1 carries its season" do
-      assert Logic.playback_props(tv_series(), in_progress("s2e1")) == {"Play S2E1", "s2e1"}
-      assert Logic.playback_props(tv_series(), in_progress("s2e1", 600.0)) == {"Resume S2E1", "s2e1"}
+      assert Logic.playback_props(tv_series(), in_progress("s2e1")) == {"Play S2 E1", "s2e1"}
+      assert Logic.playback_props(tv_series(), in_progress("s2e1", 600.0)) == {"Resume S2 E1", "s2e1"}
+    end
+
+    test "a next item covering two episodes names both" do
+      assert Logic.playback_props(tv_series(), in_progress("s2e2")) == {"Play S2 E2–E3", "s2e2"}
     end
 
     test "a rewatch names the next episode of the pass, though every episode is marked" do

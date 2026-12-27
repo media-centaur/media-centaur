@@ -5,7 +5,7 @@ defmodule MediaCentaur.Activities.Publisher do
 
   | Act | Source | Toggle | Activity |
   |---|---|---|---|
-  | Finished a movie or an episode | `watch_history:events`, `{:watch_event_created, event, %Actor{}}` | `share_watched` | `Activities.watched/3` |
+  | Finished a movie or an episode | `watch_history:events`, `{:watch_events_created, events, %Actor{}}` | `share_watched` | `Activities.watched/3` |
   | Listed a title — its rung crossed onto List from below | `watchlist:updates`, `{:title_intent_changed, %RungChanged{actor: %Actor{}}}` | `share_watchlist` | `Activities.listing/2` |
   | Dropped a listed title below List | the same message, the other way, any actor or none | none | `Activities.withdraw/3` |
 
@@ -14,6 +14,10 @@ defmodule MediaCentaur.Activities.Publisher do
   nothing, and the actor is handed on to `Activities`, which takes no
   other proof. Withdrawing follows the rung, not the act: a listing that
   is no longer true comes down whoever made it untrue.
+
+  A completion is one act and is shared once: the events of a file that
+  covers an episode range are said as its last episode, which is where the
+  person now is in the series.
 
   A listing follows the rung transition (ADR-067): `RungChanged` carries
   both ends, so crossing onto List is read off the message, and only the
@@ -63,8 +67,8 @@ defmodule MediaCentaur.Activities.Publisher do
   end
 
   @impl true
-  def handle_info({:watch_event_created, %WatchHistory.Event{} = event, %Actor{} = actor}, state) do
-    if ShareWatched.enabled?(), do: run(fn -> share_watched(event, actor) end)
+  def handle_info({:watch_events_created, [_ | _] = events, %Actor{} = actor}, state) do
+    if ShareWatched.enabled?(), do: run(fn -> share_watched(List.last(events), actor) end)
     {:noreply, state}
   end
 

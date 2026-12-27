@@ -75,6 +75,7 @@ System design, data model, integration patterns, and engineering standards. Cite
 | 084 | 2026-11-18 | [One instance per database](architecture/2026-11-18-084-one-instance-per-database.md) | accepted |
 | 085 | 2026-11-09 | [The Local API is admitted by its key](architecture/2026-11-09-085-the-local-api-is-admitted-by-its-key.md) | accepted |
 | 086 | 2026-12-15 | [Episode placement is decided once, by evidence](architecture/2026-12-15-086-episode-placement-is-decided-by-evidence.md) | accepted |
+| 087 | 2026-12-20 | [A playable item covers an episode range](architecture/2026-12-20-087-a-playable-item-covers-an-episode-range.md) | accepted |
 
 ## User Interface (`user-interface/`)
 

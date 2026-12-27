@@ -194,6 +194,18 @@ defmodule MediaCentaurWeb.Storybook.DetailPanel.DetailPanel do
         attributes: %{detail: series_detail(), state: series_state()}
       },
       %Variation{
+        id: :tv_series_episode_range,
+        description:
+          "One file holds episodes 2 and 3, being resumed (**Resume Episodes " <>
+            "2–3**): an ordinary row each, both saying **2–3 in one file** and " <>
+            "both carrying the file's progress. The next-up wash is on the first. " <>
+            "Episode 3's details are open and are its own.",
+        attributes: %{
+          detail: episode_range_detail(),
+          state: %{series_state() | expanded_item_details: MapSet.new([@s1e3_id])}
+        }
+      },
+      %Variation{
         id: :tv_series_rewatch,
         description:
           "A rewatch in progress: every episode carries its watched mark from the " <>
@@ -1077,6 +1089,39 @@ defmodule MediaCentaurWeb.Storybook.DetailPanel.DetailPanel do
     owned(entry, Keyword.merge([detail: detail], Keyword.take(opts, [:available, :files])))
   end
 
+  # Season 1 with episodes 2 and 3 in one file. Composed by
+  # `SeriesDetail.build/4`, so the rows are the ones the page draws.
+  defp episode_range_detail do
+    entity = sample_tv_entity()
+
+    seasons =
+      for season <- entity.seasons do
+        episodes =
+          for episode <- season.episodes do
+            if episode.id in [@s1e2_id, @s1e3_id],
+              do: Map.merge(episode, %{range_first_episode_id: @s1e2_id, range_episode_count: 2}),
+              else: episode
+          end
+
+        Map.merge(season, %{episodes: episodes, episode_list: []})
+      end
+
+    entity = %{entity | seasons: seasons}
+
+    # The item's one record is listed under each episode it covers, as
+    # `ProgressRecords.title_progress/2` lists it.
+    records =
+      for record <- sample_tv_progress_records(entity),
+          id <- if(record.episode_id == @s1e2_id, do: [@s1e2_id, @s1e3_id], else: [record.episode_id]) do
+        Map.put(record, :playable_item, %{container_type: :episode, container_id: id})
+      end
+
+    entry =
+      SeriesDetail.build(%{entity: entity, progress_records: records}, [], resuming_episode_two())
+
+    owned(entry, detail: %{tracking: tracking(%{}), rung: :grab})
+  end
+
   # Episode 1 finished, episode 2 ten minutes in: Play resumes episode 2.
   defp resuming_episode_two do
     %TitleProgress{
@@ -1690,6 +1735,7 @@ defmodule MediaCentaurWeb.Storybook.DetailPanel.DetailPanel do
       description: description,
       duration_seconds: 1500,
       content_url: "/media/quiet-sample/episode-#{episode_number}.mkv",
+      cast_person_ids: [],
       images: []
     }
   end

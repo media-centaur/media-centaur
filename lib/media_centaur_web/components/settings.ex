@@ -392,6 +392,15 @@ defmodule MediaCentaurWeb.Components.Settings do
   attr :aria_label, :string, default: nil, doc: "when no visible label names the control."
   attr :class, :any, default: nil, doc: "sizing utilities, e.g. `w-full` to fill a fixed-width column."
 
+  attr :disabled, :boolean,
+    default: false,
+    doc: "there is nothing to choose from until another field is set."
+
+  attr :nav, :atom,
+    values: [:item, :sub_item],
+    default: :item,
+    doc: "a `data-nav-item`, or a `data-nav-sub-item` among a row's own controls."
+
   @doc """
   The house native select (UIDR-041 §2), on its own: inside a form that
   saves on change (`settings_select_row`) or on submit (a field of an add
@@ -404,7 +413,9 @@ defmodule MediaCentaurWeb.Components.Settings do
       name={@name}
       aria-label={@aria_label}
       class={["select select-bordered select-sm shrink-0 max-w-full text-sm", @class]}
-      data-nav-item
+      disabled={@disabled}
+      data-nav-item={@nav == :item}
+      data-nav-sub-item={@nav == :sub_item}
       tabindex="0"
     >
       <option :for={{value, label} <- @options} value={value} selected={value == @selected}>

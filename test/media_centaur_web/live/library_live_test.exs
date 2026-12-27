@@ -1845,7 +1845,7 @@ defmodule MediaCentaurWeb.LibraryLiveTest do
   describe "toggle_watched updates the modal in real time" do
     # Regression: the watched-toggle on a TV episode wrote to the DB
     # but the modal didn't reflect the change without a reload, because
-    # the broadcast's `changed_record` lacked the synthesised
+    # the broadcast's `changed_records` lacked the synthesised
     # `:playable_item` association that subscribers key by. This test
     # exercises the full path — click → DB write → broadcast → hook
     # merge → re-render — and asserts the episode flips state without
@@ -2003,7 +2003,7 @@ defmodule MediaCentaurWeb.LibraryLiveTest do
       assert has_element?(view, ~s|#detail-modal [data-role="episode-row"]|, "remaining")
 
       view |> element(watched_control(first.id, "Mark unwatched")) |> render_click()
-      assert_receive {:entity_progress_updated, %{changed_record: changed}}, 1000
+      assert_receive {:entity_progress_updated, %{changed_records: [changed]}}, 1000
 
       refute changed.completed
       assert changed.position_seconds == 0.0

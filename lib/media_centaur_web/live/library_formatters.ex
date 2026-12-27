@@ -101,9 +101,9 @@ defmodule MediaCentaurWeb.LibraryFormatters do
 
   defp failure_heading(_payload), do: "Couldn't play file"
 
-  defp failure_episode_suffix(%{season_number: season, episode_number: episode})
+  defp failure_episode_suffix(%{season_number: season, episode_number: episode} = payload)
        when is_integer(season) and is_integer(episode) do
-    " S#{season}E#{episode}"
+    " " <> MediaCentaur.Format.episode_range_label(season, episode, payload[:episode_count])
   end
 
   defp failure_episode_suffix(_payload), do: ""

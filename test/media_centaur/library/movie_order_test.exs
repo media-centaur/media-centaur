@@ -101,7 +101,10 @@ defmodule MediaCentaur.Library.MovieOrderTest do
       movie = %{id: "a", content_url: "/m/a.mkv", date_published: ~D[2010-05-01], position: nil}
 
       assert MovieOrder.order_key(movie) == ["2010-05-01", "00000"]
-      assert MovieOrder.ordered_items(%{movies: [movie]}) == [%{id: "a", key: ["2010-05-01", "00000"]}]
+
+      assert MovieOrder.ordered_items(%{movies: [movie]}) == [
+               %{id: "a", key: ["2010-05-01", "00000"], size: 1}
+             ]
     end
   end
 
@@ -112,8 +115,8 @@ defmodule MediaCentaur.Library.MovieOrderTest do
       absent = %{id: "c", content_url: nil, date_published: ~D[2011-01-01], position: 2}
 
       assert MovieOrder.ordered_items(%{movies: [later, absent, earlier]}) == [
-               %{id: "a", key: ["2010-05-01", "00001"]},
-               %{id: "b", key: ["2012-05-01", "00000"]}
+               %{id: "a", key: ["2010-05-01", "00001"], size: 1},
+               %{id: "b", key: ["2012-05-01", "00000"], size: 1}
              ]
     end
   end

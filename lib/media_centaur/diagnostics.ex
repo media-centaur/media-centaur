@@ -51,10 +51,16 @@ defmodule MediaCentaur.Diagnostics do
         IO.puts("  #{state} — #{name}")
 
         if now_playing = session[:now_playing] do
-          if Map.get(now_playing, :season_number) do
-            IO.puts(
-              "    S#{now_playing.season_number}E#{now_playing.episode_number} #{Map.get(now_playing, :episode_name) || ""}"
-            )
+          if is_integer(Map.get(now_playing, :season_number)) and
+               is_integer(Map.get(now_playing, :episode_number)) do
+            label =
+              MediaCentaur.Format.episode_range_label(
+                now_playing.season_number,
+                now_playing.episode_number,
+                Map.get(now_playing, :episode_count)
+              )
+
+            IO.puts("    #{label} #{Map.get(now_playing, :episode_name) || ""}")
           end
 
           if Map.get(now_playing, :position_seconds) && Map.get(now_playing, :duration_seconds) do

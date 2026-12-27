@@ -75,6 +75,29 @@ defmodule MediaCentaur.Acquisition.Pursuits.LibraryReconcilerTest do
       assert Repo.get!(Pursuit, pursuit.id).state == "satisfied"
     end
 
+    test "satisfies a pursuit whose episode sits inside another file's range" do
+      tv_series = create_tv_series(%{name: "Sample Show", tmdb_id: "889"})
+      season = create_season(%{tv_series_id: tv_series.id, season_number: 1})
+      item = create_range_item(create_episode(%{season_id: season.id, episode_number: 4}), 2)
+
+      create_linked_file(%{
+        playable_item_id: item.id,
+        file_path: "/library/Sample.Show.S01E04-E05.mkv"
+      })
+
+      pursuit =
+        insert_active_pursuit(%{
+          tmdb_id: "889",
+          tmdb_type: "tv",
+          title: "Sample Show",
+          season_number: 1,
+          episode_number: 5
+        })
+
+      assert :ok = LibraryReconciler.reconcile_active()
+      assert Repo.get!(Pursuit, pursuit.id).state == "satisfied"
+    end
+
     test "leaves an active TV pursuit untouched when no matching library episode exists" do
       tv_series = create_tv_series(%{name: "Sample Show", tmdb_id: "777"})
       season = create_season(%{tv_series_id: tv_series.id, season_number: 2})

@@ -44,6 +44,52 @@ defmodule MediaCentaur.Library.ProgressRecordsTest do
     end
   end
 
+  describe "follow_moves/1" do
+    setup do
+      items =
+        for name <- ["One", "Two", "Three"] do
+          movie = create_standalone_movie(%{name: name})
+          {:ok, item} = MediaCentaur.Library.PlayableItems.find_or_create_for_leaf(:movie, movie.id)
+          {movie, item}
+        end
+
+      %{profile: create_profile(), items: items}
+    end
+
+    defp watched(profile, {movie, _item}, attrs, at) do
+      %{profile_id: profile.id, movie_id: movie.id}
+      |> Map.merge(attrs)
+      |> create_watch_progress()
+      |> backdate(:last_watched_at, at)
+    end
+
+    test "two items moved onto one leave the latest row, watched when either was", %{
+      profile: profile,
+      items: [{_, one} = first, {_, two} = second, {movie, three}]
+    } do
+      watched(profile, first, %{completed: true, position_seconds: 0.0}, ~U[2026-01-01 10:00:00Z])
+      watched(profile, second, %{completed: false, position_seconds: 90.0}, ~U[2026-01-02 10:00:00Z])
+
+      assert :ok = ProgressRecords.follow_moves([{one.id, three.id}, {two.id, three.id}])
+
+      assert {:ok, row} = ProgressRecords.fetch_for_container(profile.id, :movie, movie.id)
+      assert {row.completed, row.position_seconds} == {true, 90.0}
+      assert row.last_watched_at == ~U[2026-01-02 10:00:00Z]
+    end
+
+    test "an item nothing leaves keeps its own watched mark when a file joins it", %{
+      profile: profile,
+      items: [{_, one}, {movie, two} = second, _third]
+    } do
+      watched(profile, second, %{completed: true}, ~U[2026-01-01 10:00:00Z])
+
+      assert :ok = ProgressRecords.follow_moves([{one.id, two.id}])
+
+      assert {:ok, %{completed: true}} =
+               ProgressRecords.fetch_for_container(profile.id, :movie, movie.id)
+    end
+  end
+
   describe "two profiles" do
     setup do
       movie = create_standalone_movie(%{name: "Sample Movie"})

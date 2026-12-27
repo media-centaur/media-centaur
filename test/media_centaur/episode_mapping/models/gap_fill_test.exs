@@ -36,6 +36,29 @@ defmodule MediaCentaur.EpisodeMapping.Models.GapFillTest do
       assert interpretation.rationale =~ "29"
     end
 
+    test "a file named for a range takes as many missing episodes as it holds" do
+      double = %Artifact{id: "double", claimed_season: 2, claimed_episode: 1, claimed_last_episode: 2}
+      single = %Artifact{id: "single", claimed_season: 2, claimed_episode: 3}
+
+      assert [interpretation] = GapFill.propose(spine(5, 2), [single, double])
+
+      assert Enum.map(interpretation.placements, &{&1.artifact_id, &1.episode, &1.episode_count}) ==
+               [{"double", 3, 2}, {"single", 5, 1}]
+
+      # Two files, three episodes: the gap is filled exactly.
+      assert interpretation.confidence == 0.85
+      assert interpretation.rationale =~ "E3–E5"
+    end
+
+    test "a range that the gap cannot hold in a row is left unplaced" do
+      gap = [%SpineNode{season: 1, episode: 3}, %SpineNode{season: 1, episode: 5}]
+      double = %Artifact{id: "double", claimed_season: 2, claimed_episode: 1, claimed_last_episode: 2}
+      single = %Artifact{id: "single", claimed_season: 2, claimed_episode: 3}
+
+      assert [%{placements: [%{artifact_id: "single", episode: 3}]}] =
+               GapFill.propose(gap, [double, single])
+    end
+
     test "an exact count fill reads as higher confidence than a partial one" do
       [partial] = GapFill.propose(spine(38, 28), cour_artifacts(9))
       [exact] = GapFill.propose(spine(38, 28), cour_artifacts(10))

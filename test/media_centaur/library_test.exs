@@ -1205,8 +1205,8 @@ defmodule MediaCentaur.LibraryTest do
     end
   end
 
-  describe "playable_file_path/1" do
-    test "returns the present-on-disk file path for the PlayableItem" do
+  describe "playing_file_path/2" do
+    test "returns the path of the file the leaf plays" do
       movie = create_standalone_movie(%{name: "Sample Movie"})
       playable_item = create_playable_item_for_movie(movie)
 
@@ -1218,14 +1218,14 @@ defmodule MediaCentaur.LibraryTest do
 
       record_present(file)
 
-      assert Library.Files.playable_file_path(playable_item.id) == "/media/sample-movie.mkv"
+      assert Library.Files.playing_file_path(:movie, movie.id) == "/media/sample-movie.mkv"
     end
 
     test "returns nil when the PlayableItem has no WatchedFile" do
       movie = create_standalone_movie(%{name: "No File"})
-      playable_item = create_playable_item_for_movie(movie)
+      create_playable_item_for_movie(movie)
 
-      assert Library.Files.playable_file_path(playable_item.id) == nil
+      assert Library.Files.playing_file_path(:movie, movie.id) == nil
     end
 
     test "returns nil when the WatchedFile has been removed" do
@@ -1245,11 +1245,11 @@ defmodule MediaCentaur.LibraryTest do
       MediaCentaur.Library.Deletion.cleanup_removed_files([file.file_path])
       MediaCentaur.Library.FilePresence.delete_paths([file.file_path])
 
-      assert Library.Files.playable_file_path(playable_item.id) == nil
+      assert Library.Files.playing_file_path(:movie, movie.id) == nil
     end
 
-    test "returns nil for an unknown PlayableItem id" do
-      assert Library.Files.playable_file_path(Ecto.UUID.generate()) == nil
+    test "returns nil for an unknown leaf" do
+      assert Library.Files.playing_file_path(:movie, Ecto.UUID.generate()) == nil
     end
   end
 

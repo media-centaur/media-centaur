@@ -252,12 +252,14 @@ defmodule MediaCentaurWeb.StatusLiveTest do
          %{
            entity_id: movie_id,
            title_progress: nil,
-           changed_record: %{
-             playable_item: %{container_type: :movie, container_id: movie_id},
-             playable_item_id: Ecto.UUID.generate(),
-             position_seconds: 800.0,
-             duration_seconds: 1000.0
-           },
+           changed_records: [
+             %{
+               playable_item: %{container_type: :movie, container_id: movie_id},
+               playable_item_id: Ecto.UUID.generate(),
+               position_seconds: 800.0,
+               duration_seconds: 1000.0
+             }
+           ],
            last_activity_at: DateTime.utc_now()
          }}
       )
@@ -368,7 +370,7 @@ defmodule MediaCentaurWeb.StatusLiveTest do
       assert html =~ "Day streak"
     end
 
-    test "a watch_event_created message refreshes the snapshot", %{conn: conn} do
+    test "a watch_events_created message refreshes the snapshot", %{conn: conn} do
       {:ok, view, _html} = live_async!(conn, "/status?subsystem=playback")
       refute render(view) =~ "Movie A"
 
@@ -380,7 +382,7 @@ defmodule MediaCentaurWeb.StatusLiveTest do
           completed_at: ~U[2026-06-09 12:00:00.000000Z]
         })
 
-      send(view.pid, {:watch_event_created, event, nil})
+      send(view.pid, {:watch_events_created, [event], nil})
       assert render(view) =~ "Movie A"
     end
   end
