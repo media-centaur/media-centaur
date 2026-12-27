@@ -1038,7 +1038,8 @@ defmodule MediaCentaurWeb.Components.Acquisition.PlanModal do
       quality: alternative.quality,
       size_bytes: alternative.size_bytes,
       seeders: alternative.seeders,
-      suspicious?: alternative.suspicious?
+      suspicious?: alternative.suspicious?,
+      failed_before?: alternative.failed_before?
     }
   end
 

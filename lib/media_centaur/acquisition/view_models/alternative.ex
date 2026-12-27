@@ -9,9 +9,11 @@ defmodule MediaCentaur.Acquisition.ViewModels.Alternative do
   episode needs no label on the card, a pack is shown as one so the user
   knows a pick downloads more than the episode. `suspicious?` marks a release the
   bait check flagged: it is listed, never hidden, so the person choosing
-  sees the flag before picking it.
+  sees the flag before picking it. `failed_before?` marks one that did not
+  work for the episode before, in this download or an earlier one.
   """
 
+  alias MediaCentaur.Acquisition.PickList
   alias MediaCentaur.Search.{Assessment, Quality, ReleaseCoverage, SearchResult}
 
   @enforce_keys [:guid, :title, :indexer]
@@ -25,7 +27,8 @@ defmodule MediaCentaur.Acquisition.ViewModels.Alternative do
     :indexer_id,
     :scope,
     suspicious?: false,
-    misnumbered?: false
+    misnumbered?: false,
+    failed_before?: false
   ]
 
   @type t :: %__MODULE__{
@@ -38,7 +41,8 @@ defmodule MediaCentaur.Acquisition.ViewModels.Alternative do
           indexer_id: integer() | nil,
           scope: ReleaseCoverage.t() | nil,
           suspicious?: boolean(),
-          misnumbered?: boolean()
+          misnumbered?: boolean(),
+          failed_before?: boolean()
         }
 
   @doc "The card row for one search result with its assessment."
@@ -51,8 +55,11 @@ defmodule MediaCentaur.Acquisition.ViewModels.Alternative do
         scope: scope(result, assessment)
     }
 
-  @doc "The card row for one search result."
-  @spec from(SearchResult.t()) :: t()
+  @doc "The card row for one release of the pick list, or for one search result on its own."
+  @spec from(PickList.Entry.t() | SearchResult.t()) :: t()
+  def from(%PickList.Entry{} = entry),
+    do: %{from(entry.result, entry.assessment) | failed_before?: entry.failed_before?}
+
   def from(%SearchResult{} = result) do
     %__MODULE__{
       guid: result.guid,

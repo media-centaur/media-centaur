@@ -122,6 +122,20 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.ReleaseFacts do
             suspicious?: true
           }
         }
+      },
+      %Variation{
+        id: :failed_before,
+        description:
+          "A release that did not work for this episode before: listed last by its caller, marked here.",
+        attributes: %{
+          entry: %Entry{
+            title: "Sample.Show.S01E01.1080p.WEB-DL.x264-GROUP",
+            quality: "1080p",
+            size_bytes: 2_100_000_000,
+            seeders: 40,
+            failed_before?: true
+          }
+        }
       }
     ]
   end

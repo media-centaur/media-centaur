@@ -10,55 +10,72 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
   alias MediaCentaur.Acquisition.AutoGrabSettings
   alias MediaCentaur.Acquisition.Corpus
   alias MediaCentaur.Acquisition.CoverageGuard
+  alias MediaCentaur.Acquisition.PickList
+  alias MediaCentaur.Acquisition.Pursuits.Units
   alias MediaCentaur.Acquisition.StoredFacts
   alias MediaCentaur.Acquisition.Plans
   alias MediaCentaur.Acquisition.Plans.{MatchCriteria, Plan, PlanUnit, SearchOrder}
   alias MediaCentaur.Acquisition.ViewModels.{GapEvidence, PlanBoard, Rejection}
   alias MediaCentaur.Repo
-  alias MediaCentaur.Search.{Assessment, PickerOrder, Quality, ReleaseCoverage}
+  alias MediaCentaur.Search.{Assessment, Quality, ReleaseCoverage}
 
   @doc """
-  The choosable alternatives for one plan unit — corpus candidates
-  across the unit's search terms (zero indexer traffic), identity-
-  verified, covering the unit, minus exclusions and the current
-  assignment. Suspicious (bait-pattern) titles are **flagged, not
-  hidden** — never auto-picked, but a deliberate human may choose one.
-  Sorted by `Search.PickerOrder`.
+  The choosable alternatives for one plan unit: the corpus candidates
+  across the unit's search terms (zero indexer traffic), as
+  `Acquisition.PickList` lists them. Hidden: the unit's current
+  assignment and the releases a person removed from the plan. A release
+  that failed before for the episode (`Units.failed_releases/3`) is
+  listed last and marked.
   """
   @spec for_unit(Ecto.UUID.t()) ::
           {:ok, [PlanBoard.Alternative.t()]} | {:error, :not_found}
   def for_unit(plan_unit_id) do
     with {:ok, unit} <- Plans.fetch_unit(plan_unit_id),
          {:ok, plan} <- Plans.fetch(unit.plan_id) do
-      excluded = MapSet.new(unit.excluded_release_guids)
-      size_preference = AutoGrabSettings.load().size_preference
-      wanted = swapped_with(unit)
+      failed_before = failed_before(plan, unit)
 
-      alternatives =
-        plan
-        |> unit_candidates(unit)
-        |> Enum.reject(fn {result, _assessment} ->
-          result.guid == unit.assigned_guid or MapSet.member?(excluded, result.guid)
-        end)
-        |> Enum.sort_by(fn {result, assessment} ->
-          PickerOrder.key(result, assessment, wanted, size_preference)
-        end)
-        |> Enum.take(12)
-        |> Enum.map(fn {result, %Assessment{scope: scope, reasons: reasons}} ->
-          %PlanBoard.Alternative{
-            guid: result.guid,
-            title: result.title,
-            scope_label: scope_display(scope),
-            quality: Quality.display_label(result.title),
-            seeders: result.seeders,
-            size_bytes: result.size_bytes,
-            reason: if(:numbering in reasons, do: Rejection.label(:numbering)),
-            suspicious?: :red_flag in reasons
-          }
-        end)
+      # A unit's exclusions hold both what failed before and what a person
+      # removed; only the second is hidden.
+      hidden =
+        unit.excluded_release_guids
+        |> MapSet.new()
+        |> MapSet.difference(failed_before)
+        |> MapSet.union(MapSet.new(List.wrap(unit.assigned_guid)))
 
-      {:ok, alternatives}
+      %{offered: offered} =
+        PickList.build(corpus_candidates(plan, unit), unit_criteria(plan, unit), swapped_with(unit),
+          failed_before: failed_before,
+          hidden: hidden,
+          size_preference: AutoGrabSettings.load().size_preference
+        )
+
+      {:ok, Enum.map(offered, &alternative/1)}
     end
+  end
+
+  defp alternative(
+         %PickList.Entry{result: result, assessment: %Assessment{scope: scope, reasons: reasons}} = entry
+       ) do
+    %PlanBoard.Alternative{
+      guid: result.guid,
+      title: result.title,
+      scope_label: scope_display(scope),
+      quality: Quality.display_label(result.title),
+      seeders: result.seeders,
+      size_bytes: result.size_bytes,
+      reason: if(:numbering in reasons, do: Rejection.label(:numbering)),
+      suspicious?: :red_flag in reasons,
+      failed_before?: entry.failed_before?
+    }
+  end
+
+  # The releases that did not work for this unit's episode or film in any
+  # download of the title, read as the plan's door reads them.
+  defp failed_before(%Plan{} = plan, %PlanUnit{} = unit) do
+    plan.tmdb_id
+    |> Units.failed_releases(plan.tmdb_type, open_want?: plan.origin == "tracking")
+    |> Map.get({unit.season_number, unit.episode_number}, [])
+    |> MapSet.new()
   end
 
   @doc """
@@ -317,21 +334,14 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
         do: {unit.season_number, unit.episode_number}
   end
 
-  # All identity-verified corpus candidates that can cover this unit,
-  # each with its assessment (movies carry the :movie pseudo-scope).
-  defp unit_candidates(plan, unit) do
+  # Every corpus candidate across the unit's terms, unjudged.
+  defp corpus_candidates(plan, unit) do
     opts = SearchOrder.search_opts(plan)
 
     plan
     |> unit_terms(unit)
     |> Enum.flat_map(&Corpus.candidates_for(&1, opts))
     |> Enum.uniq_by(& &1.guid)
-    |> Enum.flat_map(fn result ->
-      case verify(plan, unit, result) do
-        {:ok, assessment} -> [{result, assessment}]
-        :no_match -> []
-      end
-    end)
   end
 
   defp find_candidate(plan, unit, guid) do
@@ -358,20 +368,21 @@ defmodule MediaCentaur.Acquisition.Plans.Alternatives do
   # a candidate here: the picker shows it marked
   # rather than hiding it, and exclusions are the caller's to apply.
   defp verify(%Plan{} = plan, unit, result) do
-    # The episode's air date, or the film's first release, is stamped
-    # from the stored title.
-    criteria =
-      StoredFacts.stamp(%{
-        MatchCriteria.from(plan)
-        | season_number: unit.season_number,
-          episode_number: unit.episode_number
-      })
-
-    assessment = Assessment.assess(result, criteria, scope: :covering)
+    assessment = Assessment.assess(result, unit_criteria(plan, unit), scope: :covering)
 
     if Assessment.accepted?(assessment, ignoring: [:red_flag, :numbering]),
       do: {:ok, assessment},
       else: :no_match
+  end
+
+  # The episode's air date, or the film's first release, is stamped from
+  # the stored title.
+  defp unit_criteria(%Plan{} = plan, unit) do
+    StoredFacts.stamp(%{
+      MatchCriteria.from(plan)
+      | season_number: unit.season_number,
+        episode_number: unit.episode_number
+    })
   end
 
   defp covers_unit?(

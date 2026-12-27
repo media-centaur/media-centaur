@@ -16,7 +16,9 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.PickTarget do
 
   The lead unit and, for a series, every other unfinished episode the picked
   release contains: a season pack brings them all, so whatever they were
-  waiting on is no longer needed.
+  waiting on is no longer needed. A pack contains an episode when its name
+  covers it and it was not posted before the episode aired
+  (`CoverageGuard`), as for an automatic choice.
 
   ## Side effects
 
@@ -38,7 +40,16 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.PickTarget do
   """
 
   alias MediaCentaur.Acquisition
-  alias MediaCentaur.Acquisition.{CancelReasons, StoredFacts, Target, TargetEvents, TargetStatus}
+
+  alias MediaCentaur.Acquisition.{
+    CancelReasons,
+    CoverageGuard,
+    StoredFacts,
+    Target,
+    TargetEvents,
+    TargetStatus
+  }
+
   alias MediaCentaur.Acquisition.Pursuits.Commands.{ClientCleanup, CloseDecision, Runner}
   alias MediaCentaur.Acquisition.Pursuits.Events
   alias MediaCentaur.Acquisition.Pursuits.Events.{FallbackInitiated, UserDecisionRecorded}
@@ -112,13 +123,24 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.PickTarget do
   defp covered_units(%Pursuit{recipe_type: "tmdb", tmdb_type: "tv"} = pursuit, %Unit{} = lead, result) do
     scope = ReleaseCoverage.classify(result.title, StoredFacts.season_count(pursuit.tmdb_id))
 
-    others =
+    named =
       pursuit.id
       |> Units.for_pursuit()
       |> Enum.filter(fn unit ->
         unit.id != lead.id and not UnitState.terminal?(unit.state) and
           is_integer(unit.season_number) and is_integer(unit.episode_number) and
           ReleaseCoverage.covers?(scope, unit.season_number, unit.episode_number)
+      end)
+
+    air_dates =
+      StoredFacts.air_dates(pursuit.tmdb_id, Enum.map(named, &{&1.season_number, &1.episode_number}))
+
+    others =
+      Enum.filter(named, fn unit ->
+        CoverageGuard.can_contain?(
+          result.publish_date,
+          Map.get(air_dates, {unit.season_number, unit.episode_number})
+        )
       end)
 
     [lead | others]

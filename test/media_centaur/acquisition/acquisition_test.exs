@@ -545,10 +545,10 @@ defmodule MediaCentaur.AcquisitionTest do
              ]
     end
 
-    test "excludes guids in tried_release_guids and caps the list at 8" do
-      # Pre-tried guids 0..4; expect the next eight from a deeper Prowlarr
-      # response back (0..4 are filtered out, 5..12 remain — top 8 = 5..12).
-      # Every release contains the episode — the cap is what is under test.
+    test "leaves out guids in tried_release_guids" do
+      # Sixteen releases contain the episode and guids 0..4 were tried. The
+      # card lists twelve (`PickList`): the eleven untried, then one that
+      # failed before. This list, the Local API's, drops what failed.
       TmdbStubs.setup_tmdb_client()
       tried = Enum.map(0..4, &"guid-#{&1}")
 
@@ -583,7 +583,7 @@ defmodule MediaCentaur.AcquisitionTest do
       results = Acquisition.list_alternatives_for(pursuit)
 
       guids = Enum.map(results, & &1.guid)
-      assert length(guids) == 8
+      assert length(guids) == 11
       assert Enum.all?(tried, &(&1 not in guids))
     end
   end
@@ -643,7 +643,7 @@ defmodule MediaCentaur.AcquisitionTest do
       assert guids == ["the-movie"]
     end
 
-    test "assess_alternatives_for/2 offers flagged releases last and counts what it left out by reason" do
+    test "assess_alternatives_for/2 offers flagged releases after clean ones, then those that failed before, and counts what it left out" do
       pursuit =
         create_pursuit(%{
           tmdb_id: "601",
@@ -665,10 +665,32 @@ defmodule MediaCentaur.AcquisitionTest do
 
       assert %{offered: offered, left_out: left_out} = Acquisition.assess_alternatives_for(pursuit)
 
-      assert Enum.map(offered, fn {result, assessment} -> {result.guid, assessment.reasons} end) ==
-               [{"the-movie", []}, {"flagged", [:red_flag]}]
+      assert Enum.map(offered, &{&1.result.guid, &1.assessment.reasons, &1.failed_before?}) ==
+               [{"the-movie", [], false}, {"flagged", [:red_flag], false}, {"tried", [], true}]
 
-      assert left_out == [excluded: 1, identity: 2]
+      assert left_out == [identity: 2]
+    end
+
+    # A script takes the first release, so the Local API's list keeps
+    # leaving out what failed before.
+    test "list_alternatives_for/2 leaves out a release that failed before" do
+      pursuit =
+        create_pursuit(%{
+          tmdb_id: "602",
+          tmdb_type: "movie",
+          title: "Sample Movie",
+          year: 2010,
+          tried_release_guids: ["tried"]
+        })
+
+      Req.Test.stub(:prowlarr, fn conn ->
+        Req.Test.json(conn, [
+          release("Sample.Movie.2010.1080p.BluRay", "tried"),
+          release("Sample.Movie.2010.1080p.WEB-DL", "the-movie")
+        ])
+      end)
+
+      assert ["the-movie"] = pursuit |> Acquisition.list_alternatives_for() |> Enum.map(& &1.guid)
     end
 
     test "leaves out a release posted before the movie's first release date", %{pursuit: pursuit} do

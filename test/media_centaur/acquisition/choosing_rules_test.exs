@@ -14,11 +14,21 @@ defmodule MediaCentaur.Acquisition.ChoosingRulesTest do
   them or on none. A new path adds an entry to `@paths` and a `choose/2`
   clause, and every rule here is then asked of it.
 
+  A person picking sees a list instead, built by `Acquisition.PickList` on
+  both surfaces, and its rules differ on purpose: a person may take a pack,
+  go outside the quality bounds, or retry what failed.
+
+  | | Surface |
+  |---|---|
+  | `:plan_board` | the swap list of a plan (`Plans.Alternatives`) |
+  | `:download_card` | a download's decision card (`Acquisition.assess_alternatives_for/2`) |
+
   The scene is the same throughout: one episode, S01E04, wanted from a
   ten-episode season that aired a year ago.
   """
   use MediaCentaur.DataCase, async: false
 
+  alias MediaCentaur.Acquisition
   alias MediaCentaur.Acquisition.{DropPlanner, Plans, Targeting}
   alias MediaCentaur.Acquisition.Plans.Plan
   alias MediaCentaur.Acquisition.Pursuits.Commands.FailTarget
@@ -29,6 +39,7 @@ defmodule MediaCentaur.Acquisition.ChoosingRulesTest do
   alias MediaCentaur.Settings.Preferences.PlanningMode
 
   @paths [:title_page, :search_again, :auto_grab, :replacement]
+  @surfaces [:plan_board, :download_card]
   @tmdb_id "246810"
 
   setup do
@@ -271,6 +282,110 @@ defmodule MediaCentaur.Acquisition.ChoosingRulesTest do
         other = single("other", %{"title" => "Another.Show.S01E04.1080p.WEB-DL"})
 
         assert choose(path, %{"Sample Show S01E04" => [other]}) == :none
+      end
+    end
+  end
+
+  # The releases a person is shown for S01E04, in order, each with its
+  # marks. `failed-before` was tried for the episode in an earlier download.
+  defp listed(:plan_board, results) do
+    gave_up_before("manual")
+    stub_indexer(results)
+
+    {:ok, plan} = Plans.create_series_plan(selection(), [{1, 4}])
+    JobRuns.run_enqueued_jobs()
+    [unit] = Plans.units_for(plan.id)
+
+    # "Find more": the run stops at the first term that covers the episode.
+    {:ok, alternatives} = Plans.Alternatives.search(unit.id)
+    Enum.map(alternatives, &{&1.guid, marks(&1)})
+  end
+
+  defp listed(:download_card, results) do
+    :ok = create_stored_series(@tmdb_id, %{1 => 10})
+    gave_up_before("manual")
+
+    pursuit =
+      create_pursuit(%{
+        tmdb_id: @tmdb_id,
+        tmdb_type: "tv",
+        title: "Sample Show",
+        origin: "manual",
+        season_number: 1,
+        episode_number: 4
+      })
+
+    stub_indexer(results)
+
+    Enum.map(Acquisition.assess_alternatives_for(pursuit).offered, fn entry ->
+      suspicious? = :red_flag in entry.assessment.reasons
+      {entry.result.guid, marks(%{failed_before?: entry.failed_before?, suspicious?: suspicious?})}
+    end)
+  end
+
+  defp marks(%{failed_before?: failed_before?, suspicious?: suspicious?}),
+    do: for({true, mark} <- [{failed_before?, :failed_before}, {suspicious?, :suspicious}], do: mark)
+
+  # Every scene holds `taken`, which a plan's run takes, so the plan board
+  # lists the other releases as what one could swap to.
+  defp with_taken(results),
+    do:
+      Map.update(
+        results,
+        "Sample Show S01E04",
+        [single("taken")],
+        &[single("taken", %{"seeders" => 500}) | &1]
+      )
+
+  for surface <- @surfaces do
+    describe "what a person is shown on the #{surface}" do
+      @describetag surface: surface
+
+      test "another release of the episode", %{surface: surface} do
+        list = listed(surface, with_taken(%{"Sample Show S01E04" => [single("other")]}))
+
+        assert {"other", []} in list
+      end
+
+      test "a season pack, which a person may take", %{surface: surface} do
+        list = listed(surface, with_taken(%{"Sample Show S01" => [season_pack()]}))
+
+        assert {"season-pack", []} in list
+      end
+
+      test "a release that failed before, last and marked", %{surface: surface} do
+        results = %{
+          "Sample Show S01E04" => [single("failed-before", %{"seeders" => 900}), single("other")]
+        }
+
+        assert {"failed-before", [:failed_before]} ==
+                 surface |> listed(with_taken(results)) |> List.last()
+      end
+
+      test "a release below the quality floor, which a person may take", %{surface: surface} do
+        low = single("low", %{"title" => "Sample.Show.S01E04.480p.WEB-DL"})
+
+        assert {"low", []} in listed(surface, with_taken(%{"Sample Show S01E04" => [low]}))
+      end
+
+      test "a release too small to be the episode, marked", %{surface: surface} do
+        bait = single("bait", %{"size" => 1024})
+
+        assert {"bait", [:suspicious]} in listed(surface, with_taken(%{"Sample Show S01E04" => [bait]}))
+      end
+
+      test "not a release posted before the episode aired", %{surface: surface} do
+        early = single("early", %{"publishDate" => "2015-01-01T00:00:00Z"})
+        list = listed(surface, with_taken(%{"Sample Show S01E04" => [early]}))
+
+        refute Enum.any?(list, &match?({"early", _marks}, &1))
+      end
+
+      test "not a release of another title", %{surface: surface} do
+        other = single("other-title", %{"title" => "Another.Show.S01E04.1080p.WEB-DL"})
+        list = listed(surface, with_taken(%{"Sample Show S01E04" => [other]}))
+
+        refute Enum.any?(list, &match?({"other-title", _marks}, &1))
       end
     end
   end

@@ -264,7 +264,8 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.DecisionCard do
       seeders: Keyword.get(opts, :seeders),
       scope: Keyword.get(opts, :scope),
       suspicious?: Keyword.get(opts, :suspicious?, false),
-      misnumbered?: Keyword.get(opts, :misnumbered?, false)
+      misnumbered?: Keyword.get(opts, :misnumbered?, false),
+      failed_before?: Keyword.get(opts, :failed_before?, false)
     }
   end
 end

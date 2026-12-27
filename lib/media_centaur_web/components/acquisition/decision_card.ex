@@ -160,7 +160,8 @@ defmodule MediaCentaurWeb.Components.Acquisition.DecisionCard do
           quality: @alt.quality,
           size_bytes: @alt.size_bytes,
           seeders: @alt.seeders,
-          indexer: @alt.indexer
+          indexer: @alt.indexer,
+          failed_before?: @alt.failed_before?
         }
       } />
       <.button

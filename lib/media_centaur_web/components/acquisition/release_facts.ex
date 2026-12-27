@@ -20,6 +20,8 @@ defmodule MediaCentaurWeb.Components.Acquisition.ReleaseFacts do
   * **seeders** — `▲ n`, health-colored (≥10 healthy, ≥3 thin, else
     dying). Color is signal.
   * **suspicious?** — the executable-bait flag ("looks fake").
+  * **failed_before?** — the release did not work for this episode or
+    film in an earlier attempt ("failed before").
 
   Pure facts, no verbs: callers own the row container (glass row,
   selection button) and the actions beside it.
@@ -37,7 +39,16 @@ defmodule MediaCentaurWeb.Components.Acquisition.ReleaseFacts do
     """
 
     @enforce_keys [:title]
-    defstruct [:title, :scope_label, :quality, :size_bytes, :seeders, :indexer, suspicious?: false]
+    defstruct [
+      :title,
+      :scope_label,
+      :quality,
+      :size_bytes,
+      :seeders,
+      :indexer,
+      suspicious?: false,
+      failed_before?: false
+    ]
 
     @type t :: %__MODULE__{
             title: String.t(),
@@ -46,7 +57,8 @@ defmodule MediaCentaurWeb.Components.Acquisition.ReleaseFacts do
             size_bytes: integer() | nil,
             seeders: integer() | nil,
             indexer: String.t() | nil,
-            suspicious?: boolean()
+            suspicious?: boolean(),
+            failed_before?: boolean()
           }
   end
 
@@ -78,6 +90,13 @@ defmodule MediaCentaurWeb.Components.Acquisition.ReleaseFacts do
       data-tip="The release name looks like executable bait — only grab it if you're sure."
     >
       ⚠ looks fake
+    </span>
+    <span
+      :if={@entry.failed_before?}
+      class="flex-shrink-0 text-[10px] uppercase tracking-wider text-warning/80"
+      data-tip="This release was tried for this title before and did not work."
+    >
+      Failed before
     </span>
     <span :if={@entry.size_bytes} class="flex-shrink-0 text-sm text-base-content/55 tabular-nums">
       {Format.format_size_decimal(@entry.size_bytes)}
