@@ -25,6 +25,7 @@ defmodule MediaCentaur.Acquisition do
       AutoGrabSettings,
       CancelReasons,
       DownloadParams,
+      WaitingOnPerson,
       PlanEvents,
       PlanEvents.Changed,
       PlanEvents.SearchProgress,

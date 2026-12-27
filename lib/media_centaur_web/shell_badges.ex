@@ -6,8 +6,9 @@ defmodule MediaCentaurWeb.ShellBadges do
   per entry that has a source — and the **condition dot** — something
   is wrong right now. Five counts feed them:
 
-    * `:plans_awaiting_review` — draft plans in `ready`, waiting on a
-      person's approval (`Acquisition.Plans.count_awaiting_review/0`).
+    * `:downloads_waiting` — the plans and downloads that wait on a
+      person: a plan to approve, a download with an open question, a
+      download that gave up (`Acquisition.WaitingOnPerson.count/0`).
       Drives the Downloads follow-up pill.
     * `:diagnostics_unseen` — unseen auto-detected incidents
       (`MediaCentaurWeb.DiagnosticsBadge.count/0`, which owns the
@@ -35,8 +36,9 @@ defmodule MediaCentaurWeb.ShellBadges do
 
   ## The hook's delivery contract
 
-  Plan changes reach the sidebar through the derived broadcast only —
-  the Worker refreshes on `PlanEvents.Changed` and the hook re-reads on
+  Plan and download changes reach the sidebar through the derived
+  broadcast only — the Worker refreshes on the broadcasts
+  `Acquisition.WaitingOnPerson.changed_by?/1` names and the hook re-reads on
   `{:shell_badges_updated}`; pages that need the source event
   (`DownloadsLive`, `SocialLive`) subscribe to `acquisition:updates`
   themselves, so this hook must not.
@@ -59,8 +61,7 @@ defmodule MediaCentaurWeb.ShellBadges do
   import Phoenix.Component, only: [assign: 3]
   import Phoenix.LiveView, only: [attach_hook: 4, connected?: 1]
 
-  alias MediaCentaur.Acquisition.PlanEvents
-  alias MediaCentaur.Acquisition.Plans
+  alias MediaCentaur.Acquisition.WaitingOnPerson
   alias MediaCentaur.ErrorReports
   alias MediaCentaur.EpisodeMapping
   alias MediaCentaur.Review
@@ -78,7 +79,7 @@ defmodule MediaCentaurWeb.ShellBadges do
 
     * **Follow-up pills** — items on that page waiting on a decision from
       the user; persist until handled, and each source defines handling.
-      `plans_awaiting_review` (Downloads), `review_pending +
+      `downloads_waiting` (Downloads), `review_pending +
       mapping_pending` (Review), `diagnostics_unseen` (Status).
     * **Condition dot** — something is wrong right now; persists until
       resolved. `status_errors` (Status).
@@ -88,14 +89,14 @@ defmodule MediaCentaurWeb.ShellBadges do
               review_pending: 0,
               mapping_pending: 0,
               status_errors: 0,
-              plans_awaiting_review: 0
+              downloads_waiting: 0
 
     @type t :: %__MODULE__{
             diagnostics_unseen: non_neg_integer(),
             review_pending: non_neg_integer(),
             mapping_pending: non_neg_integer(),
             status_errors: non_neg_integer(),
-            plans_awaiting_review: non_neg_integer()
+            downloads_waiting: non_neg_integer()
           }
   end
 
@@ -121,8 +122,7 @@ defmodule MediaCentaurWeb.ShellBadges do
   def relevant?({:buckets_changed, _buckets}), do: true
   # `mark_seen/0` advances the seen-marker via a Settings write.
   def relevant?({:setting_changed, "diagnostics_seen_at", _value}), do: true
-  def relevant?(%PlanEvents.Changed{}), do: true
-  def relevant?(_message), do: false
+  def relevant?(message), do: WaitingOnPerson.changed_by?(message)
 
   @impl MediaCentaur.Cache
   def refresh_cache do
@@ -158,7 +158,7 @@ defmodule MediaCentaurWeb.ShellBadges do
       # HealthBoard.tile_state/1 is the canonical "tile turns red" rule —
       # reused here so the nav dot lights iff a Status-page tile is red.
       status_errors: HealthBoard.tile_state(ErrorReports.list_buckets()).error_count,
-      plans_awaiting_review: Plans.count_awaiting_review()
+      downloads_waiting: WaitingOnPerson.count()
     }
   end
 

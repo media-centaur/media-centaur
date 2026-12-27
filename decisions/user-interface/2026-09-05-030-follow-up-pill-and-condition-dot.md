@@ -33,3 +33,16 @@ alone. The pill is also a 14px chip at the link box's corner rather than
 daisyUI's 16px `badge-xs`, which covered the whole top of the 20px icon
 it annotates. The rail's entries are `Components.SidebarLink` (story:
 `/storybook/navigation/sidebar_link`).
+
+## Amendment 2026-12-27 — the Downloads pill counts everything that waits on a person
+
+Rule 1 named one source for Downloads (then "Incoming"): plans in
+`ready`. A download that gave up, or that stopped to ask which release
+to take, waited on the person just as much and showed nothing in the
+rail. The Downloads pill is now one count of three things
+(`Acquisition.WaitingOnPerson`): plans to approve, downloads with an
+open question, and downloads in the Activity tab's Failed group. Each
+leaves the count when it is handled: approved or discarded; picked,
+kept or skipped; dismissed, searched again, or arrived. A failure is
+not a condition dot: the dot says something is wrong with the system
+now, and stays Status's alone (rule 2).

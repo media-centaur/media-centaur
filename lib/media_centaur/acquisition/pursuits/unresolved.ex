@@ -39,6 +39,14 @@ defmodule MediaCentaur.Acquisition.Pursuits.Unresolved do
       |> order_by([p], desc: p.updated_at)
       |> Repo.all()
 
+    open(candidates)
+  end
+
+  # Nothing gave up: nothing more to read. The sidebar's count asks on
+  # every refresh, and this is the usual answer.
+  defp open([]), do: []
+
+  defp open(candidates) do
     gave_up = gave_up_units(candidates)
     starts = starts_by_unit(candidates)
 
@@ -48,8 +56,6 @@ defmodule MediaCentaur.Acquisition.Pursuits.Unresolved do
       |> Enum.any?(&open?(pursuit, &1, starts))
     end)
   end
-
-  defp gave_up_units([]), do: %{}
 
   defp gave_up_units(pursuits) do
     ids = Enum.map(pursuits, & &1.id)
