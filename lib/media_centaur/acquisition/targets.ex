@@ -6,15 +6,6 @@ defmodule MediaCentaur.Acquisition.Targets do
   `cancel_target/2` flips a single target row in place. It is reached
   through `cancel_active_targets_for/3`.
 
-  **`list_auto_targets/1` and `rearm_target/1` have no caller in the app.**
-  Both were shaped for a per-target admin table with row-level
-  affordances; Downloads shows pursuits, not target rows, so nothing
-  lists targets flatly and nothing offers "re-arm this row" — a user
-  re-plans the title instead. They are kept, tested, and reachable only
-  from tests. Either build the surface that opens them or remove them
-  and `TargetStatus.rearmable?/1` with them; leaving a capability with
-  no door is the state this comment exists to make visible.
-
   `cancel_active_targets_for/3` bulk-cancels every in-flight target on
   every pursuit matching a TMDB tuple — used by the Reactor when a
   tracked item is removed and the user has effectively withdrawn
@@ -35,25 +26,6 @@ defmodule MediaCentaur.Acquisition.Targets do
   alias MediaCentaur.Acquisition.{Target, TargetEvents, TargetStatus}
   alias MediaCentaur.Repo
   alias MediaCentaur.Search.SearchResult
-
-  @doc """
-  Lists `acquisition_targets` filtered by lifecycle stage.
-
-  - `:all` — every row, newest-updated first
-  - `:active` — `seeking` (the live job set)
-  - `:failed` — terminal failure
-  - `:cancelled` — explicitly cancelled
-  - `:acquired` — release picked and submitted
-  - `:succeeded` — file landed
-  """
-  @spec list_auto_targets(:all | :active | :failed | :cancelled | :acquired | :succeeded) ::
-          [Target.t()]
-  def list_auto_targets(filter \\ :all) do
-    Target
-    |> auto_targets_filter(filter)
-    |> order_by([t], desc: t.updated_at)
-    |> Repo.all()
-  end
 
   @doc """
   Finds the `content_path` (the download client's reported save location,
@@ -78,12 +50,6 @@ defmodule MediaCentaur.Acquisition.Targets do
       file_path == content_path or String.starts_with?(file_path, content_path <> "/")
     end)
   end
-
-  defp auto_targets_filter(query, :all), do: query
-
-  defp auto_targets_filter(query, :active), do: where(query, [t], t.status in ^TargetStatus.in_flight())
-
-  defp auto_targets_filter(query, status), do: where(query, [t], t.status == ^to_string(status))
 
   @doc """
   Writes a target in `"grabbing"` for `release`, chosen for `units` of
@@ -209,44 +175,6 @@ defmodule MediaCentaur.Acquisition.Targets do
         {:error, reason} -> Repo.rollback(reason)
       end
     end)
-  end
-
-  @doc """
-  Re-arms a terminal target back to `seeking` and re-enqueues a
-  `PursueTarget` Oban job. Broadcasts `%TargetEvents.Armed{}`.
-
-  No-op for already-active targets (returns the target as-is).
-  """
-  @spec rearm_target(Ecto.UUID.t()) :: {:ok, Target.t()} | {:error, :not_found}
-  def rearm_target(target_id) do
-    case Repo.get(Target, target_id) do
-      nil ->
-        {:error, :not_found}
-
-      %Target{} = target ->
-        if TargetStatus.rearmable?(target.status) do
-          {:ok, restart_target(target, "target re-armed")}
-        else
-          {:ok, target}
-        end
-    end
-  end
-
-  defp restart_target(%Target{} = target, log_label) do
-    {:ok, restarted} =
-      target
-      |> Ecto.Changeset.change(
-        status: "seeking",
-        acquired_at: nil,
-        cancelled_at: nil,
-        cancelled_reason: nil,
-        last_attempt_outcome: nil
-      )
-      |> start_seeking()
-
-    Acquisition.broadcast_update(%TargetEvents.Armed{target: restarted})
-    Log.info(:acquisition, "#{log_label} — #{restarted.title}")
-    restarted
   end
 
   @doc """

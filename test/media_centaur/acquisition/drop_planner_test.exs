@@ -370,12 +370,6 @@ defmodule MediaCentaur.Acquisition.DropPlannerTest do
       pursuit = sole_pursuit()
       units = Units.for_pursuit(pursuit.id)
       assert Enum.sort(Enum.map(units, &{&1.season_number, &1.episode_number})) == [{1, 1}, {9, 1}]
-
-      # No unit carries a floor of its own — the plan's floor is the
-      # constant, and only a title's lower-quality acceptance would
-      # override it.
-      [plan] = Repo.all(Plans.Plan)
-      assert Enum.all?(Plans.units_for(plan.id), &is_nil(&1.min_quality))
     end
   end
 

@@ -456,41 +456,6 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlanTest do
       assert_received {:searched, "Sample Show S02E01"}
     end
 
-    test "an elevated per-unit floor keeps that unit in the residual past an acceptable pack" do
-      create_stored_series(246_810, %{1 => 3})
-
-      stub_recording_searches(%{
-        "Sample Show Season 1" => [
-          release("Sample.Show.S01.COMPLETE.1080p.WEB-DL", "pack-s1", %{seeders: 30})
-        ],
-        "Sample Show S01E01" => [
-          release("Sample.Show.S01E01.2160p.WEB-DL.x265", "e1-uhd", %{seeders: 8})
-        ]
-      })
-
-      {:ok, plan} =
-        Plans.create_tracking_plan(
-          %{identity: tv_identity()},
-          [
-            %{season_number: 1, episode_number: 1, label: "S01E01", position: 0, min_quality: "uhd_4k"},
-            %{season_number: 1, episode_number: 2, label: "S01E02", position: 1},
-            %{season_number: 1, episode_number: 3, label: "S01E03", position: 2}
-          ]
-        )
-
-      MediaCentaur.JobRuns.run_enqueued_jobs()
-
-      units = Plans.units_for(plan.id)
-      assert Enum.find(units, &(&1.episode_number == 1)).assigned_guid == "e1-uhd"
-      assert Enum.find(units, &(&1.episode_number == 2)).assigned_guid == "pack-s1"
-      assert Enum.find(units, &(&1.episode_number == 3)).assigned_guid == "pack-s1"
-
-      # The narrowing was per-unit: only the elevated unit's episode term ran.
-      assert_received {:searched, "Sample Show S01E01"}
-      refute_received {:searched, "Sample Show S01E02"}
-      refute_received {:searched, "Sample Show S01E03"}
-    end
-
     test "the search narrates itself — full itinerary snapshots on acquisition:updates" do
       Phoenix.PubSub.subscribe(MediaCentaur.PubSub, MediaCentaur.Topics.acquisition_updates())
 

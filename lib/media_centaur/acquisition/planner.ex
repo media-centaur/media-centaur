@@ -24,8 +24,7 @@ defmodule MediaCentaur.Acquisition.Planner do
   `prefs.span_sizes`) does not fit and is an offer too: unknown is not
   yes (`Plans.Fit`). Episode spans need no span sizes — their breadth
   is intrinsic (`last - first + 1`). Fit is
-  judged against `prefs.all_wanted` (the full plan want) so a season's
-  density reads the same across quality-floor groups.
+  judged against the whole want.
 
   ## Algorithm
 
@@ -33,12 +32,13 @@ defmodule MediaCentaur.Acquisition.Planner do
   has **no** patience window), fit-gate the packs, then consolidate
   broad-first over what survives: every multi-unit option still
   covering two or more remaining wanted units claims them, in
-  `{breadth, quality, source, seeders}` order — so the widest acceptable
-  consolidation wins its span, a 4K pack outranks a 1080p pack, the
-  source ladder (ADR-061, `prefs.size_preference`) breaks resolution
-  ties, and seeders break ties between equals. Remaining units get
-  their per-unit best (quality, source, then seeders); units nothing
-  acceptable covers come
+  breadth order and then the one automatic order
+  (`Search.ReleasePreference`: resolution, source, popularity) — so the
+  widest acceptable consolidation wins its span, a 4K pack outranks a
+  1080p pack, the source ladder (ADR-061, `prefs.size_preference`)
+  breaks resolution ties, and popularity (seeders, or grabs on usenet)
+  breaks ties between equals. Remaining units get their per-unit best
+  by the same order; units nothing acceptable covers come
   back as `unfound` — search results, never pursuit leaves (campaign
   hard boundary) — each carrying its best fit-gated `offer`, if any.
 
@@ -54,11 +54,11 @@ defmodule MediaCentaur.Acquisition.Planner do
 
   Pure module — no I/O, no DB. Inputs are pre-verified: the plan runner
   passes only options `Search.Assessment` accepted (bait, exclusions,
-  identity). The quality floor is applied here, per floor group.
+  identity). The quality bounds are applied here.
   """
 
   alias MediaCentaur.Acquisition.Plans.Fit
-  alias MediaCentaur.Search.{Quality, ReleaseCoverage, SearchResult}
+  alias MediaCentaur.Search.{Quality, ReleaseCoverage, ReleasePreference, SearchResult}
 
   defmodule Option do
     @moduledoc """
@@ -123,8 +123,7 @@ defmodule MediaCentaur.Acquisition.Planner do
           :max_quality => String.t(),
           optional(:size_preference) => Quality.size_preference(),
           required(:pack_min_fit) => number(),
-          required(:span_sizes) => %{String.t() => non_neg_integer()},
-          optional(:all_wanted) => [ReleaseCoverage.unit()]
+          required(:span_sizes) => %{String.t() => non_neg_integer()}
         }
 
   @spec solve([ReleaseCoverage.unit()], [Option.t()], prefs()) :: Solution.t()
@@ -139,8 +138,7 @@ defmodule MediaCentaur.Acquisition.Planner do
     # offers bucket regardless of fit, so the user confirms on the board.
     {forced_offers, gradable} = Enum.split_with(acceptable, & &1.offer_only)
 
-    all_wanted = Map.get(prefs, :all_wanted) || wanted
-    {eligible, gated} = partition_by_fit(gradable, all_wanted, prefs)
+    {eligible, gated} = partition_by_fit(gradable, wanted, prefs)
     gated = gated ++ forced_offers
 
     size_preference = Map.get(prefs, :size_preference, "fidelity")
@@ -159,7 +157,7 @@ defmodule MediaCentaur.Acquisition.Planner do
   # ---------------------------------------------------------------------------
   # Consolidation pass — broad scopes first. Any option still covering
   # two or more remaining wanted units claims them; the sort order
-  # (breadth, then quality, then seeders) IS the policy, so the better
+  # (breadth, then the automatic order) IS the policy, so the better
   # pack is judged — and claims — first. No per-unit ensemble
   # comparison: fragmenting a span for quality is never automatic (see
   # moduledoc), and an option whose span has real holes only ever
@@ -169,10 +167,7 @@ defmodule MediaCentaur.Acquisition.Planner do
   defp consolidate(wanted, options, size_preference) do
     options
     |> Enum.filter(&multi_unit?(&1, wanted))
-    |> Enum.sort_by(
-      &{-ReleaseCoverage.breadth(&1.scope), -quality_rank(&1), -source_rank(&1, size_preference),
-       -seeders(&1)}
-    )
+    |> Enum.sort_by(&{ReleaseCoverage.breadth(&1.scope), preference(&1, size_preference)}, :desc)
     |> Enum.reduce({[], wanted}, fn option, {assignments, remaining} ->
       covered = option_covered_units(option, remaining)
 
@@ -216,10 +211,7 @@ defmodule MediaCentaur.Acquisition.Planner do
         provider =
           options
           |> Enum.filter(&option_covers?(&1, season, episode))
-          |> Enum.max_by(
-            &{quality_rank(&1), source_rank(&1, size_preference), seeders(&1)},
-            fn -> nil end
-          )
+          |> Enum.max_by(&preference(&1, size_preference), fn -> nil end)
 
         case provider do
           nil -> {by_option, [unit | unfound]}
@@ -243,25 +235,25 @@ defmodule MediaCentaur.Acquisition.Planner do
 
   # `Plans.Fit` owns the arithmetic so the search order judges a scope
   # exactly as this gate judges a pack.
-  defp partition_by_fit(options, all_wanted, prefs) do
+  defp partition_by_fit(options, wanted, prefs) do
     %{pack_min_fit: threshold, span_sizes: span_sizes} = prefs
 
     Enum.split_with(options, fn %Option{scope: scope} = option ->
-      wanted_in_span = length(option_covered_units(option, all_wanted))
+      wanted_in_span = length(option_covered_units(option, wanted))
       Fit.fits?(wanted_in_span, Fit.span_total(scope, span_sizes), threshold)
     end)
   end
 
   # Best fit-gated pack per unfound unit: narrowest scope first (least
-  # over-grab), then quality, then source, then seeders.
+  # over-grab), then the automatic order.
   defp offers_for(unfound, gated, size_preference) do
     for {season, episode} = unit <- unfound,
         covering =
           gated
           |> Enum.filter(&option_covers?(&1, season, episode))
           |> Enum.sort_by(
-            &{ReleaseCoverage.breadth(&1.scope), -quality_rank(&1), -source_rank(&1, size_preference),
-             -seeders(&1)}
+            &{-ReleaseCoverage.breadth(&1.scope), preference(&1, size_preference)},
+            :desc
           ),
         [best | _] <- [covering],
         into: %{},
@@ -289,9 +281,9 @@ defmodule MediaCentaur.Acquisition.Planner do
 
   defp quality_rank(%Option{result: %SearchResult{quality: quality}}), do: Quality.rank(quality)
 
-  defp source_rank(%Option{result: %SearchResult{title: title}}, size_preference) do
-    Quality.source_rank(Quality.source(title), size_preference)
-  end
-
-  defp seeders(%Option{result: %SearchResult{seeders: seeders}}), do: seeders || 0
+  # The one automatic order (`Search.ReleasePreference`): resolution,
+  # then source, then popularity. Breadth is this module's own concern
+  # and is compared before it.
+  defp preference(%Option{result: %SearchResult{} = result}, size_preference),
+    do: ReleasePreference.key(result, size_preference)
 end

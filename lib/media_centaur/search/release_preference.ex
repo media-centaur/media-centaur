@@ -5,12 +5,13 @@ defmodule MediaCentaur.Search.ReleasePreference do
 
       resolution tier -> source ladder -> popularity
 
-  Both automated pickers — the plan runner's movie solve
-  (`Acquisition.Jobs.RunPlan`) and the pursuit retry loop
-  (`Acquisition.Jobs.PursueTarget`) — sort by this and nothing else, so
-  the two cannot drift on what "best" means. They previously did: the
-  plan runner ranked on all three components while the retry loop ranked
-  on resolution alone, which meant an unattended grab ignored the user's
+  Every automated picker sorts by this: the plan runner's movie solve
+  (`Acquisition.Jobs.RunPlan`), the TV planner (`Acquisition.Planner`,
+  after breadth, which is its own concern) and the pursuit retry loop
+  (`Acquisition.Jobs.PursueTarget`), so they cannot drift on what "best"
+  means. They previously did: the TV planner broke ties on seeders
+  alone, which usenet results do not carry, and the retry loop ranked on
+  resolution alone, which meant an unattended grab ignored the user's
   `auto_grab.size_preference` and picked arbitrarily among same-tier
   releases.
 

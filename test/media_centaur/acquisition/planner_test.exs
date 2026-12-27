@@ -23,7 +23,8 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
             guid: guid,
             indexer_id: 1,
             quality: Keyword.get(attrs, :quality, :hd_1080p),
-            seeders: Keyword.get(attrs, :seeders, 10)
+            seeders: Keyword.get(attrs, :seeders, 10),
+            grabs: Keyword.get(attrs, :grabs)
           },
           %{}
         ),
@@ -109,6 +110,36 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
       ]
 
       assert assigned_guid_for(Planner.solve(wanted, options, prefs(wanted)), {1, 1}) == "strong"
+    end
+
+    # Usenet results carry no seeders. The automatic order
+    # (`Search.ReleasePreference`) reads grabs for them; the planner
+    # ranked on seeders alone, so equal usenet releases fell to pool order.
+    test "grabs break ties between equal usenet singles" do
+      wanted = [{1, 1}]
+
+      options = [
+        option("quiet", {:episode, 1, 1}, seeders: nil, grabs: 3),
+        option("popular", {:episode, 1, 1}, seeders: nil, grabs: 400)
+      ]
+
+      assert assigned_guid_for(Planner.solve(wanted, options, prefs(wanted)), {1, 1}) == "popular"
+    end
+
+    test "grabs break ties between equal usenet packs, and between the packs offered" do
+      wanted = [{1, 1}, {1, 2}]
+
+      options = [
+        option("quiet-pack", {:season, 1}, seeders: nil, grabs: 3),
+        option("popular-pack", {:season, 1}, seeders: nil, grabs: 400)
+      ]
+
+      assert [%{result: %{guid: "popular-pack"}}] =
+               Planner.solve(wanted, options, prefs(wanted)).assignments
+
+      # The same two packs for one episode of a ten-episode season: offers.
+      offers = Planner.solve([{1, 1}], options, fit_prefs(%{"1" => 10})).offers
+      assert offers[{1, 1}].result.guid == "popular-pack"
     end
 
     test "consolidation — between same-breadth packs the better source wins its span" do

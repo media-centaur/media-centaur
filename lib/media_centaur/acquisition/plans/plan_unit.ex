@@ -65,10 +65,6 @@ defmodule MediaCentaur.Acquisition.Plans.PlanUnit do
     # only the verdict is denormalized. 0 = a genuinely bare unfound.
     field :below_floor_count, :integer, default: 0
     field :excluded_release_guids, {:array, :string}, default: []
-    # Per-unit quality floor override (nil = inherit the plan's
-    # criteria): a title's lower-quality acceptance (ADR-063 §2). Nothing
-    # else sets one.
-    field :min_quality, :string
 
     timestamps()
   end
@@ -89,7 +85,6 @@ defmodule MediaCentaur.Acquisition.Plans.PlanUnit do
       :episode_number,
       :label,
       :position,
-      :min_quality,
       :excluded_release_guids
     ])
     |> validate_required([:plan_id, :label])

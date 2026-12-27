@@ -12,12 +12,12 @@ defmodule MediaCentaur.Acquisition.TargetStatusTest do
   # added, this table is the one place that has to learn about it, and a
   # miscategorisation shows up as a failure rather than a wrong toast.
   @bucket_table [
-    %{status: "seeking", bucket: :in_flight, rearmable?: false, cancellable?: true},
-    %{status: "grabbing", bucket: :in_flight, rearmable?: false, cancellable?: true},
-    %{status: "acquired", bucket: :terminal_success, rearmable?: true, cancellable?: true},
-    %{status: "succeeded", bucket: :terminal_success, rearmable?: false, cancellable?: false},
-    %{status: "failed", bucket: :terminal_failure, rearmable?: true, cancellable?: false},
-    %{status: "cancelled", bucket: :terminal_failure, rearmable?: true, cancellable?: false}
+    %{status: "seeking", bucket: :in_flight, cancellable?: true},
+    %{status: "grabbing", bucket: :in_flight, cancellable?: true},
+    %{status: "acquired", bucket: :terminal_success, cancellable?: true},
+    %{status: "succeeded", bucket: :terminal_success, cancellable?: false},
+    %{status: "failed", bucket: :terminal_failure, cancellable?: false},
+    %{status: "cancelled", bucket: :terminal_failure, cancellable?: false}
   ]
 
   describe "bucket/1" do
@@ -70,8 +70,7 @@ defmodule MediaCentaur.Acquisition.TargetStatusTest do
   end
 
   describe "predicates" do
-    for %{status: status, bucket: bucket, rearmable?: rearmable, cancellable?: cancellable} <-
-          @bucket_table do
+    for %{status: status, bucket: bucket, cancellable?: cancellable} <- @bucket_table do
       test "#{status} predicates match its documented row" do
         status = unquote(status)
 
@@ -79,7 +78,6 @@ defmodule MediaCentaur.Acquisition.TargetStatusTest do
         assert TargetStatus.terminal?(status) == (unquote(bucket) != :in_flight)
         assert TargetStatus.terminal_success?(status) == (unquote(bucket) == :terminal_success)
         assert TargetStatus.terminal_failure?(status) == (unquote(bucket) == :terminal_failure)
-        assert TargetStatus.rearmable?(status) == unquote(rearmable)
         assert TargetStatus.cancellable?(status) == unquote(cancellable)
       end
     end
@@ -89,7 +87,6 @@ defmodule MediaCentaur.Acquisition.TargetStatusTest do
       assert TargetStatus.terminal?(:succeeded)
       assert TargetStatus.terminal_success?(:acquired)
       assert TargetStatus.terminal_failure?(:cancelled)
-      assert TargetStatus.rearmable?(:failed)
       assert TargetStatus.cancellable?(:acquired)
     end
 
@@ -98,15 +95,7 @@ defmodule MediaCentaur.Acquisition.TargetStatusTest do
       refute TargetStatus.terminal?("expired")
       refute TargetStatus.terminal_success?("expired")
       refute TargetStatus.terminal_failure?("expired")
-      refute TargetStatus.rearmable?("expired")
       refute TargetStatus.cancellable?("expired")
-    end
-  end
-
-  describe "rearmable/0" do
-    test "is every terminal status except succeeded — the file already landed" do
-      assert Enum.sort(TargetStatus.rearmable()) ==
-               Enum.sort(TargetStatus.terminal() -- ["succeeded"])
     end
   end
 
