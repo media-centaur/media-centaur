@@ -4,6 +4,33 @@ User-facing release notes for Media Centaur. Internal refactors, test
 changes, and dependency bumps with no user impact are omitted here —
 see the git history for the full engineering trail.
 
+## v2.23.0 — 2026-12-27
+
+### New
+
+- **A file that holds two or more episodes counts as all of them.** A file named for several episodes (S01E06-E07), or whose length matches a two-part episode, is now added to every episode it holds, where it used to be added to the first one only. Each episode keeps its own row on the series page, marked "6–7 in one file"; the file plays once, finishing it marks every episode watched, and the later episodes are no longer downloaded again.
+- **The Episode mapping page can place a file on several episodes in a row.** Next to the menu for a file's episode there is a second one for the last episode it holds. Files already in your library that are named for several episodes are corrected when the app starts, and what you watched stays watched.
+- **Letterboxd ratings beside a film's synopsis.** A film's page shows its ratings from Letterboxd, and selecting them opens the film on Letterboxd. You can turn it off under Settings → Feature Flags; it replaces the Letterboxd links setting and its button.
+- **A download that ran out of releases to try stays on the Downloads page, in a Failed group on its Activity tab.** It shows which releases were tried and why the last one failed, and stays until you dismiss it, you download the same title again, or the title arrives in your library. It used to disappear from the tab at once.
+
+### Improved
+
+- **An episode whose download fails gets another release until one works or none is left.** It used to give up after four failed releases, even with others untried. Releases that failed before for that episode are not chosen automatically again.
+- **When a season pack fails, its episodes are searched for together.** They get another season pack when one fits, otherwise a release each, by the same rules as a first search.
+- **Each file of a season pack marks only its own episode as arrived.** The first file used to mark every episode of the pack, including one the pack did not contain. A pack that finishes without an episode now gets that episode searched for separately.
+- **When a download asks you which release to pick, you can decline to pick.** The question used to stay until you chose a release. While something is downloading it offers Keep this release, which lets that download carry on. When nothing is downloading it offers Let the app pick.
+- **Pick a different release covers every episode waiting on the release you replace.** The releases that hold the most of those episodes are listed first, and one that failed before is listed last and marked "Failed before".
+- **The count on the Downloads entry in the sidebar includes everything waiting on you.** It used to count download plans to approve; it now adds questions about which release to pick and downloads in the Failed group.
+- **A download that the client reports as failed is replaced at once.** It used to take up to 15 minutes.
+- **The setting for how long to keep searching after a download fails is gone.** A download now tries every release it can find and then stops. To look for new releases later, press Search again on it, or track the title's releases.
+
+### Fixed
+
+- **A download waited forever when SABnzbd marked it failed without a message, or when the download client never accepted it. The next release is now tried.**
+- **Search again on one episode could download a whole season pack without asking.**
+- **Picking a different release could leave an episode with nothing downloading and nothing searching.**
+- **Cancelling or replacing a download could delete files of it that were already in your library.**
+
 ## v2.22.2 — 2026-12-25
 
 ### Improved
