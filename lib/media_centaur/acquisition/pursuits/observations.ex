@@ -106,7 +106,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Observations do
          now
        ) do
     if handoff_window_over?(target, now) do
-      target |> Target.handoff_missed_changeset(now) |> save_owing_pass(pursuit)
+      target |> Target.handoff_missed_changeset(now) |> Watcher.save_owing_pass(pursuit.id)
     else
       target
     end
@@ -176,23 +176,11 @@ defmodule MediaCentaur.Acquisition.Pursuits.Observations do
     do: changeset.data
 
   # A failure has no window to wait out, so the write that records it owes the
-  # pursuit its policy pass (ADR-077): the scheduled tick is up to 15 minutes
-  # away.
+  # pursuit its policy pass.
   defp save(%Ecto.Changeset{changes: %{failure_reason: reason}} = changeset, %Pursuit{} = pursuit)
-       when is_binary(reason), do: save_owing_pass(changeset, pursuit)
+       when is_binary(reason), do: Watcher.save_owing_pass(changeset, pursuit.id)
 
   defp save(changeset, _pursuit), do: Repo.update!(changeset)
-
-  defp save_owing_pass(%Ecto.Changeset{} = changeset, %Pursuit{id: pursuit_id}) do
-    {:ok, target} =
-      Repo.transaction(fn ->
-        target = Repo.update!(changeset)
-        {:ok, _job} = Oban.insert(Watcher.new(%{"pursuit_id" => pursuit_id}))
-        target
-      end)
-
-    target
-  end
 
   # A dockerized client reports paths in its own mount namespace (SABnzbd's
   # history `storage`: /downloads/completed/…). Pinning a path this host can't

@@ -163,6 +163,30 @@ defmodule MediaCentaur.Watcher do
   end
 
   @doc """
+  Every library-content file at `path` or under it, as a scan of its media
+  directory admits them (`Watcher.Walk`, `IgnoreRules`). `[]` for a path
+  outside the media directories or not on disk.
+
+  Read from the disk, not from `Library.FilePresence`: a file is stamped
+  only once its size has settled, so the stamps lag what a finished download
+  has put there.
+  """
+  @spec content_files(String.t()) :: [String.t()]
+  def content_files(path) when is_binary(path) do
+    case Enum.find(Config.get(:media_dirs) || [], &(path == &1 or String.starts_with?(path, &1 <> "/"))) do
+      nil ->
+        []
+
+      media_dir ->
+        rules = IgnoreRules.load(media_dir)
+
+        if File.dir?(path),
+          do: Walk.walk(path, rules),
+          else: Enum.filter([path], &(File.regular?(&1) and IgnoreRules.library_content?(&1, rules)))
+    end
+  end
+
+  @doc """
   Records a file as seen by the watcher AND linked to a library entity.
   Used by the showcase seeder and any future caller that needs the
   presence stamp + library link written atomically.

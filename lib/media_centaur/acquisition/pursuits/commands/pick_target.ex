@@ -91,10 +91,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.PickTarget do
     with {:ok, {pursuit, ended}} <- outcome do
       Enum.each(ended, &Acquisition.broadcast_update(%TargetEvents.Cancelled{target: &1}))
 
-      ClientCleanup.stop_downloads(
-        pursuit.title,
-        for(%{torrent_hash: hash} when hash != nil <- ended, do: hash)
-      )
+      ClientCleanup.stop_downloads(pursuit.title, ended)
 
       {:ok, pursuit}
     end

@@ -237,20 +237,18 @@ defmodule MediaCentaur.Acquisition.Targets do
   end
 
   @doc """
-  Torrent hashes of the pursuit's in-flight (cancellable-status)
-  targets that have a captured download — the client items a pursuit
-  cancellation must stop (campaign pursuit-identity-and-lifecycle:
-  cancel must not mint orphans). Read *before* `close_in_flight_for/3`
-  flips their status.
+  The pursuit's in-flight (cancellable-status) targets that have a captured
+  download: the client items a pursuit cancellation withdraws
+  (`Commands.ClientCleanup`). Read *before* `close_in_flight_for/2` flips
+  their status.
   """
-  @spec in_flight_hashes(Ecto.UUID.t()) :: [String.t()]
-  def in_flight_hashes(pursuit_id) when is_binary(pursuit_id) do
+  @spec in_flight_downloads(Ecto.UUID.t()) :: [Target.t()]
+  def in_flight_downloads(pursuit_id) when is_binary(pursuit_id) do
     Repo.all(
       from(t in Target,
         where:
           t.pursuit_id == ^pursuit_id and t.status in ^TargetStatus.cancellable() and
-            not is_nil(t.torrent_hash),
-        select: t.torrent_hash
+            not is_nil(t.torrent_hash)
       )
     )
   end
@@ -285,32 +283,37 @@ defmodule MediaCentaur.Acquisition.Targets do
   end
 
   @doc """
-  Unit-scoped variant of `in_flight_hashes/1`: hashes of the
-  in-flight targets *covering one unit* — what a pivot or swap
-  abandons. Read before the command flips their status.
+  Marks each of `target_ids` `succeeded` when its release is in hand and no
+  unit waits on it any more: the units it was taken for have their files.
+  Called with the targets of the units that have just landed
+  (`Commands.Satisfy`). A pack with an episode still waiting is left as it
+  is.
   """
-  @spec in_flight_hashes_for_unit(Ecto.UUID.t()) :: [String.t()]
-  def in_flight_hashes_for_unit(unit_id) when is_binary(unit_id) do
-    covering = from(tu in TargetUnit, where: tu.unit_id == ^unit_id, select: tu.target_id)
+  @spec succeed_delivered([Ecto.UUID.t()]) :: :ok
+  def succeed_delivered(target_ids) when is_list(target_ids) do
+    waited_on =
+      from(u in Unit,
+        where: u.current_target_id in ^target_ids and u.state == "active",
+        select: u.current_target_id
+      )
 
-    Repo.all(
+    Repo.update_all(
       from(t in Target,
         where:
-          t.id in subquery(covering) and t.status in ^TargetStatus.cancellable() and
-            not is_nil(t.torrent_hash),
-        select: t.torrent_hash
-      )
+          t.id in ^target_ids and t.status in ^TargetStatus.release_in_hand() and
+            t.id not in subquery(waited_on)
+      ),
+      set: [status: "succeeded", next_attempt_at: nil, updated_at: DateTime.utc_now(:second)]
     )
+
+    :ok
   end
 
   @doc """
   Closes every in-flight target for a pursuit at the moment the pursuit
-  itself transitions to a terminal state.
-
-  - `final_target_id` (optional, only meaningful for `Satisfy`) — the
-    target that landed the file. Marked `succeeded`.
-  - Every other target on the pursuit that is still
-    `seeking` / `acquired` — marked `cancelled` with `cancel_reason`.
+  itself transitions to a terminal state: each one still `seeking`,
+  `grabbing` or `acquired` is marked `cancelled` with `cancel_reason`. A
+  release whose units landed is `succeeded` already (`succeed_delivered/1`).
 
   Why this exists: snoozed `PursueTarget` Oban jobs survive across the
   pursuit's terminal transition. Without this cleanup, those jobs wake
@@ -326,32 +329,15 @@ defmodule MediaCentaur.Acquisition.Targets do
   the per-pursuit level; per-target cancellation broadcasts in this path
   would just duplicate that signal.
   """
-  @spec close_in_flight_for(Ecto.UUID.t(), Ecto.UUID.t() | nil, String.t()) :: :ok
-  def close_in_flight_for(pursuit_id, final_target_id, cancel_reason)
+  @spec close_in_flight_for(Ecto.UUID.t(), String.t()) :: :ok
+  def close_in_flight_for(pursuit_id, cancel_reason)
       when is_binary(pursuit_id) and is_binary(cancel_reason) do
     now = DateTime.utc_now(:second)
 
-    if is_binary(final_target_id) do
-      Repo.update_all(
-        from(t in Target,
-          where: t.pursuit_id == ^pursuit_id and t.id == ^final_target_id
-        ),
-        set: [status: "succeeded", next_attempt_at: nil, updated_at: now]
-      )
-    end
-
-    cancel_query =
+    Repo.update_all(
       from(t in Target,
         where: t.pursuit_id == ^pursuit_id and t.status in ^TargetStatus.cancellable()
-      )
-
-    cancel_query =
-      case final_target_id do
-        nil -> cancel_query
-        id when is_binary(id) -> from(t in cancel_query, where: t.id != ^id)
-      end
-
-    Repo.update_all(cancel_query,
+      ),
       set: [
         status: "cancelled",
         cancelled_at: now,

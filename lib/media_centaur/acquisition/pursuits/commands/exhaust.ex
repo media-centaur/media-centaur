@@ -75,7 +75,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.Exhaust do
 
   defp maybe_close_and_record(%Pursuit{} = pursuit, %Unit{} = unit, reason) do
     if State.terminal?(pursuit.state) do
-      :ok = Targets.close_in_flight_for(pursuit.id, nil, "pursuit_exhausted")
+      :ok = Targets.close_in_flight_for(pursuit.id, "pursuit_exhausted")
 
       case Events.record(%PursuitExhausted{
              pursuit_id: pursuit.id,

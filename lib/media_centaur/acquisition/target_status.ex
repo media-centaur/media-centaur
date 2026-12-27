@@ -98,6 +98,10 @@ defmodule MediaCentaur.Acquisition.TargetStatus do
   @spec cancellable() :: [String.t()]
   def cancellable, do: @cancellable_strings
 
+  @doc "Statuses where a chosen release is being grabbed or downloaded."
+  @spec release_in_hand() :: [String.t()]
+  def release_in_hand, do: @release_in_hand_strings
+
   @doc "True while a chosen release is being grabbed or downloaded; a search has none."
   @spec release_in_hand?(String.t() | atom()) :: boolean()
   def release_in_hand?(status), do: normalize(status) in @release_in_hand_strings

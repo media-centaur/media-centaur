@@ -218,9 +218,9 @@ defmodule MediaCentaur.Acquisition.Pursuits.IdentityVerifierTest do
       assert Repo.all(Event) == []
     end
 
-    test "satisfying a unit whose target covers siblings satisfies the covered span" do
-      # A landed pack member satisfies every unit the pack target covers
-      # (the torrent landed whole) — same semantics as LibraryReconciler.
+    # Regression: a landed pack member satisfied every unit the pack was
+    # taken for, including an episode the pack did not hold.
+    test "a pack's file lands its own episode and leaves the pack's other episodes waiting" do
       %{pursuit: pursuit} = composite_pursuit()
 
       [e307, e308] =
@@ -228,7 +228,11 @@ defmodule MediaCentaur.Acquisition.Pursuits.IdentityVerifierTest do
         |> Units.for_pursuit()
         |> Enum.filter(&(&1.season_number == 3))
 
-      _pack = create_covering_target(pursuit, [e307, e308], %{release_title: "Sample.Show.S03.pack"})
+      pack =
+        create_covering_target(pursuit, [e307, e308], %{
+          status: "acquired",
+          release_title: "Sample.Show.S03.pack"
+        })
 
       assert :ok =
                IdentityVerifier.perform(
@@ -241,9 +245,10 @@ defmodule MediaCentaur.Acquisition.Pursuits.IdentityVerifierTest do
 
       states = unit_states(pursuit.id)
       assert states[{3, 7}] == "satisfied"
-      assert states[{3, 8}] == "satisfied"
+      assert states[{3, 8}] == "active"
       assert states[{2, 1}] == "active"
       assert Repo.get!(Pursuit, pursuit.id).state == "active"
+      assert Repo.reload!(pack).status == "acquired"
     end
   end
 

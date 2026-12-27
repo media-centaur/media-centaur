@@ -31,14 +31,14 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.Cancel do
   def execute(%{pursuit_id: id, cancelled_by: by, reason: reason})
       when is_atom(by) and is_binary(reason) do
     # Read before the transaction flips target statuses to "cancelled".
-    in_flight_hashes = Targets.in_flight_hashes(id)
+    in_flight = Targets.in_flight_downloads(id)
 
     result =
       Runner.run(id, "pursuit cancelled", fn pursuit ->
         with true <- pursuit.state in State.in_flight() || {:error, :not_eligible},
              {:ok, _units} <- cancel_active_units(pursuit),
              {:ok, refolded, _transition} <- Refold.refold!(pursuit),
-             :ok <- Targets.close_in_flight_for(refolded.id, nil, CancelReasons.pursuit_cancelled()),
+             :ok <- Targets.close_in_flight_for(refolded.id, CancelReasons.pursuit_cancelled()),
              {:ok, _event} <-
                Events.record(%PursuitCancelled{
                  pursuit_id: refolded.id,
@@ -53,7 +53,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.Cancel do
 
     with {:ok, pursuit} <- result do
       if by == :user, do: dismiss_tracking_wants(pursuit)
-      ClientCleanup.stop_downloads(pursuit.title, in_flight_hashes)
+      ClientCleanup.stop_downloads(pursuit.title, in_flight)
       {:ok, pursuit}
     end
   end

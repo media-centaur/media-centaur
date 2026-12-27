@@ -5,8 +5,9 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.FailTarget do
 
   A target is one grab of one release, so a release fails once however many
   units it covers. Four facts bring a target here: the client declared the
-  download failed or its file list shows no usable video
-  (`:download_failed`), it has had no seeders for the whole window
+  download failed, its file list shows no usable video, or it finished
+  without the episodes still waiting on it (`:download_failed`, whose words
+  are the target's `failure_reason`), it has had no seeders for the whole window
   (`:zero_seeders`), Prowlarr refused the release (`:grab_refused`), or
   the download client never took it (`:never_taken`).
   A stalled download is a matter of taste and goes to `RequestDecision`.
@@ -28,7 +29,8 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.FailTarget do
      * `:wait`: nothing. The unit is waiting for a person's pick.
 
   Units that landed or moved to another release are not touched. After the
-  transaction the download is removed from the client.
+  transaction the download is removed from the client, unless the library
+  holds a file of it (`ClientCleanup`).
 
   A target that has already ended is `{:error, :not_eligible}`, so two passes
   over the same failure act once.
@@ -69,7 +71,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.FailTarget do
 
     with {:ok, {pursuit, failed}} <- result do
       Acquisition.broadcast_update(%TargetEvents.Failed{target: failed})
-      ClientCleanup.stop_downloads(pursuit.title, List.wrap(failed.torrent_hash))
+      ClientCleanup.stop_downloads(pursuit.title, [failed])
       {:ok, pursuit}
     end
   end

@@ -65,7 +65,7 @@ defmodule MediaCentaur.Acquisition.CancelReasonsTest do
   # that invents a literal fails here.
   describe "every reason production code writes is in the set" do
     test "pursuit command reasons" do
-      # Targets.close_in_flight_for/3 and Helpers.fail_current_target/2
+      # Targets.close_in_flight_for/2 and Helpers.fail_current_target/2
       for {reason, site} <- [
             {"pursuit_cancelled", "Commands.Cancel"},
             {"pursuit_satisfied", "Commands.Satisfy"},

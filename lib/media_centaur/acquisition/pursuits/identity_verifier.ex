@@ -15,11 +15,9 @@ defmodule MediaCentaur.Acquisition.Pursuits.IdentityVerifier do
   Behaviour per landing, for the units the file covers:
 
     * **Wanted and open** → record `:identity_verified` once for the file
-      and dispatch `Commands.Satisfy` for each release those units wait
-      on, or for the unit itself when it waits on none. `Satisfy`
-      concludes every unit waiting on that release (a pack landing
-      satisfies the units the pack was grabbed for). The pursuit folds
-      terminal only
+      and dispatch `Commands.Satisfy` for those units and no others. A
+      season pack's file concludes the episodes it holds; the pack's other
+      episodes wait for their own files. The pursuit folds terminal only
       when every unit has concluded (`Refold`).
     * **None wanted, or all already terminal** → no-op. A landing for an
       episode the plan never asked for is library content, not a
@@ -125,18 +123,11 @@ defmodule MediaCentaur.Acquisition.Pursuits.IdentityVerifier do
         file_path: file_path
       })
 
-    # `Satisfy` concludes every unit waiting on the release, so units that
-    # share one need it once.
-    units
-    |> Enum.uniq_by(&(&1.current_target_id || &1.id))
-    |> Enum.each(fn unit ->
-      Satisfy.execute(%{
-        pursuit_id: pursuit.id,
-        final_target_id: unit.current_target_id,
-        final_release_title: Path.basename(file_path),
-        fallback_unit_id: unit.id
-      })
-    end)
+    Satisfy.execute(%{
+      pursuit_id: pursuit.id,
+      unit_ids: Enum.map(units, & &1.id),
+      final_release_title: Path.basename(file_path)
+    })
   end
 
   defp unit_label(%Unit{season_number: season, episode_number: episode})
