@@ -22,7 +22,7 @@ defmodule MediaCentaur.Acquisition.Targets do
 
   alias MediaCentaur.Acquisition
   alias MediaCentaur.Acquisition.Jobs.{GrabTarget, PursueTarget}
-  alias MediaCentaur.Acquisition.Pursuits.{Pursuit, TargetUnit, Unit}
+  alias MediaCentaur.Acquisition.Pursuits.{Pursuit, TargetUnit, Unit, Units}
   alias MediaCentaur.Acquisition.{Target, TargetEvents, TargetStatus}
   alias MediaCentaur.Repo
   alias MediaCentaur.Search.SearchResult
@@ -82,20 +82,55 @@ defmodule MediaCentaur.Acquisition.Targets do
   end
 
   @doc """
-  Hands the release a search chose for `unit` to the grab: the `seeking`
-  `target` becomes `grabbing` with the release, the unit records it as
-  tried, and the `Jobs.GrabTarget` job is written, in one transaction. From
-  here the target is the same as one born grabbing (`start_grabbing/4`).
+  Hands the release a search chose for `units` to the grab, in one
+  transaction. Each unit holds a `seeking` target of its own; the first
+  unit's becomes `grabbing` with the release and covers them all, each
+  unit records the release as tried, and the `Jobs.GrabTarget` job is
+  written. The other units' `seeking` targets never held a release and
+  are deleted. From here the target is the same as one born grabbing
+  (`start_grabbing/4`).
+
+  Read inside the transaction, so two searches of one pursuit cannot both
+  take a release for a unit: a unit that is no longer searching is left
+  out, and with none left nothing is written (`{:ok, nil}`).
   """
-  @spec choose(Target.t(), Unit.t(), SearchResult.t()) :: {:ok, Target.t()} | {:error, term()}
-  def choose(%Target{} = target, %Unit{} = unit, %SearchResult{} = release) do
+  @spec choose([Unit.t()], SearchResult.t()) :: {:ok, Target.t() | nil} | {:error, term()}
+  def choose([%Unit{pursuit_id: pursuit_id} | _] = units, %SearchResult{} = release) do
+    wanted_ids = MapSet.new(units, & &1.id)
+
     Repo.transaction(fn ->
-      with {:ok, chosen} <- Repo.update(Target.choose_changeset(target, release)),
-           {:ok, _unit} <- record_choice(unit, release.guid),
-           {:ok, _job} <- Oban.insert(GrabTarget.new(%{"target_id" => chosen.id})) do
-        chosen
-      else
-        {:error, reason} -> Repo.rollback(reason)
+      pursuit_id
+      |> Units.searching()
+      |> Enum.filter(fn {unit, _target} -> MapSet.member?(wanted_ids, unit.id) end)
+      |> case do
+        [] -> nil
+        [{_unit, target} | _] = searching -> choose_for(searching, target, release)
+      end
+    end)
+  end
+
+  defp choose_for(searching, %Target{} = target, release) do
+    {kept, moved} =
+      Enum.split_with(searching, fn {unit, _own} -> unit.current_target_id == target.id end)
+
+    surplus_ids = moved |> Enum.map(fn {_unit, own} -> own.id end) |> Enum.uniq()
+
+    with {:ok, chosen} <- Repo.update(Target.choose_changeset(target, release)),
+         :ok <- record_choices(Enum.map(kept, &elem(&1, 0)), release.guid),
+         :ok <- cover(chosen, Enum.map(moved, &elem(&1, 0)), release.guid),
+         {_count, nil} <- Repo.delete_all(from(t in Target, where: t.id in ^surplus_ids)),
+         {:ok, _job} <- Oban.insert(GrabTarget.new(%{"target_id" => chosen.id})) do
+      chosen
+    else
+      {:error, reason} -> Repo.rollback(reason)
+    end
+  end
+
+  defp record_choices(units, guid) do
+    Enum.reduce_while(units, :ok, fn unit, :ok ->
+      case record_choice(unit, guid) do
+        {:ok, _unit} -> {:cont, :ok}
+        {:error, reason} -> {:halt, {:error, reason}}
       end
     end)
   end

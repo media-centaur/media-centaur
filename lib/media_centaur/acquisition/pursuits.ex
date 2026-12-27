@@ -640,7 +640,7 @@ defmodule MediaCentaur.Acquisition.Pursuits do
   defp unit_state_to_atom("cancelled"), do: :cancelled
 
   @doc "What withdrawing the open question leads to (`Units.withdrawal/1`)."
-  @spec withdrawal(Pursuit.t()) :: :keep | :search | nil
+  @spec withdrawal(Pursuit.t()) :: :keep | :skip | :search | nil
   defdelegate withdrawal(pursuit), to: Units
 
   @doc """

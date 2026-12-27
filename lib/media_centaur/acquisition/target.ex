@@ -419,6 +419,11 @@ defmodule MediaCentaur.Acquisition.Target do
 
   def stopped_to_ask?(%__MODULE__{}), do: false
 
+  @doc "True when the search stopped to ask about a pack, the only release that has the unit."
+  @spec pack_question?(t()) :: boolean()
+  def pack_question?(%__MODULE__{status: "seeking", last_attempt_outcome: "pack_offered"}), do: true
+  def pack_question?(%__MODULE__{}), do: false
+
   @doc "Makes a search that stopped to ask a search again. Its job is the caller's (`Targets.start_seeking/1`)."
   @spec search_afresh_changeset(t()) :: Ecto.Changeset.t()
   def search_afresh_changeset(%__MODULE__{} = target) do

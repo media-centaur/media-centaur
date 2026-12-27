@@ -118,6 +118,53 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.PickTargetTest do
       assert Enum.all?(units(pursuit), &is_nil(&1.awaiting_decision_at))
     end
 
+    # A pack posted before an episode aired cannot contain it, whatever its
+    # name says. The pick used to credit it by name alone.
+    test "a pack is not credited with an episode that aired after it was posted" do
+      pursuit = season(3)
+      pack = downloading(pursuit, units(pursuit))
+
+      {:ok, _record} =
+        MediaCentaur.TMDB.Store.record_season_fetched(
+          500,
+          1,
+          %{
+            "season_number" => 1,
+            "episodes" => [
+              %{"episode_number" => 1, "air_date" => "2026-01-01"},
+              %{"episode_number" => 2, "air_date" => "2026-01-08"},
+              %{"episode_number" => 3, "air_date" => "2026-06-01"}
+            ]
+          },
+          nil
+        )
+
+      {:ok, _pursuit} = ask(pursuit)
+
+      early_pack = %SearchResult{
+        title: "Sample.Show.S01.2160p.WEB-DL",
+        guid: "early-pack",
+        indexer_id: 1,
+        quality: :hd_1080p,
+        publish_date: "2026-03-01T00:00:00Z"
+      }
+
+      assert {:ok, _pursuit} =
+               PickTarget.execute(%{
+                 pursuit_id: pursuit.id,
+                 choice_label: early_pack.title,
+                 result: early_pack
+               })
+
+      assert Enum.map(units(pursuit), &release_of/1) == [
+               "Sample.Show.S01.2160p.WEB-DL",
+               "Sample.Show.S01.2160p.WEB-DL",
+               "Sample.Show.S01.1080p.WEB-DL"
+             ]
+
+      assert Repo.reload!(pack).status == "acquired"
+    end
+
     test "one pick answers for every episode; those it does not bring keep what they had" do
       pursuit = season(3)
       pack = downloading(pursuit, units(pursuit))

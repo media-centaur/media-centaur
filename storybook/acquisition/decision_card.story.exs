@@ -63,9 +63,10 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.DecisionCard do
       },
       %VariationGroup{
         id: :withdrawal,
-        description: "The way out without picking: keep the release in hand, or let the search go on",
+        description:
+          "The way out without picking: keep the release in hand, skip the episode only a pack has, or let the search go on",
         variations:
-          for withdrawal <- [:keep, :search] do
+          for withdrawal <- [:keep, :skip, :search] do
             %Variation{
               id: withdrawal,
               attributes: %{
@@ -263,7 +264,8 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.DecisionCard do
       seeders: Keyword.get(opts, :seeders),
       scope: Keyword.get(opts, :scope),
       suspicious?: Keyword.get(opts, :suspicious?, false),
-      misnumbered?: Keyword.get(opts, :misnumbered?, false)
+      misnumbered?: Keyword.get(opts, :misnumbered?, false),
+      failed_before?: Keyword.get(opts, :failed_before?, false)
     }
   end
 end

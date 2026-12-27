@@ -193,8 +193,9 @@ defmodule MediaCentaurWeb.DownloadsLive.Logic do
   def format_grab_reason(reason), do: inspect(reason)
 
   @doc "The flash after the question about which release to pick is withdrawn."
-  @spec withdrawn_flash(:keep | :search) :: String.t()
+  @spec withdrawn_flash(:keep | :skip | :search) :: String.t()
   def withdrawn_flash(:keep), do: "Keeping this release."
+  def withdrawn_flash(:skip), do: "Not downloading the pack."
   def withdrawn_flash(:search), do: "Searching automatically."
 
   @doc """

@@ -125,6 +125,8 @@ defmodule MediaCentaur.Acquisition.ViewModels.PlanBoard do
     verified, covering the unit. `suspicious?` marks bait-pattern titles
     (`Search.ReleaseRedFlags`): never auto-picked, but visible and
     deliberately choosable — the heuristic demotes, it doesn't hide.
+    `failed_before?` marks a release that did not work for the episode in
+    an earlier download: listed last, for the person to judge.
 
     `reason` is set only on the gap banner's rejected list (UIDR-022):
     the muted line saying which gate the run's search failed this
@@ -132,7 +134,17 @@ defmodule MediaCentaur.Acquisition.ViewModels.PlanBoard do
     """
 
     @enforce_keys [:guid, :title]
-    defstruct [:guid, :title, :scope_label, :quality, :seeders, :size_bytes, :reason, suspicious?: false]
+    defstruct [
+      :guid,
+      :title,
+      :scope_label,
+      :quality,
+      :seeders,
+      :size_bytes,
+      :reason,
+      suspicious?: false,
+      failed_before?: false
+    ]
 
     @type t :: %__MODULE__{
             guid: String.t(),
@@ -142,7 +154,8 @@ defmodule MediaCentaur.Acquisition.ViewModels.PlanBoard do
             seeders: integer() | nil,
             size_bytes: integer() | nil,
             reason: String.t() | nil,
-            suspicious?: boolean()
+            suspicious?: boolean(),
+            failed_before?: boolean()
           }
   end
 

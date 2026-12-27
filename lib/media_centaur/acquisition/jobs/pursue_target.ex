@@ -1,40 +1,44 @@
 defmodule MediaCentaur.Acquisition.Jobs.PursueTarget do
   @moduledoc """
-  Oban worker that searches for the next release of a unit whose release
-  failed, or whose question a person withdrew. A pursuit's first release is
-  the plan's (`Jobs.RunPlan`); every `seeking` target is a replacement.
+  Oban worker that finds the next release for units whose release failed,
+  or whose question a person withdrew. A pursuit's first release is the
+  plan's (`Jobs.RunPlan`); every `seeking` target is a unit without a
+  release, and this is its search.
 
-  The search runs once and ends one of four ways:
+  ## A title's download: the same choice, for the units without a release
 
-      seeking ─► (an acceptable release not tried)   ─► grabbing (`Targets.choose/3`)
-              ─► (a typed query with any result)     ─► the unit awaits a pick
-              ─► (nothing, but a pack has the unit)  ─► the unit awaits a pick
-              ─► (nothing)                           ─► failed; the unit gives up
-              ─► (Prowlarr not configured)           ─► snoozed 1h, no request
-              ─► (Prowlarr known down)               ─► held, no request
-              ─► (Prowlarr error mid-search)         ─► snoozed at the cadence
+  A replacement is chosen by the rules a first release is
+  (`Acquisition.Choosing`). The job of any `seeking` target chooses for
+  **every searching unit of its pursuit together** (`Units.searching/1`):
+  the units of a failed season pack are given another season pack when one
+  fits them, not a single episode each. The other units' jobs then find
+  their target gone or grabbed and end.
 
-  So a unit is given one release after another for as long as an acceptable
-  one is left, and gives up when none is (`Commands.Exhaust`), with the
-  search's verdict as the reason: nothing left untried, or only releases
-  outside the quality bounds. It does not wait for new releases to be
-  posted. Release tracking plans an open want again on its own schedule, and
-  a person has Search again.
+  What is wanted (`Acquisition.ChoiceParameters`): the pursuit's title,
+  the searching units, the pursuit's quality bounds, and the releases left
+  out — those any of the units tried, and those that did not work for its
+  episode in any other pursuit of the title (`Units.excluded_releases/2`).
 
-  ## What is left out
+  Each unit then gets what the choice holds for it, on its own target:
 
-  Releases the unit tried, and those that did not work for its episode in
-  any other pursuit of the title (`Units.excluded_releases/2`): the same
-  reading the plan uses, so a second download of an episode does not start
-  over on the releases that failed in the first.
+      a release was taken     ─► grabbing (`Targets.choose/2`)
+      only a pack has it      ─► the unit awaits a pick (the pack question)
+      nothing                 ─► failed; the unit gives up (`Commands.Exhaust`),
+                                 `outside_quality` when releases exist below
+                                 the quality floor, else `no_release_left`
 
-  ## Recipes
+  A search that failed says nothing about what exists, so with any failed
+  search the run concludes nothing: it is recorded on the target for the
+  status line and snoozed at the probe cadence.
 
-  - **TMDB recipe** — results are judged by `Search.Assessment` and bounded
-    by the pursuit's quality (`criteria`, else the Auto-grab settings).
-    Among acceptable results `Search.ReleasePreference` orders.
-  - **Prowlarr-query recipe** — the user typed the query they trust, so any
-    non-empty result set goes to the decision card.
+  A unit does not wait for new releases to be posted. Release tracking
+  plans an open want again on its own schedule, and a person has Search
+  again.
+
+  ## A typed query
+
+  The person typed the query they trust, so nothing is judged: any result
+  goes to the decision card, and none ends the unit.
 
   ## Held work
 
@@ -48,10 +52,11 @@ defmodule MediaCentaur.Acquisition.Jobs.PursueTarget do
 
   ## Cancellation
 
-  The worker reads its target row on every wake. Terminal-state targets
-  cause an immediate `:ok` early-exit with no Prowlarr call. This is how
+  The worker reads its target row on every wake and acts only while it is
+  `seeking` and has not stopped to ask. This is how
   `Targets.cancel_target/2` cuts a waiting job short — it flips the row, the
-  next wake sees it.
+  next wake sees it — and how the jobs of a pursuit's other searching units
+  end once one of them has chosen for all.
   """
   # Unique among runs that have not started (ADR-077, rule 6): a second
   # request while one waits collapses into it, and the waiting run reads
@@ -65,30 +70,14 @@ defmodule MediaCentaur.Acquisition.Jobs.PursueTarget do
 
   require MediaCentaur.Log, as: Log
 
-  alias MediaCentaur.Acquisition.{
-    AutoGrabSettings,
-    CancelReasons,
-    Corpus,
-    Cours,
-    StoredFacts,
-    Target,
-    Targets,
-    TargetStatus
-  }
-
+  alias MediaCentaur.Acquisition.{CancelReasons, ChoiceParameters, Choosing, Corpus, Target, Targets}
+  alias MediaCentaur.Acquisition.Choosing.Choice
+  alias MediaCentaur.Acquisition.Plans.MatchCriteria
   alias MediaCentaur.Acquisition.Pursuits.{Commands, Pursuit, Recipe, State, Unit, UnitState, Units}
   alias MediaCentaur.Acquisition.Readiness
   alias MediaCentaur.IntegrationAvailability
   alias MediaCentaur.Repo
-
-  alias MediaCentaur.Search.{
-    Assessment,
-    Criteria,
-    ProbeJob,
-    QueryBuilder,
-    ReleasePreference,
-    SearchResult
-  }
+  alias MediaCentaur.Search.{ProbeJob, QueryBuilder}
 
   # An unconfigured Prowlarr fails every request instantly; nothing to
   # do until Settings change. Not availability's business.
@@ -127,8 +116,8 @@ defmodule MediaCentaur.Acquisition.Jobs.PursueTarget do
       match?(%Unit{}, unit) and UnitState.terminal?(unit.state) ->
         {:ok, :unit_terminal}
 
-      TargetStatus.terminal?(target.status) ->
-        {:ok, String.to_existing_atom(target.status)}
+      target.status != "seeking" or Target.stopped_to_ask?(target) ->
+        {:ok, :not_searching}
 
       true ->
         pursue(target, pursuit, unit)
@@ -183,170 +172,114 @@ defmodule MediaCentaur.Acquisition.Jobs.PursueTarget do
     end
   end
 
-  defp search_and_act(%Target{} = target, %Pursuit{} = pursuit, %Unit{} = unit) do
+  defp search_and_act(%Target{} = target, %Pursuit{recipe_type: "prowlarr_query"} = pursuit, unit) do
     Log.info(:acquisition, "acquisition search — #{target.title}")
 
-    prefs = effective_prefs(pursuit)
-    excluded = Units.excluded_releases(pursuit, unit)
+    queries = pursuit |> Recipe.for_unit(unit) |> Recipe.to_criteria() |> QueryBuilder.build()
 
-    # Cour-aware: a unit in a later broadcast run searches run-shaped
-    # queries (`Cours.with_run/2`), or a committed later-cour release
-    # can't be re-found on retry.
-    criteria =
+    case search_until_any_result(queries) do
+      :found -> ask(target, pursuit, [unit], @needs_decision_prompt, "needs_decision")
+      :nothing -> give_up(target, unit, :no_release_left)
+      {:error, reason} -> hold(target, reason)
+    end
+  end
+
+  defp search_and_act(%Target{} = target, %Pursuit{recipe_type: "tmdb"} = pursuit, _unit) do
+    Log.info(:acquisition, "acquisition search — #{target.title}")
+
+    searching = Units.searching(pursuit.id)
+    units = Enum.map(searching, &elem(&1, 0))
+
+    parameters =
       pursuit
-      |> Recipe.for_unit(unit)
-      |> Recipe.to_criteria()
-      |> Cours.with_run(pursuit.tmdb_id)
-      |> StoredFacts.stamp()
+      |> Pursuit.identity()
+      |> MatchCriteria.from()
+      |> ChoiceParameters.build(Enum.map(units, &unit_key/1), excluded(pursuit, units), pursuit.criteria)
 
-    case search_until_match(excluded, criteria, QueryBuilder.build(criteria), prefs) do
-      {:ok, best} -> handle_found(target, unit, best)
-      {:needs_decision, _results} -> handle_needs_decision(target, pursuit, unit)
-      {:no_match, outcome} -> handle_no_results(target, pursuit, unit, criteria, excluded, outcome)
-      {:error, reason} -> handle_prowlarr_error(target, reason)
+    case Choosing.choose(parameters,
+           force: false,
+           report: fn _event -> :ok end,
+           continue?: fn -> still_active?(pursuit) end
+         ) do
+      :stopped -> {:ok, :pursuit_terminal}
+      {:ok, %Choice{failed_searches: [_ | _] = failed}} -> hold(target, {:search_failed, failed})
+      {:ok, %Choice{} = choice} -> act(pursuit, searching, choice)
     end
   end
 
-  # The pursuit's bounds, read the way a plan's are.
-  defp effective_prefs(%Pursuit{} = pursuit),
-    do: AutoGrabSettings.release_prefs(pursuit.criteria, AutoGrabSettings.load())
+  defp unit_key(%Unit{} = unit), do: ChoiceParameters.unit(unit.season_number, unit.episode_number)
 
-  @outcome_rank %{
-    "no_results" => 0,
-    "no_title_match" => 1,
-    "no_acceptable_quality" => 2
-  }
+  # Left out for all of them, as a plan does: a release that did not work
+  # for one episode is almost never wanted for another.
+  defp excluded(pursuit, units) do
+    Enum.reduce(units, MapSet.new(), &MapSet.union(&2, Units.excluded_releases(pursuit, &1)))
+  end
 
-  # Movie queries are alternate phrasings of ONE want; TV queries are a
-  # narrowing sequence of scopes over a unit that is either covered or not. So movies
-  # exhaust every query and keep the best, while TV still stops at the
-  # first query that satisfies the unit. The two function names carry the
-  # difference.
-  defp search_until_match(excluded, criteria, queries, prefs) do
-    case {criteria.type, criteria.tmdb_type} do
-      {:prowlarr_query, _tmdb_type} -> search_until_any_result(queries)
-      {:tmdb, :movie} -> search_best_tmdb_match(excluded, criteria, queries, prefs)
-      {:tmdb, _tmdb_type} -> search_until_tmdb_match(excluded, criteria, queries, prefs)
+  defp still_active?(%Pursuit{id: id}) do
+    case Repo.get(Pursuit, id) do
+      %Pursuit{state: state} -> not State.terminal?(state)
+      nil -> false
     end
   end
 
-  # Searches go through the corpus (consult-first, ADR-055): a term
-  # searched within the freshness window serves from durable knowledge
-  # with zero indexer traffic — a run of replacements is exactly the
-  # automated caller the citizenship gate exists for.
-  defp search_until_tmdb_match(excluded, criteria, queries, prefs) do
-    Enum.reduce_while(queries, {:no_match, "no_results"}, fn {query, opts}, acc ->
-      case Corpus.search(query, opts) do
-        {:ok, []} ->
-          {:cont, acc}
+  # Each unit gets what the choice holds for it, on its own target.
+  defp act(%Pursuit{} = pursuit, searching, %Choice{} = choice) do
+    {taken, not_taken} =
+      Enum.split_with(searching, fn {unit, _target} -> is_map_key(choice.taken, unit_key(unit)) end)
 
-        {:ok, results} ->
-          case best_match(results, excluded, criteria, prefs) do
-            {:found, best} -> {:halt, {:ok, best}}
-            {:none, outcome} -> {:cont, keep_more_informative(acc, outcome)}
-          end
+    {offered, unfound} =
+      Enum.split_with(not_taken, fn {unit, _target} -> is_map_key(choice.offers, unit_key(unit)) end)
 
-        {:error, reason} ->
-          {:halt, {:error, reason}}
-      end
+    taken
+    |> Enum.group_by(fn {unit, _target} -> choice.taken[unit_key(unit)].result.guid end, &elem(&1, 0))
+    |> Enum.each(fn {_guid, [first | _] = units} ->
+      release = choice.taken[unit_key(first)].result
+      {:ok, _chosen_or_nil} = Targets.choose(units, release)
+      Log.info(:acquisition, "acquisition chose #{release.title} — #{pursuit.title}")
     end)
+
+    Enum.each(unfound, fn {unit, target} ->
+      give_up(target, unit, give_up_reason(choice, unit))
+    end)
+
+    ask_about_packs(pursuit, offered)
   end
 
-  # A movie's queries are `Title year` then the bare `Title`: release
-  # groups tag a film with whichever year their source used, so the year
-  # query routinely matches a handful of releases while every better copy
-  # sits behind the year-less one. Halting on the first query that hit let
-  # the year decide the quality ceiling — and nobody clicks "Find more" on
-  # an unattended search, so the worse copy stuck permanently. Ties
-  # keep the earlier query's candidate (`ReleasePreference.better_of/3`),
-  # so the year-matched term still wins against an equal candidate from
-  # the broader one.
-  defp search_best_tmdb_match(excluded, criteria, queries, prefs) do
-    queries
-    |> Enum.reduce_while({{:no_match, "no_results"}, nil}, fn {query, opts}, {outcome, best} ->
-      case Corpus.search(query, opts) do
-        {:ok, []} ->
-          {:cont, {outcome, best}}
+  defp give_up_reason(%Choice{below_floor: below_floor}, unit) do
+    if Map.get(below_floor, unit_key(unit), 0) > 0, do: :outside_quality, else: :no_release_left
+  end
 
-        {:ok, results} ->
-          case best_match(results, excluded, criteria, prefs) do
-            {:found, candidate} ->
-              {:cont, {outcome, ReleasePreference.better_of(best, candidate, prefs.size_preference)}}
+  defp ask_about_packs(_pursuit, []), do: :ok
 
-            {:none, degraded} ->
-              {:cont, {keep_more_informative(outcome, degraded), best}}
-          end
-
-        {:error, reason} ->
-          {:halt, {{:error, reason}, best}}
-      end
+  defp ask_about_packs(pursuit, [{_unit, target} | _] = offered) do
+    Enum.each(offered, fn {_unit, own} ->
+      {:ok, _updated} = Repo.update(Target.outcome_changeset(own, "pack_offered"))
     end)
-    |> case do
-      {{:error, _reason} = error, _best} -> error
-      {_outcome, %SearchResult{} = best} -> {:ok, best}
-      {outcome, nil} -> outcome
-    end
+
+    ask(target, pursuit, Enum.map(offered, &elem(&1, 0)), @pack_prompt, nil)
   end
 
   defp search_until_any_result(queries) do
-    Enum.reduce_while(queries, {:no_match, "no_results"}, fn {query, opts}, acc ->
+    Enum.reduce_while(queries, :nothing, fn {query, opts}, :nothing ->
       case Corpus.search(query, opts) do
-        {:ok, []} -> {:cont, acc}
-        {:ok, results} -> {:halt, {:needs_decision, results}}
+        {:ok, []} -> {:cont, :nothing}
+        {:ok, _results} -> {:halt, :found}
         {:error, reason} -> {:halt, {:error, reason}}
       end
     end)
   end
 
-  defp keep_more_informative({:no_match, current} = acc, candidate) do
-    if rank(candidate) > rank(current), do: {:no_match, candidate}, else: acc
-  end
-
-  defp rank(outcome), do: Map.get(@outcome_rank, outcome, 0)
-
-  # Single-pass classifier over Prowlarr results. The outcome distinction
-  # "no_title_match" vs "no_acceptable_quality" is kept by upgrading the
-  # outcome the first time a result is rejected for its quality alone: it is
-  # the unit's reason for giving up when nothing is found.
-  defp best_match(results, excluded, criteria, prefs) do
-    quality = {prefs.min_quality, prefs.max_quality}
-
-    results
-    |> Enum.reduce({nil, "no_title_match"}, fn result, {best, outcome} = acc ->
-      case Assessment.assess(result, criteria, excluded: excluded, quality: quality).reasons do
-        [] -> {ReleasePreference.better_of(best, result, prefs.size_preference), outcome}
-        [:quality] -> {best, "no_acceptable_quality"}
-        _rejected -> acc
-      end
-    end)
-    |> case do
-      {nil, outcome} -> {:none, outcome}
-      {%SearchResult{} = result, _outcome} -> {:found, result}
-    end
-  end
-
-  # The grab is `Jobs.GrabTarget`'s, as for a release a plan or a person
-  # chose: one place holds for an outage and fails a refused release.
-  defp handle_found(target, unit, %SearchResult{} = result) do
-    {:ok, _chosen} = Targets.choose(target, unit, result)
-    Log.info(:acquisition, "acquisition chose #{result.title} — #{target.title}")
-    :ok
-  end
-
-  defp handle_needs_decision(target, pursuit, unit) do
-    {:ok, _updated} = Repo.update(Target.outcome_changeset(target, "needs_decision"))
+  # The decision card lists what there is to pick from when it is opened.
+  defp ask(target, pursuit, units, prompt, outcome) do
+    if outcome, do: {:ok, _updated} = Repo.update(Target.outcome_changeset(target, outcome))
 
     case Commands.RequestDecision.execute(%{
            pursuit_id: pursuit.id,
-           unit_id: unit.id,
-           prompt: @needs_decision_prompt
+           unit_ids: Enum.map(units, & &1.id),
+           prompt: prompt
          }) do
       {:ok, _pursuit} ->
-        Log.info(
-          :acquisition,
-          "acquisition surfaced results — #{target.title} (Prowlarr query, awaiting pick)"
-        )
-
+        Log.info(:acquisition, "acquisition asks — #{target.title} — #{prompt}")
         {:ok, :needs_decision}
 
       {:error, reason} ->
@@ -355,75 +288,17 @@ defmodule MediaCentaur.Acquisition.Jobs.PursueTarget do
     end
   end
 
-  # The unit's own terms have nothing left. Before giving up, look wider
-  # once: a season or series pack the unit never asked for may still
-  # contain it, and asking beats giving up.
-  defp handle_no_results(target, pursuit, unit, criteria, excluded, outcome) do
-    if pack_covers_unit?(criteria, excluded) do
-      offer_pack(target, pursuit, unit)
-    else
-      give_up(target, unit, outcome)
-    end
-  end
-
-  defp give_up(target, unit, outcome) do
-    {:ok, _pursuit} =
-      Commands.Exhaust.execute(%{
-        unit_id: unit.id,
-        target_id: target.id,
-        reason: give_up_reason(outcome)
-      })
-
-    :ok
-  end
-
-  defp give_up_reason("no_acceptable_quality"), do: :outside_quality
-  defp give_up_reason(_nothing_untried), do: :no_release_left
-
-  # Only a TV episode has anything wider to look at; the corpus keeps this
-  # to one live search per term.
-  defp pack_covers_unit?(%Criteria{type: :tmdb, tmdb_type: :tv} = criteria, excluded) do
-    criteria
-    |> QueryBuilder.fallback()
-    |> Enum.flat_map(fn {query, opts} ->
-      case Corpus.search(query, opts) do
-        {:ok, results} -> results
-        {:error, _reason} -> []
-      end
-    end)
-    |> Enum.uniq_by(& &1.guid)
-    |> Enum.any?(fn result ->
-      result
-      |> Assessment.assess(criteria, excluded: excluded, scope: :covering)
-      |> Assessment.accepted?()
-    end)
-  end
-
-  defp pack_covers_unit?(%Criteria{}, _excluded), do: false
-
-  # The decision card lists the pack; the user decides whether the whole
-  # thing is worth the one episode.
-  defp offer_pack(target, pursuit, unit) do
-    {:ok, _updated} = Repo.update(Target.outcome_changeset(target, "pack_offered"))
-
-    case Commands.RequestDecision.execute(%{
-           pursuit_id: pursuit.id,
-           unit_id: unit.id,
-           prompt: @pack_prompt
-         }) do
-      {:ok, _pursuit} ->
-        Log.info(:acquisition, "acquisition offers a pack — #{target.title} (awaiting pick)")
-        {:ok, :needs_decision}
-
-      {:error, reason} ->
-        Log.warning(:acquisition, "request_decision failed — #{inspect(reason)}")
-        {:ok, :needs_decision_failed}
+  # A target another search has already ended is not this one's to end.
+  defp give_up(target, unit, reason) do
+    case Commands.Exhaust.execute(%{unit_id: unit.id, target_id: target.id, reason: reason}) do
+      {:ok, _pursuit} -> :ok
+      {:error, :not_eligible} -> :ok
     end
   end
 
   # The search could not reach Prowlarr. Recorded on the target for the
   # status line and snoozed: the next run searches again.
-  defp handle_prowlarr_error(target, reason) do
+  defp hold(target, reason) do
     Log.warning(:acquisition, "acquisition prowlarr error — #{inspect(reason)}")
     cadence = ProbeJob.cadence_seconds()
     {:ok, _held} = Targets.record_hold(target, "prowlarr_error", cadence)

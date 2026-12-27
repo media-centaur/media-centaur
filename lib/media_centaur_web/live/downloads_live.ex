@@ -1767,8 +1767,7 @@ defmodule MediaCentaurWeb.DownloadsLive do
     card = %ViewModels.DecisionCard{
       pursuit_id: pursuit.id,
       prompt: decision_prompt(pursuit),
-      alternatives:
-        Enum.map(offered, fn {result, assessment} -> Alternative.from(result, assessment) end),
+      alternatives: Enum.map(offered, &Alternative.from/1),
       loading?: false,
       left_out: ViewModels.Rejection.summary(left_out),
       search_queries: search_queries
@@ -1776,7 +1775,7 @@ defmodule MediaCentaurWeb.DownloadsLive do
 
     %{
       card: card,
-      results_by_guid: Map.new(offered, fn {result, _assessment} -> {result.guid, result} end)
+      results_by_guid: Map.new(offered, &{&1.result.guid, &1.result})
     }
   end
 

@@ -54,7 +54,9 @@ defmodule MediaCentaur.Acquisition.Choosing do
   - `report` receives `{:searched, term, :corpus | :live, result_count}`
     and `{:search_failed, term, reason}` per search, and
     `{:steps, steps}` with the full itinerary each time it changes. A
-    failed search counts as nothing found.
+    failed search adds nothing to what is on offer, and the choice names
+    it (`Choice.failed_searches`): a caller that would conclude "no
+    release exists" from the choice must not when a search did not run.
   - `continue?` is asked before every search of the walk and once before
     answering. When it says no, the answer is `:stopped` and no choice
     is made.
@@ -72,13 +74,14 @@ defmodule MediaCentaur.Acquisition.Choosing do
     `offers` (the pack a person may opt into for a unit not taken) and
     `below_floor` (how many of the title's releases for a unit not taken
     sit under the quality floor). A wanted unit absent from `taken` was
-    not found.
+    not found. `failed_searches` are the terms whose search did not run:
+    with any, "not found" may only mean "not looked for".
     """
 
     alias MediaCentaur.Acquisition.{Planner, ChoiceParameters}
     alias MediaCentaur.Search.{ReleaseCoverage, SearchResult, SearchTerms}
 
-    defstruct taken: %{}, offers: %{}, below_floor: %{}
+    defstruct taken: %{}, offers: %{}, below_floor: %{}, failed_searches: []
 
     @type taken :: %{
             result: SearchResult.t(),
@@ -89,7 +92,8 @@ defmodule MediaCentaur.Acquisition.Choosing do
     @type t :: %__MODULE__{
             taken: %{ChoiceParameters.unit() => taken()},
             offers: %{ChoiceParameters.unit() => Planner.Option.t()},
-            below_floor: %{ChoiceParameters.unit() => pos_integer()}
+            below_floor: %{ChoiceParameters.unit() => pos_integer()},
+            failed_searches: [SearchTerms.search_term()]
           }
   end
 
@@ -146,6 +150,7 @@ defmodule MediaCentaur.Acquisition.Choosing do
       assignment_by_unit: %{},
       offers_by_unit: %{},
       below_floor_by_unit: %{},
+      failed_searches: [],
       stopped?: false,
       residual: parameters.units,
       steps: [],
@@ -183,7 +188,8 @@ defmodule MediaCentaur.Acquisition.Choosing do
              }}
           end),
         offers: state.offers_by_unit,
-        below_floor: state.below_floor_by_unit
+        below_floor: state.below_floor_by_unit,
+        failed_searches: Enum.reverse(state.failed_searches)
       }
     end
   end
@@ -242,9 +248,9 @@ defmodule MediaCentaur.Acquisition.Choosing do
     # capped to the units that aired on or before its publish date.
     unit_air_dates = Map.to_list(parameters.air_dates)
 
-    parameters
-    |> search(term, caller)
-    |> Enum.reduce(state, fn result, state ->
+    {results, state} = searched(state, parameters, term, caller)
+
+    Enum.reduce(results, state, fn result, state ->
       with false <- Map.has_key?(state.terms_by_guid, result.guid),
            %Assessment{reasons: [], scope: scope} <-
              Assessment.assess(result, parameters.identity, excluded: parameters.excluded, scope: :any) do
@@ -263,6 +269,14 @@ defmodule MediaCentaur.Acquisition.Choosing do
         _ -> state
       end
     end)
+  end
+
+  # One search's results, with a failed search noted on the walk's state.
+  defp searched(state, parameters, term, caller) do
+    case search(parameters, term, caller) do
+      {:ok, results} -> {results, state}
+      :failed -> {[], %{state | failed_searches: [term | state.failed_searches]}}
+    end
   end
 
   # Re-solves the wanted units over the cumulative pool and recomputes the
@@ -319,7 +333,7 @@ defmodule MediaCentaur.Acquisition.Choosing do
         state
 
       later ->
-        options = cour_options(parameters, later, caller)
+        {options, state} = cour_options(state, parameters, later, caller)
         solution = Planner.solve(Enum.map(later, &elem(&1, 0)), options, parameters.prefs)
         %{state | offers_by_unit: Map.merge(state.offers_by_unit, solution.offers)}
     end
@@ -356,20 +370,21 @@ defmodule MediaCentaur.Acquisition.Choosing do
   # Searches the run-shaped queries for each distinct later run and
   # judges results against that run. Matches are offer-only options, so
   # the planner only ever surfaces them as offers.
-  defp cour_options(%ChoiceParameters{identity: identity} = parameters, later, caller) do
-    later
-    |> Enum.map(fn {_unit, run} -> run end)
-    |> Enum.uniq_by(& &1.index)
-    |> Enum.flat_map(fn run ->
-      identity.title
-      |> CourQueries.build(run)
-      |> Enum.flat_map(fn {term, _opts} ->
-        parameters
-        |> search(term, caller)
-        |> Enum.flat_map(&cour_option(&1, %{identity | run: run}, parameters.excluded))
+  defp cour_options(state, %ChoiceParameters{identity: identity} = parameters, later, caller) do
+    searches =
+      for run <- later |> Enum.map(fn {_unit, run} -> run end) |> Enum.uniq_by(& &1.index),
+          {term, _opts} <- CourQueries.build(identity.title, run),
+          do: {run, term}
+
+    {options, state} =
+      Enum.reduce(searches, {[], state}, fn {run, term}, {options, state} ->
+        {results, state} = searched(state, parameters, term, caller)
+
+        found = Enum.flat_map(results, &cour_option(&1, %{identity | run: run}, parameters.excluded))
+        {options ++ found, state}
       end)
-    end)
-    |> Enum.uniq_by(& &1.result.guid)
+
+    {Enum.uniq_by(options, & &1.result.guid), state}
   end
 
   defp cour_option(result, criteria, excluded) do
@@ -390,39 +405,42 @@ defmodule MediaCentaur.Acquisition.Choosing do
   # the floor (by guid — terms overlap): when nothing acceptable exists,
   # that count is what the film carries in place of a bare "not found".
   defp choose_film(%ChoiceParameters{} = parameters, caller) do
+    initial = %{best: nil, below_floor_guids: MapSet.new(), failed_searches: []}
+
     parameters.identity
     |> SearchOrder.terms([], parameters.prefs)
-    |> Enum.reduce_while({nil, MapSet.new()}, fn term, acc ->
+    |> Enum.reduce_while(initial, fn term, state ->
       if caller.continue?.() do
-        {:cont, film_term(parameters, term, acc, caller)}
+        {:cont, film_term(state, parameters, term, caller)}
       else
         {:halt, :stopped}
       end
     end)
     |> case do
-      :stopped ->
-        :stopped
-
-      {{%SearchResult{} = result, term}, _below_floor_guids} ->
-        %Choice{taken: %{film: %{result: result, scope: nil, term: term}}}
-
-      {nil, below_floor_guids} ->
-        case MapSet.size(below_floor_guids) do
-          0 -> %Choice{}
-          count -> %Choice{below_floor: %{film: count}}
-        end
+      :stopped -> :stopped
+      state -> %{film_choice(state) | failed_searches: Enum.reverse(state.failed_searches)}
     end
   end
 
-  # Folds one term's results into the running {best, below_floor_guids}.
+  defp film_choice(%{best: {%SearchResult{} = result, term}}),
+    do: %Choice{taken: %{film: %{result: result, scope: nil, term: term}}}
+
+  defp film_choice(%{best: nil, below_floor_guids: guids}) do
+    case MapSet.size(guids) do
+      0 -> %Choice{}
+      count -> %Choice{below_floor: %{film: count}}
+    end
+  end
+
+  # Folds one term's results into the running best and below-floor guids.
   # `ReleasePreference.better_of/3` keeps the incumbent on an exact tie,
   # so walking the terms precise-before-broad makes the year-matched
   # release win ties against an equal one from the bare title.
-  defp film_term(%ChoiceParameters{prefs: prefs} = parameters, term, {best, below_floor_guids}, caller) do
+  defp film_term(state, %ChoiceParameters{prefs: prefs} = parameters, term, caller) do
+    {results, state} = searched(state, parameters, term, caller)
+
     assessed =
-      parameters
-      |> search(term, caller)
-      |> Enum.map(fn result ->
+      Enum.map(results, fn result ->
         {result,
          Assessment.assess(result, parameters.identity,
            excluded: parameters.excluded,
@@ -441,10 +459,14 @@ defmodule MediaCentaur.Acquisition.Choosing do
     below_floor_guids =
       for {result, %Assessment{reasons: [:quality]}} <- assessed,
           Quality.rank(result.quality) < Quality.label_rank(prefs.min_quality),
-          into: below_floor_guids,
+          into: state.below_floor_guids,
           do: result.guid
 
-    {best_of_terms(best, pick, term, prefs.size_preference), below_floor_guids}
+    %{
+      state
+      | best: best_of_terms(state.best, pick, term, prefs.size_preference),
+        below_floor_guids: below_floor_guids
+    }
   end
 
   defp best_of_terms(best, nil, _term, _size_preference), do: best
@@ -466,11 +488,11 @@ defmodule MediaCentaur.Acquisition.Choosing do
     case Corpus.search(term, Keyword.put(opts, :force, caller.force?)) do
       {:ok, results} ->
         caller.report.({:searched, term, served_from, length(results)})
-        results
+        {:ok, results}
 
       {:error, reason} ->
         caller.report.({:search_failed, term, reason})
-        []
+        :failed
     end
   end
 end

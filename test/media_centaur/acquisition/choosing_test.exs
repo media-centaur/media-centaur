@@ -114,12 +114,13 @@ defmodule MediaCentaur.Acquisition.ChoosingTest do
                         ]}}
     end
 
-    test "a search the indexer fails is reported and counts as nothing found" do
+    test "a search the indexer fails is reported, and the choice names it" do
       Req.Test.stub(:prowlarr, fn conn -> Plug.Conn.send_resp(conn, 500, "boom") end)
 
       assert {:ok, choice} = Choosing.choose(series_parameters([{2, 4}]), opts())
 
       assert choice.taken == %{}
+      assert "Sample Show S02E04" in choice.failed_searches
       assert_received {:reported, {:search_failed, "Sample Show S02E04", _reason}}
     end
   end

@@ -24,7 +24,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.Exhaust do
   alias MediaCentaur.Acquisition.Pursuits.{Pursuit, State, Unit, Units}
   alias MediaCentaur.Repo
 
-  @type search_verdict :: :no_release_left | :outside_quality
+  @type search_verdict :: :no_release_left | :outside_quality | :only_a_pack
 
   @doc """
   Ends `unit` because its search (`target_id`, still `seeking`) found no

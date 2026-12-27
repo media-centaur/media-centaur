@@ -16,8 +16,9 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.RequestDecision do
 
   Who is asked about:
 
-    * `:unit_id` — that unit (the unit board's button, a search that ran
-      out).
+    * `:unit_id` — that unit (the unit board's button).
+    * `:unit_ids` — those units (a search that found only a pack for
+      them, or a typed query's results).
     * `:target_id` — every unit waiting on that release (a stall).
     * neither — the whole download (`Units.pick_scope/1`).
 
@@ -59,6 +60,13 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.RequestDecision do
   defp asked_about(_pursuit, %{unit_id: unit_id}) when is_binary(unit_id) do
     {:ok, unit} = Units.fetch(unit_id)
     [unit]
+  end
+
+  defp asked_about(_pursuit, %{unit_ids: unit_ids}) when is_list(unit_ids) do
+    Enum.map(unit_ids, fn unit_id ->
+      {:ok, unit} = Units.fetch(unit_id)
+      unit
+    end)
   end
 
   defp asked_about(_pursuit, %{target_id: target_id}) when is_binary(target_id),

@@ -160,16 +160,16 @@ defmodule MediaCentaur.Acquisition do
     CancelReasons,
     Corpus,
     Cours,
+    PickList,
     StoredFacts,
     Target,
     TargetEvents,
-    Targets
+    Targets,
+    TargetStatus
   }
 
   alias MediaCentaur.Search.{
-    Assessment,
     Criteria,
-    PickerOrder,
     Prowlarr,
     QueryBuilder,
     QueryExpander,
@@ -555,86 +555,72 @@ defmodule MediaCentaur.Acquisition do
   release its recipe's search finds, judged for the awaiting-or-lead
   unit (ADR-055).
 
-    * `offered` — up to 8 releases with their assessments. A release of
-      the title that contains the unit is offered, in the order of
-      `Search.PickerOrder`: first the ones that bring most of the
-      episodes the pick is for (`Units.pick_scope/1`). One flagged as
-      bait or carrying another episode's title comes after the clean
-      ones, so the card can mark it instead of hiding it.
+    * `offered` — the releases a person may pick (`Acquisition.PickList`:
+      what is listed, the order, the length). One that failed before for
+      the unit, in this download or an earlier one, is listed last and
+      marked; the release the unit has now is not listed.
     * `left_out` — `[{reason, count}]` for the rest, by the first gate
-      each failed, in gate order. A release the unit already tried is
-      `:excluded`.
+      each failed, in gate order.
 
-  A TMDB pursuit searches exactly as the plan side and the retry loop
-  do: its own terms first (`QueryBuilder.build/1`), then, for a TV unit,
-  the wider terms that can only offer a pack (`QueryBuilder.fallback/1`),
-  and each result is judged by `Search.Assessment` (`:covering`). A
-  user-typed query searches its phrasing — the unit's own term when it
-  has one — and only what was already tried is left out.
+  A TMDB pursuit searches its own terms first (`QueryBuilder.build/1`),
+  then, for a TV unit, the wider terms that can only offer a pack
+  (`QueryBuilder.fallback/1`). A user-typed query searches its phrasing —
+  the unit's own term when it has one — and nothing is judged.
 
   Searches consult the corpus first (ADR-055 citizenship); pass
   `force: true` for the user-initiated "Search Prowlarr again" refresh.
   """
-  @spec assess_alternatives_for(Pursuit.t(), keyword()) :: %{
-          offered: [{SearchResult.t(), Assessment.t()}],
-          left_out: [{Assessment.reason(), pos_integer()}]
-        }
+  @spec assess_alternatives_for(Pursuit.t(), keyword()) :: PickList.t()
   def assess_alternatives_for(%Pursuit{} = pursuit, search_opts \\ []) do
     unit = Units.lead(pursuit.id)
-    excluded = MapSet.new((unit && unit.tried_release_guids) || [])
+    in_hand = release_in_hand(unit)
     wanted = Enum.map(Units.pick_scope(pursuit), &{&1.season_number, &1.episode_number})
-    size_preference = AutoGrabSettings.load().size_preference
 
-    assessed =
+    {results, criteria} =
       case Recipe.for_unit(pursuit, unit) do
         %Recipe{type: :tmdb} = recipe ->
           criteria =
             recipe |> Recipe.to_criteria() |> Cours.with_run(pursuit.tmdb_id) |> StoredFacts.stamp()
 
-          criteria
-          |> search_for_title(search_opts)
-          |> Enum.map(&{&1, Assessment.assess(&1, criteria, excluded: excluded, scope: :covering)})
+          {search_for_title(criteria, search_opts), criteria}
 
         %Recipe{type: :prowlarr_query, manual_query: query, title: title} ->
-          (query || title)
-          |> search_typed(search_opts)
-          |> Enum.map(
-            &{&1, %Assessment{reasons: if(MapSet.member?(excluded, &1.guid), do: [:excluded], else: [])}}
-          )
+          {search_typed(query || title, search_opts), nil}
       end
 
-    {offered, left_out} =
-      Enum.split_with(assessed, fn {_result, assessment} ->
-        Assessment.accepted?(assessment, ignoring: [:red_flag, :numbering])
-      end)
-
-    %{
-      offered:
-        offered
-        |> Enum.sort_by(fn {result, assessment} ->
-          PickerOrder.key(result, assessment, wanted, size_preference)
-        end)
-        |> Enum.take(8),
-      left_out:
-        left_out
-        |> Enum.frequencies_by(fn {_result, assessment} -> first_bar(assessment) end)
-        |> Enum.sort_by(fn {reason, _count} ->
-          Enum.find_index(Assessment.reasons(), &(&1 == reason))
-        end)
-    }
+    PickList.build(results, criteria, wanted,
+      failed_before: MapSet.difference(tried(pursuit, unit), in_hand),
+      hidden: in_hand,
+      size_preference: AutoGrabSettings.load().size_preference
+    )
   end
 
-  # The gate that kept a release off the card: the first it failed other
-  # than the bait gate, which the card reads past.
-  defp first_bar(%Assessment{reasons: reasons}), do: List.first(reasons -- [:red_flag, :numbering])
+  defp tried(_pursuit, nil), do: MapSet.new()
+  defp tried(pursuit, unit), do: Units.excluded_releases(pursuit, unit)
 
-  @doc "The releases `assess_alternatives_for/2` offers, without their assessments."
+  # The release the unit is waiting on now: tried, and not failed.
+  defp release_in_hand(nil), do: MapSet.new()
+
+  defp release_in_hand(unit) do
+    case Units.current_target(unit) do
+      %Target{status: status, prowlarr_guid: guid} when is_binary(guid) ->
+        if TargetStatus.release_in_hand?(status), do: MapSet.new([guid]), else: MapSet.new()
+
+      _no_release ->
+        MapSet.new()
+    end
+  end
+
+  @doc """
+  The releases `assess_alternatives_for/2` offers that have not failed
+  before, as plain results: the Local API's list, whose reader takes the
+  first.
+  """
   @spec list_alternatives_for(Pursuit.t(), keyword()) :: [SearchResult.t()]
   def list_alternatives_for(%Pursuit{} = pursuit, search_opts \\ []) do
-    pursuit
-    |> assess_alternatives_for(search_opts)
-    |> Map.fetch!(:offered)
-    |> Enum.map(fn {result, _assessment} -> result end)
+    for %PickList.Entry{failed_before?: false, result: result} <-
+          assess_alternatives_for(pursuit, search_opts).offered,
+        do: result
   end
 
   # Every release the title's terms find, unjudged. Nothing when the
@@ -701,7 +687,7 @@ defmodule MediaCentaur.Acquisition do
   by itself (`Pursuits.Commands.WithdrawDecision`). `Pursuits.withdrawal/1`
   says beforehand what that means, or that it cannot be done.
   """
-  @spec withdraw_decision(String.t()) :: {:ok, :keep | :search} | {:error, term()}
+  @spec withdraw_decision(String.t()) :: {:ok, :keep | :skip | :search} | {:error, term()}
   def withdraw_decision(id), do: WithdrawDecision.execute(%{pursuit_id: id})
 
   @doc """

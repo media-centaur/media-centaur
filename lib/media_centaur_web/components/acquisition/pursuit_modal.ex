@@ -47,7 +47,7 @@ defmodule MediaCentaurWeb.Components.Acquisition.PursuitModal do
 
   attr :withdrawal, :atom,
     default: nil,
-    doc: "`:keep | :search | nil` — the decision card's way out without picking."
+    doc: "`:keep | :skip | :search | nil` — the decision card's way out without picking."
 
   attr :unit_board, :any,
     default: nil,

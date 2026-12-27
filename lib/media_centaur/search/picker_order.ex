@@ -1,8 +1,8 @@
 defmodule MediaCentaur.Search.PickerOrder do
   @moduledoc """
-  The order in which a **person** is shown releases to choose from: the plan
-  board's swap list (`Acquisition.Plans.Alternatives`) and the decision card
-  (`Acquisition.assess_alternatives_for/2`).
+  The order in which a **person** is shown releases to choose from
+  (`Acquisition.PickList`, which builds the plan board's swap list and the
+  decision card's, and lists releases that failed before after these).
 
       clean -> what it brings -> how little else -> resolution
             -> source ladder -> popularity

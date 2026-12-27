@@ -118,11 +118,13 @@ defmodule MediaCentaur.Acquisition.Pursuits.Units do
 
   @doc """
   What withdrawing the open question leads to: `:keep` when every unit it is
-  about has a release in hand, else `:search`. Nil when no question is open,
-  and for a typed query without a release: its search asks whenever it finds
-  anything, so it would only ask again.
+  about has a release in hand; `:skip` when it asks about a pack, the only
+  release that has a unit, and declining ends that unit (`pack_questions/1`);
+  else `:search`. Nil when no question is open, and for a typed query
+  without a release: its search asks whenever it finds anything, so it would
+  only ask again.
   """
-  @spec withdrawal(Pursuit.t()) :: :keep | :search | nil
+  @spec withdrawal(Pursuit.t()) :: :keep | :skip | :search | nil
   def withdrawal(%Pursuit{} = pursuit) do
     asked = pursuit |> pick_scope() |> Enum.filter(&UnitState.awaiting_decision?/1)
     in_hand = release_in_hand_ids(asked)
@@ -130,9 +132,28 @@ defmodule MediaCentaur.Acquisition.Pursuits.Units do
     cond do
       asked == [] -> nil
       Enum.all?(asked, &MapSet.member?(in_hand, &1.current_target_id)) -> :keep
+      pack_questions(asked) != [] -> :skip
       pursuit.recipe_type == "tmdb" -> :search
       true -> nil
     end
+  end
+
+  @doc """
+  Those of `units` whose search stopped to ask about a pack
+  (`Target.pack_question?/1`), each with that search's target. Searching
+  again would find the same pack and ask again, so not picking ends them.
+  """
+  @spec pack_questions([Unit.t()]) :: [{Unit.t(), Target.t()}]
+  def pack_questions(units) do
+    ids = units |> Enum.map(& &1.current_target_id) |> Enum.reject(&is_nil/1) |> Enum.uniq()
+
+    questions =
+      from(t in Target, where: t.id in ^ids)
+      |> Repo.all()
+      |> Enum.filter(&Target.pack_question?/1)
+      |> Map.new(&{&1.id, &1})
+
+    for unit <- units, target = questions[unit.current_target_id], do: {unit, target}
   end
 
   defp asked_with(nil, _active, _pursuit), do: []
@@ -174,6 +195,23 @@ defmodule MediaCentaur.Acquisition.Pursuits.Units do
     Unit
     |> where([u], u.current_target_id == ^target_id and u.state == "active")
     |> order_by([u], asc: u.position)
+    |> Repo.all()
+  end
+
+  @doc """
+  The pursuit's units that are searching, each with the `seeking` target it
+  holds: active, with no release, and not waiting for a person's pick (a
+  search that stopped to ask is that person's now). What a replacement
+  search chooses releases for, together (`Jobs.PursueTarget`).
+  """
+  @spec searching(Ecto.UUID.t()) :: [{Unit.t(), Target.t()}]
+  def searching(pursuit_id) do
+    Unit
+    |> join(:inner, [u], t in Target, on: t.id == u.current_target_id)
+    |> where([u, t], u.pursuit_id == ^pursuit_id and u.state == "active" and t.status == "seeking")
+    |> where([u, _t], is_nil(u.awaiting_decision_at))
+    |> order_by([u], asc: u.position)
+    |> select([u, t], {u, t})
     |> Repo.all()
   end
 
