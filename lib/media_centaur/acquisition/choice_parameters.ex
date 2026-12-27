@@ -1,4 +1,4 @@
-defmodule MediaCentaur.Acquisition.Want do
+defmodule MediaCentaur.Acquisition.ChoiceParameters do
   @moduledoc """
   What is wanted, for one choice of releases (`Acquisition.Choosing`):
   the title, the units of it, the releases known not to work, and the
@@ -7,7 +7,7 @@ defmodule MediaCentaur.Acquisition.Want do
   A caller supplies what only it knows: the title's identity criteria
   (`Plans.MatchCriteria`), the units, the excluded release guids, and
   its own criteria map, which may lower or cap the quality for this
-  title. `build/4` reads everything else where the want is built, so no
+  title. `build/4` reads everything else where the parameters are built, so no
   caller can pass a fact about the title or leave one out:
 
   - the matching facts on the identity (`StoredFacts.stamp/1`);
@@ -47,7 +47,7 @@ defmodule MediaCentaur.Acquisition.Want do
         }
 
   @doc """
-  The want for `units` of the title `identity` names, leaving out the
+  The parameters for `units` of the title `identity` names, leaving out the
   `excluded` release guids, within the quality bounds of `bounds` (a
   plan's or a pursuit's criteria map, or `nil`) over the settings.
   """

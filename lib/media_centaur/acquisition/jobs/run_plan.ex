@@ -1,7 +1,7 @@
 defmodule MediaCentaur.Acquisition.Jobs.RunPlan do
   @moduledoc """
   Oban worker that runs a draft plan's autonomous search-and-solve
-  phase: it builds the plan's want (`Acquisition.Want`), has
+  phase: it builds the plan's choice parameters (`Acquisition.ChoiceParameters`), has
   `Acquisition.Choosing` choose releases for it, and writes the choice
   onto the plan units (found, or unfound with an offer and the count of
   lower-quality releases). The plan then turns `ready` for the user's
@@ -45,7 +45,7 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlan do
 
   require MediaCentaur.Log, as: Log
 
-  alias MediaCentaur.Acquisition.{Choosing, PlanEvents, Plans, Readiness, Want}
+  alias MediaCentaur.Acquisition.{Choosing, PlanEvents, Plans, Readiness, ChoiceParameters}
   alias MediaCentaur.Acquisition.Choosing.Choice
   alias MediaCentaur.Acquisition.Jobs.GatePlan
   alias MediaCentaur.Acquisition.Planner
@@ -164,9 +164,9 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlan do
   defp choose_and_write(plan, units, force?) do
     wanted = Enum.map(units, &unit_key/1)
     excluded = units |> Enum.flat_map(& &1.excluded_release_guids) |> MapSet.new()
-    want = plan |> MatchCriteria.from() |> Want.build(wanted, excluded, plan.criteria)
+    parameters = plan |> MatchCriteria.from() |> ChoiceParameters.build(wanted, excluded, plan.criteria)
 
-    case Choosing.choose(want,
+    case Choosing.choose(parameters,
            force: force?,
            report: &report(plan, length(wanted), &1),
            continue?: fn -> still_planning?(plan) end
@@ -176,7 +176,7 @@ defmodule MediaCentaur.Acquisition.Jobs.RunPlan do
     end
   end
 
-  defp unit_key(%PlanUnit{} = unit), do: Want.unit(unit.season_number, unit.episode_number)
+  defp unit_key(%PlanUnit{} = unit), do: ChoiceParameters.unit(unit.season_number, unit.episode_number)
 
   defp write_unit(%PlanUnit{} = unit, %Choice{} = choice) do
     key = unit_key(unit)

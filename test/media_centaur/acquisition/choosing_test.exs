@@ -4,7 +4,7 @@ defmodule MediaCentaur.Acquisition.ChoosingTest do
   alias MediaCentaur.Acquisition.Choosing
   alias MediaCentaur.Acquisition.Choosing.Choice
   alias MediaCentaur.Acquisition.Plans.MatchCriteria
-  alias MediaCentaur.Acquisition.Want
+  alias MediaCentaur.Acquisition.ChoiceParameters
   alias MediaCentaur.ProwlarrStubs
   alias MediaCentaur.TMDB.TitleIdentity
 
@@ -13,20 +13,20 @@ defmodule MediaCentaur.Acquisition.ChoosingTest do
     :ok
   end
 
-  defp series_want(units) do
+  defp series_parameters(units) do
     :ok = create_stored_series("246810", %{1 => 3, 2 => 10})
 
     %{tmdb_type: :tv, tmdb_id: "246810", title: "Sample Show"}
     |> TitleIdentity.new()
     |> MatchCriteria.from()
-    |> Want.build(units, MapSet.new(), nil)
+    |> ChoiceParameters.build(units, MapSet.new(), nil)
   end
 
-  defp film_want do
+  defp film_parameters do
     %{tmdb_type: :movie, tmdb_id: "246813", title: "Sample Movie", year: 2005}
     |> TitleIdentity.new()
     |> MatchCriteria.from()
-    |> Want.build([:film], MapSet.new(), nil)
+    |> ChoiceParameters.build([:film], MapSet.new(), nil)
   end
 
   defp release(title, guid, seeders \\ 10) do
@@ -61,12 +61,13 @@ defmodule MediaCentaur.Acquisition.ChoosingTest do
   end
 
   describe "choose/2 for episodes" do
-    test "a want with no plan behind it is solved: the season pack that fits is taken for its units" do
+    test "parameters with no plan behind them are solved: the season pack that fits is taken for its units" do
       stub_searches(%{
         "Sample Show Season 1" => [release("Sample.Show.S01.COMPLETE.1080p.WEB-DL", "pack-s1", 30)]
       })
 
-      assert {:ok, %Choice{} = choice} = Choosing.choose(series_want([{1, 1}, {1, 2}, {1, 3}]), opts())
+      assert {:ok, %Choice{} = choice} =
+               Choosing.choose(series_parameters([{1, 1}, {1, 2}, {1, 3}]), opts())
 
       for unit <- [{1, 1}, {1, 2}, {1, 3}] do
         assert %{result: %{guid: "pack-s1"}, scope: {:season, 1}, term: "Sample Show Season 1"} =
@@ -81,7 +82,7 @@ defmodule MediaCentaur.Acquisition.ChoosingTest do
         "Sample Show Season 2" => [release("Sample.Show.S02.COMPLETE.1080p.WEB-DL", "pack-s2", 30)]
       })
 
-      assert {:ok, choice} = Choosing.choose(series_want([{2, 4}]), opts())
+      assert {:ok, choice} = Choosing.choose(series_parameters([{2, 4}]), opts())
 
       assert choice.taken == %{}
       assert %{result: %{guid: "pack-s2"}} = choice.offers[{2, 4}]
@@ -90,7 +91,7 @@ defmodule MediaCentaur.Acquisition.ChoosingTest do
     test "a caller that says stop gets no choice and no search is made" do
       stub_searches(%{})
 
-      assert :stopped = Choosing.choose(series_want([{1, 1}]), opts(continue?: fn -> false end))
+      assert :stopped = Choosing.choose(series_parameters([{1, 1}]), opts(continue?: fn -> false end))
 
       refute_received {:live_search, _query}
     end
@@ -98,7 +99,7 @@ defmodule MediaCentaur.Acquisition.ChoosingTest do
     test "every search and every change of the steps is reported to the caller" do
       stub_searches(%{"Sample Show S02E04" => [release("Sample.Show.S02E04.1080p.WEB-DL", "single")]})
 
-      assert {:ok, _choice} = Choosing.choose(series_want([{2, 4}]), opts())
+      assert {:ok, _choice} = Choosing.choose(series_parameters([{2, 4}]), opts())
 
       assert_received {:reported, {:searched, "Sample Show S02E04", :live, 1}}
       assert_received {:reported, {:steps, [%{scope: :episode, state: :active} | _pending]}}
@@ -116,7 +117,7 @@ defmodule MediaCentaur.Acquisition.ChoosingTest do
     test "a search the indexer fails is reported and counts as nothing found" do
       Req.Test.stub(:prowlarr, fn conn -> Plug.Conn.send_resp(conn, 500, "boom") end)
 
-      assert {:ok, choice} = Choosing.choose(series_want([{2, 4}]), opts())
+      assert {:ok, choice} = Choosing.choose(series_parameters([{2, 4}]), opts())
 
       assert choice.taken == %{}
       assert_received {:reported, {:search_failed, "Sample Show S02E04", _reason}}
@@ -130,7 +131,7 @@ defmodule MediaCentaur.Acquisition.ChoosingTest do
         "Sample Movie" => [release("Sample.Movie.2005.2160p.WEB-DL.H.265-GRP", "bare-term", 40)]
       })
 
-      assert {:ok, choice} = Choosing.choose(film_want(), opts())
+      assert {:ok, choice} = Choosing.choose(film_parameters(), opts())
 
       assert %{result: %{guid: "bare-term"}, scope: nil, term: "Sample Movie"} = choice.taken[:film]
       assert_received {:live_search, "Sample Movie 2005"}
@@ -140,7 +141,7 @@ defmodule MediaCentaur.Acquisition.ChoosingTest do
     test "a caller that says stop gets no choice" do
       stub_searches(%{})
 
-      assert :stopped = Choosing.choose(film_want(), opts(continue?: fn -> false end))
+      assert :stopped = Choosing.choose(film_parameters(), opts(continue?: fn -> false end))
     end
   end
 end

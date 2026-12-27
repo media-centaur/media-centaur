@@ -1,25 +1,27 @@
 defmodule MediaCentaur.Acquisition.Choosing do
   @moduledoc """
-  Chooses releases for a want (`Acquisition.Want`): searches what the
-  indexers offer, judges each release, and solves which to take. A
-  choice is a function of the want and what is on offer; who asked, and
+  Chooses releases for what is wanted (`Acquisition.ChoiceParameters`):
+  searches what the indexers offer, judges each release, and solves
+  which to take. A choice is a function of its parameters and what is on
+  offer; who asked, and
   whether this is a title's first release or a later one, is not an
   input. The only caller of `Planner.solve/3`.
 
   ## Episodes: a residual-driven search
 
-  The walk follows the steps `Plans.SearchOrder` lays out for the want:
+  The walk follows the steps `Plans.SearchOrder` lays out for the wanted
+  units:
   the scopes whose pack could fit, widest first, then the rest as
   offers. Each step is searched only for the units the earlier steps'
   solve left uncovered (the residual), and the walk ends the moment the
   residual is empty. Wanting one episode of a finished season searches
   that episode's term and, when the single exists, nothing else; wanting
   most of a season starts at the season pack. A pack only ends the
-  search for the units it fits (`Planner`), so a sparse want never takes
+  search for the units it fits (`Planner`), so wanting a sparse slice never takes
   the whole series.
 
   Every result is judged by `Search.Assessment` (scope `:any`: bait, the
-  want's exclusions, identity, numbering, publish date) and capped to
+  excluded releases, identity, numbering, publish date) and capped to
   the episodes it can contain (`CoverageGuard`); `Planner.solve/3`
   assigns by the settled objective hierarchy and applies the quality
   bounds. A unit nothing right-sized covers comes back not taken, with
@@ -34,7 +36,7 @@ defmodule MediaCentaur.Acquisition.Choosing do
 
   ## A film: the best of every term
 
-  A film's terms are alternate phrasings of one want, not a narrowing
+  A film's terms are alternate phrasings of one parameters, not a narrowing
   sequence. Release groups tag a film with whichever year their source
   used, so the year term often matches a handful of releases while every
   better copy sits behind the year-less one. Every term is therefore
@@ -58,14 +60,14 @@ defmodule MediaCentaur.Acquisition.Choosing do
     is made.
   """
 
-  alias MediaCentaur.Acquisition.{Corpus, Cours, CoverageGuard, Planner, Want}
+  alias MediaCentaur.Acquisition.{Corpus, Cours, CoverageGuard, Planner, ChoiceParameters}
   alias MediaCentaur.Acquisition.Plans.SearchOrder
   alias MediaCentaur.Search.{Assessment, CourQueries, Quality, ReleaseCoverage, ReleasePreference}
   alias MediaCentaur.Search.{SearchResult, SearchTerms}
 
   defmodule Choice do
     @moduledoc """
-    What was chosen for a want, by unit: `taken` (the release, the scope
+    What was chosen for a parameters, by unit: `taken` (the release, the scope
     it was read as, and the term that found it; a film has no scope),
     `offers` (the pack a person may opt into for a unit not taken) and
     `below_floor` (how many of the title's releases for a unit not taken
@@ -73,7 +75,7 @@ defmodule MediaCentaur.Acquisition.Choosing do
     not found.
     """
 
-    alias MediaCentaur.Acquisition.{Planner, Want}
+    alias MediaCentaur.Acquisition.{Planner, ChoiceParameters}
     alias MediaCentaur.Search.{ReleaseCoverage, SearchResult, SearchTerms}
 
     defstruct taken: %{}, offers: %{}, below_floor: %{}
@@ -85,9 +87,9 @@ defmodule MediaCentaur.Acquisition.Choosing do
           }
 
     @type t :: %__MODULE__{
-            taken: %{Want.unit() => taken()},
-            offers: %{Want.unit() => Planner.Option.t()},
-            below_floor: %{Want.unit() => pos_integer()}
+            taken: %{ChoiceParameters.unit() => taken()},
+            offers: %{ChoiceParameters.unit() => Planner.Option.t()},
+            below_floor: %{ChoiceParameters.unit() => pos_integer()}
           }
   end
 
@@ -108,9 +110,9 @@ defmodule MediaCentaur.Acquisition.Choosing do
   @type option ::
           {:force, boolean()} | {:report, (event() -> term())} | {:continue?, (-> boolean())}
 
-  @doc "Chooses releases for the want. All three options are required; see the module doc."
-  @spec choose(Want.t(), [option()]) :: {:ok, Choice.t()} | :stopped
-  def choose(%Want{identity: identity} = want, opts) do
+  @doc "Chooses releases for the parameters. All three options are required; see the module doc."
+  @spec choose(ChoiceParameters.t(), [option()]) :: {:ok, Choice.t()} | :stopped
+  def choose(%ChoiceParameters{identity: identity} = parameters, opts) do
     caller = %{
       force?: Keyword.fetch!(opts, :force),
       report: Keyword.fetch!(opts, :report),
@@ -119,8 +121,8 @@ defmodule MediaCentaur.Acquisition.Choosing do
 
     outcome =
       case identity.tmdb_type do
-        :tv -> choose_episodes(want, caller)
-        :movie -> choose_film(want, caller)
+        :tv -> choose_episodes(parameters, caller)
+        :movie -> choose_film(parameters, caller)
       end
 
     with %Choice{} = choice <- outcome do
@@ -132,8 +134,8 @@ defmodule MediaCentaur.Acquisition.Choosing do
   # Episodes — the search steps and the planner
   # ---------------------------------------------------------------------------
 
-  defp choose_episodes(%Want{} = want, caller) do
-    order = SearchOrder.steps(want.identity, want.units, want.prefs)
+  defp choose_episodes(%ChoiceParameters{} = parameters, caller) do
+    order = SearchOrder.steps(parameters.identity, parameters.units, parameters.prefs)
 
     # `steps` (walked, done) and `passed` (reached with nothing to
     # search for the residual) together say which of the order's steps
@@ -145,12 +147,12 @@ defmodule MediaCentaur.Acquisition.Choosing do
       offers_by_unit: %{},
       below_floor_by_unit: %{},
       stopped?: false,
-      residual: want.units,
+      residual: parameters.units,
       steps: [],
       passed: []
     }
 
-    state = Enum.reduce_while(order, initial, &walk_step(&1, &2, order, want, caller))
+    state = Enum.reduce_while(order, initial, &walk_step(&1, &2, order, parameters, caller))
 
     if state.stopped? do
       :stopped
@@ -168,7 +170,7 @@ defmodule MediaCentaur.Acquisition.Choosing do
 
       report_steps(caller, order, %{state | steps: state.steps ++ skipped}, nil)
 
-      state = add_cour_offers(state, want, caller)
+      state = add_cour_offers(state, parameters, caller)
 
       %Choice{
         taken:
@@ -186,7 +188,7 @@ defmodule MediaCentaur.Acquisition.Choosing do
     end
   end
 
-  defp walk_step(step, state, order, want, caller) do
+  defp walk_step(step, state, order, parameters, caller) do
     case step.terms.(state.residual) do
       [] ->
         {:cont, %{state | passed: [{step.scope, step.kind} | state.passed]}}
@@ -202,12 +204,12 @@ defmodule MediaCentaur.Acquisition.Choosing do
 
         report_steps(caller, order, state, active)
 
-        state = gather_step(state, terms, want, caller)
+        state = gather_step(state, terms, parameters, caller)
 
         if state.stopped? do
           {:halt, state}
         else
-          state = solve(state, want)
+          state = solve(state, parameters)
           done = %{active | state: :done, residual_after: length(state.residual)}
           state = %{state | steps: state.steps ++ [done]}
 
@@ -222,30 +224,30 @@ defmodule MediaCentaur.Acquisition.Choosing do
   end
 
   # One step's searches folded into the cumulative option pool. The
-  # want's exclusions are dropped before solving for every unit (a
+  # excluded releases are dropped before solving for every unit (a
   # release rejected for one episode is almost never wanted for
   # another); guid dedup keeps the first term that surfaced a release.
-  defp gather_step(state, terms, want, caller) do
+  defp gather_step(state, terms, parameters, caller) do
     Enum.reduce_while(terms, state, fn term, state ->
       if caller.continue?.() do
-        {:cont, gather_term(state, term, want, caller)}
+        {:cont, gather_term(state, term, parameters, caller)}
       else
         {:halt, %{state | stopped?: true}}
       end
     end)
   end
 
-  defp gather_term(state, term, %Want{} = want, caller) do
+  defp gather_term(state, term, %ChoiceParameters{} = parameters, caller) do
     # `{unit, air_date}` pairs drive the coverage guard: a release is
     # capped to the units that aired on or before its publish date.
-    unit_air_dates = Map.to_list(want.air_dates)
+    unit_air_dates = Map.to_list(parameters.air_dates)
 
-    want
+    parameters
     |> search(term, caller)
     |> Enum.reduce(state, fn result, state ->
       with false <- Map.has_key?(state.terms_by_guid, result.guid),
            %Assessment{reasons: [], scope: scope} <-
-             Assessment.assess(result, want.identity, excluded: want.excluded, scope: :any) do
+             Assessment.assess(result, parameters.identity, excluded: parameters.excluded, scope: :any) do
         option = %Planner.Option{
           result: result,
           scope: scope,
@@ -263,11 +265,11 @@ defmodule MediaCentaur.Acquisition.Choosing do
     end)
   end
 
-  # Re-solves the want over the cumulative pool and recomputes the
+  # Re-solves the wanted units over the cumulative pool and recomputes the
   # residual. Rebuilt from scratch each step — the planner is pure and
   # cheap, and a later step's options only ever improve coverage.
-  defp solve(state, %Want{} = want) do
-    solution = Planner.solve(want.units, Enum.reverse(state.options), want.prefs)
+  defp solve(state, %ChoiceParameters{} = parameters) do
+    solution = Planner.solve(parameters.units, Enum.reverse(state.options), parameters.prefs)
 
     assignment_by_unit =
       for assignment <- solution.assignments, unit <- assignment.units, into: %{}, do: {unit, assignment}
@@ -277,7 +279,7 @@ defmodule MediaCentaur.Acquisition.Choosing do
       | assignment_by_unit: assignment_by_unit,
         offers_by_unit: solution.offers,
         below_floor_by_unit: solution.below_floor,
-        residual: Enum.reject(want.units, &Map.has_key?(assignment_by_unit, &1))
+        residual: Enum.reject(parameters.units, &Map.has_key?(assignment_by_unit, &1))
     }
   end
 
@@ -309,16 +311,16 @@ defmodule MediaCentaur.Acquisition.Choosing do
 
   # The trim signal gates the season read, so a plain dry show never
   # pays for it.
-  defp add_cour_offers(state, %Want{} = want, caller) do
-    unfound = Enum.reject(want.units, &Map.has_key?(state.assignment_by_unit, &1))
+  defp add_cour_offers(state, %ChoiceParameters{} = parameters, caller) do
+    unfound = Enum.reject(parameters.units, &Map.has_key?(state.assignment_by_unit, &1))
 
-    case later_run_units(want, trimmed_units(state.options, unfound)) do
+    case later_run_units(parameters, trimmed_units(state.options, unfound)) do
       [] ->
         state
 
       later ->
-        options = cour_options(want, later, caller)
-        solution = Planner.solve(Enum.map(later, &elem(&1, 0)), options, want.prefs)
+        options = cour_options(parameters, later, caller)
+        solution = Planner.solve(Enum.map(later, &elem(&1, 0)), options, parameters.prefs)
         %{state | offers_by_unit: Map.merge(state.offers_by_unit, solution.offers)}
     end
   end
@@ -339,9 +341,9 @@ defmodule MediaCentaur.Acquisition.Choosing do
 
   # Pairs each candidate unit with the later run it belongs to (one
   # season read per distinct season; units not in a later run are dropped).
-  defp later_run_units(_want, []), do: []
+  defp later_run_units(_parameters, []), do: []
 
-  defp later_run_units(%Want{identity: identity}, candidates) do
+  defp later_run_units(%ChoiceParameters{identity: identity}, candidates) do
     candidates
     |> Enum.group_by(fn {season, _episode} -> season end)
     |> Enum.flat_map(fn {season, units} ->
@@ -354,7 +356,7 @@ defmodule MediaCentaur.Acquisition.Choosing do
   # Searches the run-shaped queries for each distinct later run and
   # judges results against that run. Matches are offer-only options, so
   # the planner only ever surfaces them as offers.
-  defp cour_options(%Want{identity: identity} = want, later, caller) do
+  defp cour_options(%ChoiceParameters{identity: identity} = parameters, later, caller) do
     later
     |> Enum.map(fn {_unit, run} -> run end)
     |> Enum.uniq_by(& &1.index)
@@ -362,9 +364,9 @@ defmodule MediaCentaur.Acquisition.Choosing do
       identity.title
       |> CourQueries.build(run)
       |> Enum.flat_map(fn {term, _opts} ->
-        want
+        parameters
         |> search(term, caller)
-        |> Enum.flat_map(&cour_option(&1, %{identity | run: run}, want.excluded))
+        |> Enum.flat_map(&cour_option(&1, %{identity | run: run}, parameters.excluded))
       end)
     end)
     |> Enum.uniq_by(& &1.result.guid)
@@ -387,12 +389,12 @@ defmodule MediaCentaur.Acquisition.Choosing do
   # Alongside the pick, every term adds the film's own releases below
   # the floor (by guid — terms overlap): when nothing acceptable exists,
   # that count is what the film carries in place of a bare "not found".
-  defp choose_film(%Want{} = want, caller) do
-    want.identity
-    |> SearchOrder.terms([], want.prefs)
+  defp choose_film(%ChoiceParameters{} = parameters, caller) do
+    parameters.identity
+    |> SearchOrder.terms([], parameters.prefs)
     |> Enum.reduce_while({nil, MapSet.new()}, fn term, acc ->
       if caller.continue?.() do
-        {:cont, film_term(want, term, acc, caller)}
+        {:cont, film_term(parameters, term, acc, caller)}
       else
         {:halt, :stopped}
       end
@@ -416,14 +418,14 @@ defmodule MediaCentaur.Acquisition.Choosing do
   # `ReleasePreference.better_of/3` keeps the incumbent on an exact tie,
   # so walking the terms precise-before-broad makes the year-matched
   # release win ties against an equal one from the bare title.
-  defp film_term(%Want{prefs: prefs} = want, term, {best, below_floor_guids}, caller) do
+  defp film_term(%ChoiceParameters{prefs: prefs} = parameters, term, {best, below_floor_guids}, caller) do
     assessed =
-      want
+      parameters
       |> search(term, caller)
       |> Enum.map(fn result ->
         {result,
-         Assessment.assess(result, want.identity,
-           excluded: want.excluded,
+         Assessment.assess(result, parameters.identity,
+           excluded: parameters.excluded,
            quality: {prefs.min_quality, prefs.max_quality}
          )}
       end)
@@ -457,7 +459,7 @@ defmodule MediaCentaur.Acquisition.Choosing do
 
   # ---------------------------------------------------------------------------
 
-  defp search(%Want{identity: identity}, term, caller) do
+  defp search(%ChoiceParameters{identity: identity}, term, caller) do
     opts = SearchTerms.search_opts(identity)
     served_from = if not caller.force? and Corpus.fresh?(term, opts), do: :corpus, else: :live
 
