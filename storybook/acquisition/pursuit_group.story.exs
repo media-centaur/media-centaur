@@ -38,8 +38,8 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PursuitGroup do
           verb: "Searching",
           severity: :info,
           vms: [
-            row(season: 1, episode: 1, attempt: 3),
-            row(season: 1, episode: 2, attempt: 3)
+            row(season: 1, episode: 1),
+            row(season: 1, episode: 2)
           ],
           expanded?: false
         }
@@ -58,7 +58,7 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PursuitGroup do
           severity: :info,
           vms:
             for episode <- 2..8 do
-              row(season: 2, episode: episode, attempt: 4)
+              row(season: 2, episode: episode)
             end,
           expanded?: true
         }
@@ -108,7 +108,6 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PursuitGroup do
     episode = Keyword.get(opts, :episode)
     verb = Keyword.get(opts, :verb, "Searching")
     severity = Keyword.get(opts, :severity, :info)
-    attempt = Keyword.get(opts, :attempt, 1)
 
     %PursuitRow{
       id: "story-#{season}-#{episode}-#{verb}",
@@ -119,7 +118,7 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PursuitGroup do
       episode_number: episode,
       status: %CurrentAction{
         verb: verb,
-        description: description_for(verb, attempt),
+        description: description_for(verb),
         severity: severity
       }
     }
@@ -132,10 +131,9 @@ defmodule MediaCentaurWeb.Storybook.Acquisition.PursuitGroup do
   defp state_for_severity(:error), do: :exhausted
   defp state_for_severity(:success), do: :satisfied
 
-  defp description_for("Searching", attempt),
-    do: "Looking for an acceptable release (attempt #{attempt})."
+  defp description_for("Searching"), do: "Looking for an acceptable release."
 
-  defp description_for("Decision needed", _), do: "Pick a release below."
-  defp description_for("Gave up", _), do: "Gave up after 4 releases."
-  defp description_for(_, _), do: ""
+  defp description_for("Decision needed"), do: "Pick a release below."
+  defp description_for("Gave up"), do: "All 12 releases failed."
+  defp description_for(_verb), do: ""
 end

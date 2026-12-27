@@ -52,8 +52,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatusTest do
       id: "t-1",
       status: Atom.to_string(status),
       title: "Sample Movie",
-      release_title: "Sample.Movie.1080p.WEB-DL.mkv",
-      attempt_count: 0
+      release_title: "Sample.Movie.1080p.WEB-DL.mkv"
     }
 
     struct(base, attrs)
@@ -104,30 +103,25 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatusTest do
       assert :request_decision in actions
     end
 
-    test "description is timeless when next_attempt_at is nil (fresh target)" do
+    test "a search says what it is doing" do
       {action, _next, _actions} =
-        derive(
-          pursuit(:active),
-          unit(),
-          target(:seeking, %{attempt_count: 3, next_attempt_at: nil}),
-          nil
-        )
+        derive(pursuit(:active), unit(), target(:seeking, %{next_attempt_at: nil}), nil)
 
-      assert action.description == "Looking for an acceptable release (attempt 4)."
+      assert action.description == "Looking for an acceptable release."
     end
 
-    test "description surfaces the countdown when next_attempt_at is scheduled" do
-      future = DateTime.add(DateTime.utc_now(), 2 * 3600 + 15 * 60, :second)
+    test "a search held by a Prowlarr error says when it runs again" do
+      future = DateTime.add(DateTime.utc_now(), 15 * 60, :second)
 
       {action, _next, _actions} =
         derive(
           pursuit(:active),
           unit(),
-          target(:seeking, %{attempt_count: 3, next_attempt_at: future}),
+          target(:seeking, %{next_attempt_at: future, last_attempt_outcome: "prowlarr_error"}),
           nil
         )
 
-      assert action.description == "Next attempt in 2h 15m (attempt 4)."
+      assert action.description == "Prowlarr did not answer the search. Next attempt in 15m."
     end
 
     test "names the outage when the last grab could not reach the download client" do
@@ -138,7 +132,6 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatusTest do
           pursuit(:active),
           unit(),
           target(:seeking, %{
-            attempt_count: 0,
             next_attempt_at: future,
             last_attempt_outcome: "download_client_unavailable"
           }),
@@ -189,7 +182,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatusTest do
         derive(
           pursuit(:active),
           unit(),
-          target(:seeking, %{attempt_count: 2, next_attempt_at: nil}),
+          target(:seeking, %{next_attempt_at: nil}),
           nil,
           :none,
           context(%{held_integration: :prowlarr})
@@ -206,7 +199,7 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatusTest do
       {action, _next_step, _actions} =
         derive(pursuit(:active), unit(), target(:seeking), nil, :none, context())
 
-      assert action.description == "Looking for an acceptable release (attempt 1)."
+      assert action.description == "Looking for an acceptable release."
     end
 
     test "a pending decision outranks the hold — the pick is still the user's" do
@@ -769,6 +762,27 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatusTest do
         )
 
       assert gave_up.description == "Gave up after 4 releases."
+
+      gave_up_for = fn reason, tried ->
+        {action, _, _} =
+          derive(
+            pursuit(:exhausted),
+            unit(%{state: "exhausted", tried_release_guids: tried}),
+            target(:failed, %{cancelled_reason: reason}),
+            nil
+          )
+
+        action.description
+      end
+
+      assert gave_up_for.("no_release_left", ~w(a b c d e f)) == "All 6 releases failed."
+      assert gave_up_for.("no_release_left", ~w(a)) == "The only release failed."
+
+      assert gave_up_for.("outside_quality", ~w(a b)) ==
+               "2 releases failed, and the ones left are outside your quality settings."
+
+      assert gave_up_for.("grab_refused", ~w(a b)) ==
+               "Prowlarr refused the last two releases, so the indexer may be limiting grabs."
 
       {cancelled, _, _} = derive(pursuit(:cancelled), unit(%{state: "cancelled"}), nil, nil)
       assert cancelled.description == "This download was cancelled."

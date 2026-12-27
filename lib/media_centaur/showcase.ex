@@ -802,11 +802,15 @@ defmodule MediaCentaur.Showcase do
               origin: origin,
               state: pursuit_state_for(target_status)
             },
-            target_attrs: %{
-              title: "#{item.name} S#{season_number}E#{episode_number}",
-              status: target_status,
-              origin: origin
-            }
+            target_attrs:
+              Map.merge(
+                %{
+                  title: "#{item.name} S#{season_number}E#{episode_number}",
+                  status: target_status,
+                  origin: origin
+                },
+                gave_up_attrs(target_status, slot_idx)
+              )
           )
         end
       end)
@@ -853,6 +857,16 @@ defmodule MediaCentaur.Showcase do
       }
     )
   end
+
+  # The slot that gave up tried one release and found none left, so its
+  # row in the Failed group says what happened.
+  defp gave_up_attrs("failed", slot_idx),
+    do: %{
+      prowlarr_guid: "showcase-gave-up-#{slot_idx}",
+      cancelled_reason: CancelReasons.no_release_left()
+    }
+
+  defp gave_up_attrs(_status, _slot_idx), do: %{}
 
   defp pursuit_state_for("seeking"), do: "active"
   defp pursuit_state_for("acquired"), do: "active"

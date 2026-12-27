@@ -19,7 +19,8 @@ defmodule MediaCentaur.Acquisition.Pursuits do
     StatusContext,
     Unit,
     UnitState,
-    Units
+    Units,
+    Unresolved
   }
 
   alias MediaCentaur.Acquisition.Pursuits.Recipe, as: PursuitRecipe
@@ -228,6 +229,17 @@ defmodule MediaCentaur.Acquisition.Pursuits do
       |> maybe_limit(opts[:limit])
       |> Repo.all()
 
+    rows_for(pursuits)
+  end
+
+  @doc """
+  The downloads that gave up on something nobody has dealt with yet
+  (`Pursuits.Unresolved`), as rows for the Activity tab's Failed group.
+  """
+  @spec list_unresolved_rows() :: [PursuitRow.t()]
+  def list_unresolved_rows, do: rows_for(Unresolved.pursuits())
+
+  defp rows_for(pursuits) do
     units_by_pursuit = Units.for_pursuits(Enum.map(pursuits, & &1.id))
 
     current_targets =

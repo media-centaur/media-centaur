@@ -46,6 +46,7 @@ defmodule MediaCentaur.Showcase.AcquisitionRows do
         pursuit_id: pursuit.id,
         state: pursuit_base[:state] || "active",
         current_target_id: target.id,
+        tried_release_guids: List.wrap(t_attrs[:prowlarr_guid]),
         inserted_at: now,
         updated_at: now
       })

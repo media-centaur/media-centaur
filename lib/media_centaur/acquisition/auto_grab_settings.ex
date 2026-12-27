@@ -15,7 +15,6 @@ defmodule MediaCentaur.Acquisition.AutoGrabSettings do
 
   Built-in fallback values:
   - max quality: `"uhd_4k"`
-  - max attempts: 12 (about a week at the snooze cap)
   - pack fit: 75 %
   - size preference: `"fidelity"` (ADR-061)
 
@@ -28,18 +27,15 @@ defmodule MediaCentaur.Acquisition.AutoGrabSettings do
 
   @keys [
     "auto_grab.default_max_quality",
-    "auto_grab.max_attempts",
     "auto_grab.pack_min_fit",
     "auto_grab.size_preference"
   ]
 
   @floor "hd_1080p"
   @pack_fit_ladder Enum.to_list(5..100//5)
-  @attempts_ladder Enum.to_list(1..50)
 
   @builtin_defaults %{
     default_max_quality: "uhd_4k",
-    max_attempts: 12,
     # Grab a season/series pack only when you want at least this % of the
     # episodes it lands (`wanted-in-span / span-total`). Below it, the
     # pack is a one-click offer, not an auto-grab — so picking one episode
@@ -53,24 +49,21 @@ defmodule MediaCentaur.Acquisition.AutoGrabSettings do
   @allowed %{
     default_max_quality: ~w(uhd_4k hd_1080p),
     size_preference: ~w(fidelity space),
-    pack_min_fit: @pack_fit_ladder,
-    max_attempts: @attempts_ladder
+    pack_min_fit: @pack_fit_ladder
   }
 
   @storage_key %{
     default_max_quality: "auto_grab.default_max_quality",
     size_preference: "auto_grab.size_preference",
-    pack_min_fit: "auto_grab.pack_min_fit",
-    max_attempts: "auto_grab.max_attempts"
+    pack_min_fit: "auto_grab.pack_min_fit"
   }
 
   defstruct Map.to_list(@builtin_defaults)
 
   @type quality :: String.t()
-  @type field :: :default_max_quality | :size_preference | :pack_min_fit | :max_attempts
+  @type field :: :default_max_quality | :size_preference | :pack_min_fit
   @type t :: %__MODULE__{
           default_max_quality: quality(),
-          max_attempts: pos_integer(),
           pack_min_fit: non_neg_integer(),
           size_preference: String.t()
         }
@@ -83,7 +76,6 @@ defmodule MediaCentaur.Acquisition.AutoGrabSettings do
     %__MODULE__{
       default_max_quality:
         read(entries, "auto_grab.default_max_quality", @builtin_defaults.default_max_quality),
-      max_attempts: read(entries, "auto_grab.max_attempts", @builtin_defaults.max_attempts),
       pack_min_fit: read(entries, "auto_grab.pack_min_fit", @builtin_defaults.pack_min_fit),
       size_preference: read(entries, "auto_grab.size_preference", @builtin_defaults.size_preference)
     }
@@ -105,10 +97,6 @@ defmodule MediaCentaur.Acquisition.AutoGrabSettings do
   @doc "The stepper ladder for `pack_min_fit`: 5–100 in steps of 5."
   @spec pack_fit_ladder() :: [pos_integer()]
   def pack_fit_ladder, do: @pack_fit_ladder
-
-  @doc "The stepper ladder for `max_attempts`: 1–50."
-  @spec attempts_ladder() :: [pos_integer()]
-  def attempts_ladder, do: @attempts_ladder
 
   @doc """
   The one write for a global auto-grab default. Refuses a field it does

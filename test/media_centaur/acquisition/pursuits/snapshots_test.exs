@@ -43,7 +43,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.SnapshotsTest do
     test "thresholds is loaded onto the snapshot" do
       pursuit = create_pursuit()
       snapshot = build(pursuit)
-      assert %MediaCentaur.Acquisition.Pursuits.Thresholds{max_attempts: 4} = snapshot.thresholds
+      assert %MediaCentaur.Acquisition.Pursuits.Thresholds{stall_window_hours: 24} = snapshot.thresholds
     end
 
     test "no observation timestamps → both observed? flags are false" do

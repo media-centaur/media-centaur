@@ -1,10 +1,10 @@
 defmodule MediaCentaur.Acquisition.Jobs.GrabTarget do
   @moduledoc """
   Hands a `grabbing` target's chosen release to Prowlarr (campaign
-  durable-work, G1). The target — and this job — are written together by
-  `Targets.start_grabbing/4` when a person, a plan or the search chooses a
-  release, so the choice is recorded before the grab and is never lost
-  with a page or a task.
+  durable-work, G1). The target — and this job — are written together when a
+  person or a plan chooses a release (`Targets.start_grabbing/4`) or a
+  replacement search does (`Targets.choose/3`), so the choice is recorded
+  before the grab and is never lost with a page or a task.
 
   On each run the target is re-read, and the job acts only while it is
   still `grabbing`:
@@ -16,10 +16,14 @@ defmodule MediaCentaur.Acquisition.Jobs.GrabTarget do
       release: recorded on the target (`Targets.record_hold/3`) and snoozed
       at the probe cadence.
     * **Accepted** — the infohash is resolved and the target moves to
-      `acquired`, exactly as `PursueTarget` lands its own grab.
+      `acquired`.
     * **Refused** — the release is the problem: the target fails
       (`Pursuits.Commands.FailTarget`, `:grab_refused`), and each unit it
-      covered moves on to another release or gives up.
+      covered moves on to another release or gives up. When the refusal is
+      Prowlarr no longer holding the release in its cache, every other
+      release the corpus knows is in the same state, so the corpus's
+      freshness ends first (`Corpus.expire_freshness!/0`) and the
+      replacement search is live.
 
   A crash after Prowlarr accepted the grab and before the target is
   written re-grabs on retry. The grab is at-least-once; nothing here
@@ -34,7 +38,7 @@ defmodule MediaCentaur.Acquisition.Jobs.GrabTarget do
   require MediaCentaur.Log, as: Log
 
   alias MediaCentaur.Acquisition
-  alias MediaCentaur.Acquisition.{InfoHash, Target, TargetEvents, Targets}
+  alias MediaCentaur.Acquisition.{Corpus, InfoHash, Target, TargetEvents, Targets}
   alias MediaCentaur.Acquisition.Pursuits.Commands.FailTarget
   alias MediaCentaur.Acquisition.Readiness
   alias MediaCentaur.Downloads.QueueMonitor
@@ -75,7 +79,17 @@ defmodule MediaCentaur.Acquisition.Jobs.GrabTarget do
         land(target, release)
 
       {:error, reason} ->
-        if Prowlarr.grab_failure(reason) == :outage, do: hold(target), else: refuse(target)
+        case Prowlarr.grab_failure(reason) do
+          :outage ->
+            hold(target)
+
+          :release_not_cached ->
+            Corpus.expire_freshness!()
+            refuse(target)
+
+          :refused ->
+            refuse(target)
+        end
     end
   end
 

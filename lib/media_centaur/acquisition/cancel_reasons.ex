@@ -23,15 +23,17 @@ defmodule MediaCentaur.Acquisition.CancelReasons do
   | `pursuit_satisfied`      | `Commands.Satisfy` — losing targets closed       |
   | `replaced_by_pick`       | `Commands.PickTarget` — user picked another      |
   | `orphan_target`          | `Jobs.PursueTarget` — no owning pursuit          |
-  | `exhausted`              | `Jobs.PursueTarget` — attempt budget spent       |
+  | `no_release_left`        | `Commands.Exhaust` — the search found none untried |
+  | `outside_quality`        | `Commands.Exhaust` — those left miss the quality bounds |
   | `download_failed`        | `Commands.FailTarget` — `Policy` rule 2          |
   | `zero_seeders`           | `Commands.FailTarget` — `Policy` rule 3          |
   | `grab_refused`           | `Commands.FailTarget` — Prowlarr refused it      |
 
   **Historical values.** Old rows may carry reasons no longer declared here —
   `superseded_by_plans` (legacy seeker, system-cancelled at the ADR-056
-  cutover), `user_cancelled` (showcase seed data) and `replaced_by_user_pivot`
-  (a command removed 2026-12-25). They are
+  cutover), `user_cancelled` (showcase seed data), `replaced_by_user_pivot`
+  (a command removed 2026-12-25) and `exhausted` (the search's attempt
+  budget, removed 2026-12-26). They are
   deliberately absent: nothing can write them again. `TimelineEntry`
   underscore-strips any unrecognised reason, so old rows still read cleanly.
   """
@@ -43,7 +45,8 @@ defmodule MediaCentaur.Acquisition.CancelReasons do
   @pursuit_satisfied "pursuit_satisfied"
   @replaced_by_pick "replaced_by_pick"
   @orphan_target "orphan_target"
-  @exhausted "exhausted"
+  @no_release_left "no_release_left"
+  @outside_quality "outside_quality"
   @download_failed "download_failed"
   @zero_seeders "zero_seeders"
   @grab_refused "grab_refused"
@@ -56,7 +59,8 @@ defmodule MediaCentaur.Acquisition.CancelReasons do
     @pursuit_satisfied,
     @replaced_by_pick,
     @orphan_target,
-    @exhausted,
+    @no_release_left,
+    @outside_quality,
     @download_failed,
     @zero_seeders,
     @grab_refused
@@ -85,8 +89,20 @@ defmodule MediaCentaur.Acquisition.CancelReasons do
   @spec orphan_target() :: t()
   def orphan_target, do: @orphan_target
 
-  @spec exhausted() :: t()
-  def exhausted, do: @exhausted
+  @spec no_release_left() :: t()
+  def no_release_left, do: @no_release_left
+
+  @spec outside_quality() :: t()
+  def outside_quality, do: @outside_quality
+
+  @doc """
+  The stored reason for a target whose search ended its unit
+  (`Commands.Exhaust`): nothing acceptable is left untried, or what is left
+  misses the quality bounds.
+  """
+  @spec for_give_up(:no_release_left | :outside_quality) :: t()
+  def for_give_up(:no_release_left), do: @no_release_left
+  def for_give_up(:outside_quality), do: @outside_quality
 
   @spec grab_refused() :: t()
   def grab_refused, do: @grab_refused

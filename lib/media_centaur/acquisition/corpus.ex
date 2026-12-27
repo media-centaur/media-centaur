@@ -70,6 +70,20 @@ defmodule MediaCentaur.Acquisition.Corpus do
     end
   end
 
+  @doc """
+  Ends every search's freshness, so the next `search/2` of any term is live.
+  A fresh key promises more than knowledge: Prowlarr grabs a release only
+  from its own cache of recent search results, and loses that cache when it
+  restarts. The grab that learns this (`Prowlarr.grab_failure/1`,
+  `:release_not_cached`) calls here; candidates stay, as durable knowledge.
+  """
+  @spec expire_freshness!() :: :ok
+  def expire_freshness! do
+    stale = DateTime.add(DateTime.utc_now(:second), -(@freshness_window_minutes + 1), :minute)
+    Repo.update_all(SearchRecord, set: [last_searched_at: stale])
+    :ok
+  end
+
   # A zero-result 200 from Prowlarr is ambiguous: "no releases exist" or
   # "every indexer I'd ask is backed off / unreachable" look identical
   # (UIDR-016). Only the empty case pays for the disambiguating health

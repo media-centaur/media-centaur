@@ -40,6 +40,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Event do
     pursuit_satisfied
     pursuit_exhausted
     pursuit_cancelled
+    pursuit_dismissed
     target_changed
   )
 

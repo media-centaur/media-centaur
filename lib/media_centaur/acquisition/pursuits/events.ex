@@ -18,6 +18,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Events do
     IdentityMismatch,
     IdentityVerified,
     PursuitCancelled,
+    PursuitDismissed,
     PursuitExhausted,
     PursuitSatisfied,
     PursuitStarted,
@@ -54,6 +55,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Events do
     "pursuit_satisfied" => PursuitSatisfied,
     "pursuit_exhausted" => PursuitExhausted,
     "pursuit_cancelled" => PursuitCancelled,
+    "pursuit_dismissed" => PursuitDismissed,
     "target_changed" => TargetChanged
   }
 

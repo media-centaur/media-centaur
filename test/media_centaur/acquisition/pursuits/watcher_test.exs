@@ -59,7 +59,8 @@ defmodule MediaCentaur.Acquisition.Pursuits.WatcherTest do
       assert :ok = Watcher.perform(%Oban.Job{args: %{}})
       assert :ok = Watcher.perform(%Oban.Job{args: %{}})
 
-      assert [_one] = events(pursuit, "pursuit_exhausted")
+      assert [_one] = events(pursuit, "auto_cancelled")
+      assert [_one_replacement] = events(pursuit, "target_changed")
     end
 
     test "returns :ok when there are no active pursuits" do

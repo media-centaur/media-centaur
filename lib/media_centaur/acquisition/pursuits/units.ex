@@ -201,6 +201,84 @@ defmodule MediaCentaur.Acquisition.Pursuits.Units do
     |> Repo.all()
   end
 
+  @doc """
+  The releases that did not work for a title's episodes in any pursuit of it,
+  keyed by `{season_number, episode_number}`: the one reading of "did not
+  work", for a new plan and for a replacement search alike.
+
+  A unit's `tried_release_guids` holds every release it grabbed, so what
+  counts depends on the want:
+
+  * An **open** want (Auto-grab, `open_want?: true`): every earlier grab left
+    the want open, satisfied units included (a release that brought back a
+    different film "satisfied" its unit). All count. Without this the same
+    wrong film was grabbed once a day for five days.
+  * A person asking for the title: a release that is downloading or that
+    landed is not a failure. Only units that ended given up or cancelled
+    count, so retrying a given-up episode never offers the same dead
+    releases again.
+  """
+  @spec failed_releases(String.t(), String.t(), keyword()) :: %{
+          {integer() | nil, integer() | nil} => [String.t()]
+        }
+  def failed_releases(tmdb_id, tmdb_type, opts) do
+    Unit
+    |> join(:inner, [u], p in Pursuit, on: p.id == u.pursuit_id)
+    |> where([u, p], p.recipe_type == "tmdb" and p.tmdb_id == ^tmdb_id and p.tmdb_type == ^tmdb_type)
+    |> counted_states(Keyword.fetch!(opts, :open_want?))
+    |> select([u, _p], {u.season_number, u.episode_number, u.tried_release_guids})
+    |> Repo.all()
+    |> Enum.reduce(%{}, fn {season, episode, guids}, acc ->
+      Map.update(acc, {season, episode}, guids || [], &Enum.uniq(&1 ++ (guids || [])))
+    end)
+  end
+
+  defp counted_states(query, true), do: query
+  defp counted_states(query, false), do: where(query, [u, _p], u.state in ^UnitState.terminal_failure())
+
+  @doc """
+  The releases a search for `unit` leaves out: those the unit tried itself,
+  and those that did not work for its episode in any other pursuit of the
+  title (`failed_releases/3`). A typed query has no title to read by.
+  """
+  @spec excluded_releases(Pursuit.t(), Unit.t()) :: MapSet.t(String.t())
+  def excluded_releases(%Pursuit{} = pursuit, %Unit{} = unit) do
+    own = unit.tried_release_guids || []
+    MapSet.new(own ++ failed_elsewhere(pursuit, unit))
+  end
+
+  defp failed_elsewhere(
+         %Pursuit{recipe_type: "tmdb", tmdb_id: tmdb_id, tmdb_type: tmdb_type} = pursuit,
+         unit
+       )
+       when is_binary(tmdb_id) and is_binary(tmdb_type) do
+    tmdb_id
+    |> failed_releases(tmdb_type, open_want?: pursuit.origin == "auto")
+    |> Map.get({unit.season_number, unit.episode_number}, [])
+  end
+
+  defp failed_elsewhere(%Pursuit{}, %Unit{}), do: []
+
+  @doc """
+  Why the unit's most recent releases ended, newest first: the
+  `cancelled_reason` of the target of each of its last two tried releases
+  (`nil` for one still live). `Policy.after_failure/2` reads it.
+  """
+  @spec recent_outcomes(Unit.t()) :: [String.t() | nil]
+  def recent_outcomes(%Unit{id: unit_id, tried_release_guids: guids}) do
+    recent = (guids || []) |> Enum.reverse() |> Enum.take(2)
+
+    reasons =
+      Target
+      |> join(:inner, [t], tu in TargetUnit, on: tu.target_id == t.id)
+      |> where([t, tu], tu.unit_id == ^unit_id and t.prowlarr_guid in ^recent)
+      |> select([t, _tu], {t.prowlarr_guid, t.cancelled_reason})
+      |> Repo.all()
+      |> Map.new()
+
+    Enum.map(recent, &Map.get(reasons, &1))
+  end
+
   @doc "Every `active` unit of a pursuit."
   @spec active_for(Ecto.UUID.t()) :: [Unit.t()]
   def active_for(pursuit_id) do

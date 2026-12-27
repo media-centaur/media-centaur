@@ -104,10 +104,24 @@ defmodule MediaCentaur.Acquisition.ViewModels.TimelineEntry do
   defp summary_for("identity_mismatch", _), do: "File sent to Review — it didn't match"
   defp summary_for("identity_verified", _), do: "File landed and matched"
   defp summary_for("pursuit_satisfied", _), do: "Everything landed"
-  defp summary_for("pursuit_exhausted", %{"reason" => r}), do: "Gave up (#{r})"
+
+  defp summary_for("pursuit_exhausted", %{"reason" => "no_release_left"}),
+    do: "Gave up — no release left to try"
+
+  defp summary_for("pursuit_exhausted", %{"reason" => "outside_quality"}),
+    do: "Gave up — the releases left are outside your quality settings"
+
+  defp summary_for("pursuit_exhausted", %{"reason" => "grab_refused"}),
+    do: "Gave up — Prowlarr refused two releases in a row"
+
+  # Before 2026-12-26 a unit stopped at a limit of four releases.
+  defp summary_for("pursuit_exhausted", %{"reason" => "max_attempts"}),
+    do: "Gave up — four releases failed"
+
   defp summary_for("pursuit_exhausted", _), do: "Gave up"
   defp summary_for("pursuit_cancelled", %{"cancelled_by" => "user"}), do: "Cancelled by you"
   defp summary_for("pursuit_cancelled", _), do: "Cancelled"
+  defp summary_for("pursuit_dismissed", _), do: "Dismissed by you"
   defp summary_for("target_changed", _), do: "Switched to another release"
   # Legacy event kind from before "target_changed" replaced the re-search
   # affordance — kept as a display alias so old timeline rows read

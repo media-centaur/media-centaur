@@ -11,6 +11,9 @@ defmodule MediaCentaurWeb.DownloadsLive do
   **Activity** — draft plans (`"drafts"`, resumable into the plan
   modal); **In flight** (`"pursuits"`): every live pursuit paired at
   render time with its torrent(s), refreshed via PubSub + queue polls;
+  **Failed**, in the same zone: the downloads that gave up on something
+  nobody has dealt with yet (`Pursuits.Unresolved`), each opening onto
+  what was tried, with Search again and Dismiss;
   and other downloads (`"other_downloads"`): client torrents matching
   no tracked pursuit.
 
@@ -196,6 +199,7 @@ defmodule MediaCentaurWeb.DownloadsLive do
          history_week_only?: true,
          history_has_older?: false,
          pursuit_rows: [],
+         failed_rows: [],
          pursuits_reload_timer: nil,
          reload_timer: nil,
          selected_pursuit_id: nil,
@@ -304,7 +308,8 @@ defmodule MediaCentaurWeb.DownloadsLive do
           search_session: session,
           download_client_ready: Capabilities.download_client_ready?(),
           plan_drafts: load_drafts(),
-          pursuit_rows: MediaCentaur.Acquisition.Pursuits.list_active_rows()
+          pursuit_rows: Pursuits.list_active_rows(),
+          failed_rows: Pursuits.list_unresolved_rows()
         )
       )
     else
@@ -313,10 +318,14 @@ defmodule MediaCentaurWeb.DownloadsLive do
   end
 
   # The History archive reloads with the active rows — a pursuit leaving
-  # the active list is exactly the moment it enters the archive.
+  # the active list is exactly the moment it enters the archive, and, when
+  # it gave up, the Failed group.
   defp load_pursuit_rows(socket) do
     socket
-    |> assign(pursuit_rows: MediaCentaur.Acquisition.Pursuits.list_active_rows())
+    |> assign(
+      pursuit_rows: Pursuits.list_active_rows(),
+      failed_rows: Pursuits.list_unresolved_rows()
+    )
     |> load_history()
   end
 
@@ -327,6 +336,7 @@ defmodule MediaCentaurWeb.DownloadsLive do
     view =
       View.build(%{
         pursuit_rows: socket.assigns.pursuit_rows,
+        failed_rows: socket.assigns.failed_rows,
         drafts: socket.assigns.plan_drafts,
         prowlarr_ready?: acquiring?(socket)
       })
@@ -559,6 +569,8 @@ defmodule MediaCentaurWeb.DownloadsLive do
         assigns.disclosures
       )
 
+    failed_compact = Logic.group_pursuit_rows(assigns.view.failed, assigns.disclosures)
+
     history_sections =
       assigns.history_rows
       |> Logic.group_pursuit_rows(assigns.disclosures)
@@ -571,6 +583,7 @@ defmodule MediaCentaurWeb.DownloadsLive do
       |> Phoenix.Component.assign(:paired_rows, paired_rows)
       |> Phoenix.Component.assign(:download_cards, download_cards)
       |> Phoenix.Component.assign(:active_compact, active_compact)
+      |> Phoenix.Component.assign(:failed_compact, failed_compact)
       |> Phoenix.Component.assign(:history_sections, history_sections)
       |> Phoenix.Component.assign(:orphan_queue, orphan_queue)
       |> Phoenix.Component.assign(:storage_mode, DownloadStorage.display_mode(assigns.storage_drives))
@@ -579,13 +592,13 @@ defmodule MediaCentaurWeb.DownloadsLive do
         Logic.telemetry_age_label(assigns.queue_connectivity, assigns.queue_last_success_at)
       )
       # Honest empty tabs: one quiet line instead of a void. Activity is
-      # empty when none of its sections (drafts, in-flight, other
+      # empty when none of its sections (drafts, in-flight, failed, other
       # downloads, the connect-a-client hint) will render; History mirrors
       # the ledger's own render gate.
       |> Phoenix.Component.assign(
         :activity_empty?,
         assigns.view.drafts == [] and paired_rows == [] and active_compact == [] and
-          orphan_queue == [] and assigns.download_client_ready
+          failed_compact == [] and orphan_queue == [] and assigns.download_client_ready
       )
 
     ~H"""
@@ -618,6 +631,7 @@ defmodule MediaCentaurWeb.DownloadsLive do
             @selected_pursuit_id != nil and
               ArmGesture.armed?(@armed_gesture, "cancel_pursuit", @selected_pursuit_id)
           }
+          on_dismiss={if(View.failed?(@view, @selected_pursuit_id), do: "dismiss_pursuit")}
         />
         <%!-- Before the detail: the input system takes the first open
               [data-detail-mode=modal] in DOM order as the active overlay, so the
@@ -801,12 +815,16 @@ defmodule MediaCentaurWeb.DownloadsLive do
             to see each download's job as it moves.
           </p>
 
+          <%!-- One zone for the downloads a person follows from here: those
+                in flight, then those that gave up and wait to be dealt with. --%>
           <section
-            :if={@paired_rows != [] && @prowlarr_ready && @zone == :activity}
+            :if={
+              (@paired_rows != [] || @failed_compact != []) && @prowlarr_ready && @zone == :activity
+            }
             data-nav-zone="pursuits"
             class="space-y-3"
           >
-            <div class="flex items-center justify-between gap-3">
+            <div :if={@paired_rows != []} class="flex items-center justify-between gap-3">
               <h2 class="text-xs font-medium uppercase tracking-wider text-base-content/55">
                 In flight
               </h2>
@@ -818,7 +836,7 @@ defmodule MediaCentaurWeb.DownloadsLive do
                 ></span>
               </div>
             </div>
-            <div class="grid grid-cols-1 gap-2">
+            <div :if={@paired_rows != []} class="grid grid-cols-1 gap-2">
               <PursuitRow.pursuit_row
                 :for={
                   %PursuitWithDownload{
@@ -837,6 +855,17 @@ defmodule MediaCentaurWeb.DownloadsLive do
                 telemetry_age={@telemetry_age}
               />
               <.grouped_compact_rows entries={@active_compact} />
+            </div>
+            <div :if={@failed_compact != []} data-component="failed-downloads" class="space-y-3">
+              <h2 class={[
+                "text-xs font-medium uppercase tracking-wider text-base-content/55",
+                @paired_rows != [] && "pt-5"
+              ]}>
+                Failed
+              </h2>
+              <div class="grid grid-cols-1 gap-2">
+                <.grouped_compact_rows entries={@failed_compact} />
+              </div>
             </div>
           </section>
 
@@ -1066,6 +1095,20 @@ defmodule MediaCentaurWeb.DownloadsLive do
 
   # Pursuit detail modal — manual actions. All four operate on
   # `selected_pursuit_id`; the open modal is the implicit target.
+
+  # Dismiss takes a given-up download off the Failed group and closes its
+  # window; History keeps it.
+  def handle_event("dismiss_pursuit", _params, socket) do
+    case Acquisition.dismiss_pursuit(socket.assigns.selected_pursuit_id) do
+      {:ok, _pursuit} ->
+        socket = socket |> load_pursuit_rows() |> build_view()
+        {:noreply, push_patch(socket, to: build_pursuit_modal_path(socket, %{selected: nil}))}
+
+      {:error, reason} ->
+        Log.warning(:acquisition, "pursuit dismiss failed — #{inspect(reason)}")
+        {:noreply, put_flash(socket, :error, Logic.failure_flash("dismiss the download", reason))}
+    end
+  end
 
   # Cancelling a pursuit has no undo: arm first, aimed at the open pursuit
   # so a modal opened on another one is never armed (MC0027 tier 2).

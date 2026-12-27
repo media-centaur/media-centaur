@@ -16,14 +16,12 @@ defmodule MediaCentaur.Acquisition.Pursuits.Thresholds do
   alias MediaCentaur.Settings
 
   @keys [
-    "pursuits.max_attempts",
     "pursuits.stall_window_hours",
     "pursuits.zero_seeders_window_hours",
     "pursuits.handoff_window_minutes"
   ]
 
   @builtin_defaults %{
-    max_attempts: 4,
     stall_window_hours: 24,
     zero_seeders_window_hours: 6,
     handoff_window_minutes: 30
@@ -32,7 +30,6 @@ defmodule MediaCentaur.Acquisition.Pursuits.Thresholds do
   defstruct Map.to_list(@builtin_defaults)
 
   @type t :: %__MODULE__{
-          max_attempts: pos_integer(),
           stall_window_hours: pos_integer(),
           zero_seeders_window_hours: pos_integer(),
           handoff_window_minutes: pos_integer()
@@ -44,7 +41,6 @@ defmodule MediaCentaur.Acquisition.Pursuits.Thresholds do
     entries = Settings.get_by_keys(@keys)
 
     %__MODULE__{
-      max_attempts: read(entries, "pursuits.max_attempts", @builtin_defaults.max_attempts),
       stall_window_hours:
         read(entries, "pursuits.stall_window_hours", @builtin_defaults.stall_window_hours),
       zero_seeders_window_hours:

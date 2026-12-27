@@ -86,6 +86,9 @@ defmodule MediaCentaur.Acquisition.Pursuits.Pursuit do
 
     field :title, :string
     field :criteria, :map, default: %{}
+    # When a person took a given-up download off the Activity tab
+    # (`Commands.Dismiss`). `Pursuits.Unresolved` reads it.
+    field :dismissed_at, :utc_datetime
 
     timestamps()
   end
@@ -150,6 +153,11 @@ defmodule MediaCentaur.Acquisition.Pursuits.Pursuit do
         changeset
     end
   end
+
+  @doc "Marks an ended pursuit as dealt with by a person. Once."
+  @spec dismiss_changeset(t()) :: Ecto.Changeset.t()
+  def dismiss_changeset(%__MODULE__{} = pursuit),
+    do: change(pursuit, dismissed_at: DateTime.utc_now(:second))
 
   @doc """
   Applies the unit-state fold to the parent (ADR-055). The only write

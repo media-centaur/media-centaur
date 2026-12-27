@@ -116,6 +116,25 @@ defmodule MediaCentaur.Acquisition.Targets do
   end
 
   @doc """
+  Hands the release a search chose for `unit` to the grab: the `seeking`
+  `target` becomes `grabbing` with the release, the unit records it as
+  tried, and the `Jobs.GrabTarget` job is written, in one transaction. From
+  here the target is the same as one born grabbing (`start_grabbing/4`).
+  """
+  @spec choose(Target.t(), Unit.t(), SearchResult.t()) :: {:ok, Target.t()} | {:error, term()}
+  def choose(%Target{} = target, %Unit{} = unit, %SearchResult{} = release) do
+    Repo.transaction(fn ->
+      with {:ok, chosen} <- Repo.update(Target.choose_changeset(target, release)),
+           {:ok, _unit} <- record_choice(unit, release.guid),
+           {:ok, _job} <- Oban.insert(GrabTarget.new(%{"target_id" => chosen.id})) do
+        chosen
+      else
+        {:error, reason} -> Repo.rollback(reason)
+      end
+    end)
+  end
+
+  @doc """
   Gives each of `units` a new seeking target of its own, with its search
   (`start_seeking/1`), coverage and pointer, in one transaction: the
   replacement for a release that failed. Returns the new targets.
@@ -194,8 +213,7 @@ defmodule MediaCentaur.Acquisition.Targets do
 
   @doc """
   Re-arms a terminal target back to `seeking` and re-enqueues a
-  `PursueTarget` Oban job. Resets `attempt_count` to 0 so the snooze
-  schedule starts fresh. Broadcasts `%TargetEvents.Armed{}`.
+  `PursueTarget` Oban job. Broadcasts `%TargetEvents.Armed{}`.
 
   No-op for already-active targets (returns the target as-is).
   """
@@ -219,7 +237,6 @@ defmodule MediaCentaur.Acquisition.Targets do
       target
       |> Ecto.Changeset.change(
         status: "seeking",
-        attempt_count: 0,
         acquired_at: nil,
         cancelled_at: nil,
         cancelled_reason: nil,

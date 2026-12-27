@@ -21,7 +21,8 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.FailTarget do
      `Policy.after_failure/2`'s verdict:
      * `:replace`: a new `seeking` target with its `Jobs.PursueTarget`
        (`Targets.seek_again/2`, ADR-077 rule 1) and a `target_changed` event.
-     * `:give_up`: the unit is exhausted (`Exhaust.exhaust_unit/3`).
+     * `:give_up`: the unit is exhausted (`Exhaust.exhaust_unit/3`), because
+       Prowlarr refused this release and the one before it.
      * `:wait`: nothing. The unit is waiting for a person's pick.
 
   Units that landed or moved to another release are not touched. After the
@@ -36,7 +37,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.FailTarget do
   alias MediaCentaur.Acquisition.Pursuits.Commands.{ClientCleanup, Exhaust, Runner}
   alias MediaCentaur.Acquisition.Pursuits.Events
   alias MediaCentaur.Acquisition.Pursuits.Events.{AutoCancelled, TargetChanged}
-  alias MediaCentaur.Acquisition.Pursuits.{Policy, Pursuit, Thresholds, Units}
+  alias MediaCentaur.Acquisition.Pursuits.{Policy, Pursuit, Units}
   alias MediaCentaur.Repo
 
   @type reason :: :download_failed | :zero_seeders | :grab_refused
@@ -88,12 +89,10 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.FailTarget do
   end
 
   defp move_on(pursuit, %Target{} = failed) do
-    thresholds = Thresholds.load()
-
     verdicts =
       failed.id
       |> Units.waiting_on()
-      |> Enum.group_by(&Policy.after_failure(&1, thresholds))
+      |> Enum.group_by(&Policy.after_failure(&1, Units.recent_outcomes(&1)))
 
     with {:ok, replacements} <- Targets.seek_again(pursuit, Map.get(verdicts, :replace, [])),
          :ok <- record_replacements(pursuit, replacements, failed.cancelled_at) do
@@ -119,7 +118,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.FailTarget do
 
   defp give_up(pursuit, units) do
     Enum.reduce_while(units, {:ok, pursuit}, fn unit, {:ok, pursuit} ->
-      case Exhaust.exhaust_unit(pursuit, unit, :max_attempts) do
+      case Exhaust.exhaust_unit(pursuit, unit, :grab_refused) do
         {:ok, refolded} -> {:cont, {:ok, refolded}}
         {:error, _reason} = error -> {:halt, error}
       end

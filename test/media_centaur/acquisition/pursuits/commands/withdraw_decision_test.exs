@@ -88,29 +88,25 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.WithdrawDecisionTest do
     for target <- targets, do: assert_enqueued(worker: PursueTarget, args: %{"target_id" => target.id})
   end
 
-  test "starts a search that had stopped to ask, from its first attempt" do
+  test "starts a search that had stopped to ask" do
     pursuit = season(1)
-
-    target =
-      target(pursuit, %{status: "seeking", attempt_count: 12, last_attempt_outcome: "pack_offered"})
-
+    target = target(pursuit, %{status: "seeking", last_attempt_outcome: "pack_offered"})
     ask(pursuit)
 
     assert {:ok, :search} = Acquisition.withdraw_decision(pursuit.id)
 
     assert_enqueued(worker: PursueTarget, args: %{"target_id" => target.id})
-    assert Repo.reload!(target).attempt_count == 0
+    assert Repo.reload!(target).last_attempt_outcome == nil
   end
 
-  test "a search between attempts carries on from the attempt it had reached" do
+  test "a search owed its run is left to it" do
     pursuit = season(1)
-    target = target(pursuit, %{status: "seeking", attempt_count: 3, last_attempt_outcome: "no_results"})
+    target(pursuit, %{status: "seeking", last_attempt_outcome: "prowlarr_error"})
     ask(pursuit)
 
     assert {:ok, :search} = Acquisition.withdraw_decision(pursuit.id)
 
     refute_enqueued(worker: PursueTarget)
-    assert Repo.reload!(target).attempt_count == 3
   end
 
   # A typed search asks whenever it finds anything: searching again would find
