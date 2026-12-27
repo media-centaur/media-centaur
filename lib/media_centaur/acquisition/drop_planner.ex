@@ -119,7 +119,6 @@ defmodule MediaCentaur.Acquisition.DropPlanner do
           %{
             season_number: want.season_number,
             episode_number: want.episode_number,
-            air_date: want.air_date,
             label: unit_label(want),
             position: index,
             min_quality: nil
@@ -131,10 +130,7 @@ defmodule MediaCentaur.Acquisition.DropPlanner do
                identity: Identity.for_item(item),
                tracking_item_id: item.id,
                approval_policy: approval_policy(),
-               criteria: %{"min_quality" => min_quality, "max_quality" => max_quality},
-               # The item's season sizes are the plan's fit denominator:
-               # without them one new episode could take a season pack.
-               span_sizes: item.season_sizes
+               criteria: %{"min_quality" => min_quality, "max_quality" => max_quality}
              },
              unit_specs
            ) do

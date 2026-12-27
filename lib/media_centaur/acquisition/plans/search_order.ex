@@ -17,10 +17,8 @@ defmodule MediaCentaur.Acquisition.Plans.SearchOrder do
   (`Planner`), never an assignment — though an episode-scoped single a
   wider term happens to return can still be assigned.
 
-  When fit cannot be judged — no span sizes, or no threshold, which is
-  every movie and a tracking-born plan whose item has no season sizes
-  yet — every scope fits and the order is widest first with no
-  fallback: the search as it was before this module.
+  A scope whose size is not known does not fit (`Fit`): it is searched
+  as a fallback and its packs are offers.
 
   Each step carries `terms/1`, a function of the current residual, so
   the runner spends only the terms the residual justifies; a step whose
@@ -31,6 +29,7 @@ defmodule MediaCentaur.Acquisition.Plans.SearchOrder do
   """
 
   alias MediaCentaur.Acquisition.Plans.{Fit, MatchCriteria, Plan, PlanUnit}
+  alias MediaCentaur.Acquisition.StoredFacts
   alias MediaCentaur.Search.{Criteria, ReleaseCoverage, SearchTerms}
 
   @type scope :: :series | :season | :episode
@@ -42,11 +41,11 @@ defmodule MediaCentaur.Acquisition.Plans.SearchOrder do
           terms: ([ReleaseCoverage.unit()] -> [SearchTerms.search_term()])
         }
 
-  @typedoc "The fit inputs: the plan's span sizes and the pack threshold as a fraction (nil = not judged)."
+  @typedoc "The fit inputs: the title's season sizes and the pack threshold as a fraction."
   # Open map: runners carry their quality bounds in the same map.
   @type prefs :: %{
-          optional(:span_sizes) => Fit.span_sizes(),
-          optional(:pack_min_fit) => number() | nil,
+          required(:span_sizes) => Fit.span_sizes(),
+          required(:pack_min_fit) => number(),
           optional(atom()) => term()
         }
 
@@ -63,8 +62,7 @@ defmodule MediaCentaur.Acquisition.Plans.SearchOrder do
   @spec steps(Plan.t(), [ReleaseCoverage.unit()], prefs()) :: [step()]
   def steps(%Plan{tmdb_type: "tv"} = plan, wanted, prefs) do
     criteria = MatchCriteria.from(plan)
-    threshold = Map.get(prefs, :pack_min_fit)
-    span_sizes = Map.get(prefs, :span_sizes, %{})
+    %{pack_min_fit: threshold, span_sizes: span_sizes} = prefs
 
     series_fits? = Fit.fits?(length(wanted), Fit.span_total(:series, span_sizes), threshold)
 
@@ -113,18 +111,18 @@ defmodule MediaCentaur.Acquisition.Plans.SearchOrder do
   end
 
   @doc """
-  The fit inputs a plan carries, read the one way every caller must
-  read them: span sizes from the plan, the threshold from the auto-grab
-  settings as a fraction — and no threshold at all when the plan
-  captured no span sizes (movies, and a tracking plan whose item has no
-  season sizes yet), which turns judging off.
+  The fit inputs for a plan, read the one way every caller must read
+  them: the title's season sizes from the TMDB store
+  (`StoredFacts.season_sizes/1`) and the threshold from the auto-grab
+  settings as a fraction. A film has no spans and nothing reads its.
   """
   @spec fit_prefs(Plan.t(), %{required(:pack_min_fit) => number(), optional(atom()) => term()}) ::
           prefs()
-  def fit_prefs(%Plan{} = plan, %{pack_min_fit: percent}) do
-    span_sizes = plan.span_sizes || %{}
-    %{span_sizes: span_sizes, pack_min_fit: if(span_sizes != %{}, do: percent / 100)}
-  end
+  def fit_prefs(%Plan{tmdb_type: "tv", tmdb_id: tmdb_id}, %{pack_min_fit: percent}),
+    do: %{span_sizes: StoredFacts.season_sizes(tmdb_id), pack_min_fit: percent / 100}
+
+  def fit_prefs(%Plan{tmdb_type: "movie"}, %{pack_min_fit: percent}),
+    do: %{span_sizes: %{}, pack_min_fit: percent / 100}
 
   defp series_step(_criteria, _kind, false), do: nil
 

@@ -53,10 +53,8 @@ defmodule MediaCentaur.ReleaseTracking.Item do
     # Read from the TMDB store on load (`ReleaseTracking.Titles.attach/1`),
     # never stored: the title's name, and how many episodes each season of
     # a tracked show has, keyed by season-number string (`%{"1" => 22}`,
-    # specials excluded) — the same shape as
-    # `Acquisition.Plans.Plan.span_sizes`, the drop planner's fit
-    # denominator. Everything else TMDB says about the title is read
-    # from the store by whoever needs it (ADR-071).
+    # specials excluded). Everything else TMDB says about the title is
+    # read from the store by whoever needs it (ADR-071).
     field :name, :string, virtual: true
     field :season_sizes, :map, virtual: true, default: %{}
 

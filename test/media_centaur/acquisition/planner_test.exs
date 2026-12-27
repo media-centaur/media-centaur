@@ -4,7 +4,15 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
   alias MediaCentaur.Acquisition.Planner
   alias MediaCentaur.Search.SearchResult
 
-  @prefs %{min_quality: "hd_1080p", max_quality: "uhd_4k"}
+  @bounds %{min_quality: "hd_1080p", max_quality: "uhd_4k"}
+
+  # The preferences for a want that is every aired episode of its
+  # seasons, so a pack of one of them fits. The fit tests size the
+  # seasons themselves (`fit_prefs/2`).
+  defp prefs(wanted, overrides \\ %{}) do
+    span_sizes = Enum.frequencies_by(wanted, fn {season, _episode} -> Integer.to_string(season) end)
+    Map.merge(%{pack_min_fit: 0.75, span_sizes: span_sizes}, Map.merge(@bounds, overrides))
+  end
 
   defp option(guid, scope, attrs \\ []) do
     %Planner.Option{
@@ -44,12 +52,12 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
         )
       ]
 
-      assert assigned_guid_for(Planner.solve(wanted, options, @prefs), {1, 1}) == "remux"
+      assert assigned_guid_for(Planner.solve(wanted, options, prefs(wanted)), {1, 1}) == "remux"
     end
 
     test "space preference — the bluray encode wins and remux drops to last resort" do
       wanted = [{1, 1}]
-      prefs = Map.put(@prefs, :size_preference, "space")
+      prefs = prefs(wanted, %{size_preference: "space"})
 
       options = [
         option("remux", {:episode, 1, 1},
@@ -64,7 +72,7 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
 
     test "space preference — a remux-only unit is still assigned, never unfound" do
       wanted = [{1, 1}]
-      prefs = Map.put(@prefs, :size_preference, "space")
+      prefs = prefs(wanted, %{size_preference: "space"})
 
       options = [
         option("remux", {:episode, 1, 1}, title: "Sample.Show.S01E01.BluRay.1080p.REMUX.VC-1")
@@ -89,7 +97,7 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
         )
       ]
 
-      assert assigned_guid_for(Planner.solve(wanted, options, @prefs), {1, 1}) == "encode-4k"
+      assert assigned_guid_for(Planner.solve(wanted, options, prefs(wanted)), {1, 1}) == "encode-4k"
     end
 
     test "seeders still break ties between equal sources" do
@@ -100,7 +108,7 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
         option("strong", {:episode, 1, 1}, title: "Sample.Show.S01E01.1080p.WEB-DL.B", seeders: 80)
       ]
 
-      assert assigned_guid_for(Planner.solve(wanted, options, @prefs), {1, 1}) == "strong"
+      assert assigned_guid_for(Planner.solve(wanted, options, prefs(wanted)), {1, 1}) == "strong"
     end
 
     test "consolidation — between same-breadth packs the better source wins its span" do
@@ -111,7 +119,7 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
         option("pack-remux", {:season, 1}, title: "Sample.Show.S01.BluRay.1080p.REMUX", seeders: 2)
       ]
 
-      solution = Planner.solve(wanted, options, @prefs)
+      solution = Planner.solve(wanted, options, prefs(wanted))
       assert assigned_guid_for(solution, {1, 1}) == "pack-remux"
       assert assigned_guid_for(solution, {1, 2}) == "pack-remux"
     end
@@ -126,7 +134,7 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
         option("e2", {:episode, 1, 2})
       ]
 
-      solution = Planner.solve(wanted, options, @prefs)
+      solution = Planner.solve(wanted, options, prefs(wanted))
 
       assert assigned_guid_for(solution, {1, 1}) == "e1"
       assert assigned_guid_for(solution, {1, 2}) == "e2"
@@ -141,7 +149,7 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
         option("strong", {:episode, 1, 1}, seeders: 80)
       ]
 
-      assert assigned_guid_for(Planner.solve(wanted, options, @prefs), {1, 1}) == "strong"
+      assert assigned_guid_for(Planner.solve(wanted, options, prefs(wanted)), {1, 1}) == "strong"
     end
 
     test "user preference — higher acceptable quality beats seeders" do
@@ -152,7 +160,7 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
         option("uhd", {:episode, 1, 1}, quality: :uhd_4k, seeders: 5)
       ]
 
-      assert assigned_guid_for(Planner.solve(wanted, options, @prefs), {1, 1}) == "uhd"
+      assert assigned_guid_for(Planner.solve(wanted, options, prefs(wanted)), {1, 1}) == "uhd"
     end
 
     test "unacceptable quality is never assigned" do
@@ -160,7 +168,7 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
 
       options = [option("low", {:episode, 1, 1}, quality: nil)]
 
-      solution = Planner.solve(wanted, options, @prefs)
+      solution = Planner.solve(wanted, options, prefs(wanted))
       assert solution.assignments == []
       assert solution.unfound == [{1, 1}]
     end
@@ -177,7 +185,7 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
         # No single for {1,3} — only the pack covers it.
       ]
 
-      solution = Planner.solve(wanted, options, @prefs)
+      solution = Planner.solve(wanted, options, prefs(wanted))
 
       assert [assignment] = solution.assignments
       assert assignment.result.guid == "pack"
@@ -199,7 +207,7 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
         option("e2-uhd", {:episode, 1, 2}, quality: :uhd_4k)
       ]
 
-      solution = Planner.solve(wanted, options, @prefs)
+      solution = Planner.solve(wanted, options, prefs(wanted))
 
       assert [assignment] = solution.assignments
       assert assignment.result.guid == "pack"
@@ -229,7 +237,7 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
         option("s3e4", {:episode, 3, 4}, quality: :hd_1080p, seeders: 531)
       ]
 
-      solution = Planner.solve(wanted, options, @prefs)
+      solution = Planner.solve(wanted, options, prefs(wanted))
 
       assert solution.unfound == []
       assert solution.assignments |> Enum.map(& &1.result.guid) |> Enum.sort() == ["s2-pack", "s3-pack"]
@@ -249,7 +257,7 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
         option("e2", {:episode, 1, 2}, quality: :hd_1080p, seeders: 50)
       ]
 
-      solution = Planner.solve(wanted, options, @prefs)
+      solution = Planner.solve(wanted, options, prefs(wanted))
 
       assert [assignment] = solution.assignments
       assert assignment.result.guid == "pack"
@@ -264,7 +272,7 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
         option("e2", {:episode, 1, 2})
       ]
 
-      solution = Planner.solve(wanted, options, @prefs)
+      solution = Planner.solve(wanted, options, prefs(wanted))
 
       assert assigned_guid_for(solution, {1, 1}) == "e1"
       assert assigned_guid_for(solution, {1, 2}) == "e2"
@@ -278,7 +286,7 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
         option("s2e1", {:episode, 2, 1})
       ]
 
-      solution = Planner.solve(wanted, options, @prefs)
+      solution = Planner.solve(wanted, options, prefs(wanted))
 
       assert assigned_guid_for(solution, {1, 2}) == "s1-pack"
       assert assigned_guid_for(solution, {2, 1}) == "s2e1"
@@ -296,7 +304,7 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
         option("s2-pack", {:season, 2}, quality: :hd_1080p)
       ]
 
-      solution = Planner.solve(wanted, options, @prefs)
+      solution = Planner.solve(wanted, options, prefs(wanted))
 
       assert [assignment] = solution.assignments
       assert assignment.result.guid == "series"
@@ -305,14 +313,12 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
   end
 
   describe "solve/3 — fit-aware pack gating" do
-    # Gating activates only when prefs carry both `pack_min_fit` and a
-    # non-empty `span_sizes` (the per-season aired-episode counts). The
-    # legacy tests above pass neither, so their broad-first consolidation
-    # is preserved; these tests opt in. `fit = wanted-in-span /
-    # span-total`; a pack only consolidates/assigns when fit ≥ threshold.
+    # `fit = wanted-in-span / span-total`, from the per-season
+    # aired-episode counts; a pack only consolidates/assigns when
+    # fit ≥ threshold.
 
     defp fit_prefs(span_sizes, threshold \\ 0.75) do
-      Map.merge(@prefs, %{pack_min_fit: threshold, span_sizes: span_sizes})
+      Map.merge(@bounds, %{pack_min_fit: threshold, span_sizes: span_sizes})
     end
 
     test "one wanted episode of a large season prefers the single, never the series pack" do
@@ -416,15 +422,14 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
       assert assignment.result.guid == "tight"
     end
 
-    test "gating off (no span_sizes) keeps legacy broad-first consolidation" do
+    test "a pack of a season whose size is not known is offered, never taken" do
       wanted = [{1, 1}, {1, 2}, {1, 3}]
       options = [option("s1-pack", {:season, 1}, quality: :hd_1080p)]
 
-      # pack_min_fit set but span_sizes empty → cannot judge fit → legacy.
-      solution = Planner.solve(wanted, options, Map.put(@prefs, :pack_min_fit, 0.75))
+      solution = Planner.solve(wanted, options, fit_prefs(%{}))
 
-      assert [assignment] = solution.assignments
-      assert assignment.result.guid == "s1-pack"
+      assert solution.assignments == []
+      assert Enum.all?(wanted, &(solution.offers[&1].result.guid == "s1-pack"))
     end
   end
 
@@ -436,18 +441,21 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
     # is the unguarded behaviour every other test relies on.
 
     test "a season pack does not claim a unit excluded from its coverable set" do
-      wanted = [{1, 1}, {1, 2}, {1, 3}]
+      wanted = [{1, 1}, {1, 2}, {1, 3}, {1, 4}]
 
       # The pack's scope is the whole season, but it physically contains
-      # only E1–E2 (E3 aired after it was published).
-      options = [option("s1-pack", {:season, 1}, coverable: MapSet.new([{1, 1}, {1, 2}]))]
+      # only E1–E3 (E4 aired after it was published): three of the four
+      # aired episodes, which still fits.
+      options = [
+        option("s1-pack", {:season, 1}, coverable: MapSet.new([{1, 1}, {1, 2}, {1, 3}]))
+      ]
 
-      solution = Planner.solve(wanted, options, @prefs)
+      solution = Planner.solve(wanted, options, prefs(wanted))
 
       assert [assignment] = solution.assignments
       assert assignment.result.guid == "s1-pack"
-      assert Enum.sort(assignment.units) == [{1, 1}, {1, 2}]
-      assert solution.unfound == [{1, 3}]
+      assert Enum.sort(assignment.units) == [{1, 1}, {1, 2}, {1, 3}]
+      assert solution.unfound == [{1, 4}]
     end
 
     test "a trimmed unit is unfound, not falsely satisfied, even with no other option" do
@@ -456,7 +464,7 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
       # The only candidate cannot physically contain the wanted unit.
       options = [option("early-pack", {:season, 1}, coverable: MapSet.new([]))]
 
-      solution = Planner.solve(wanted, options, @prefs)
+      solution = Planner.solve(wanted, options, prefs(wanted))
 
       assert solution.assignments == []
       assert solution.unfound == [{1, 1}]
@@ -496,7 +504,7 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
       wanted = [{1, 1}, {1, 2}]
       options = [option("s1-pack", {:season, 1})]
 
-      solution = Planner.solve(wanted, options, @prefs)
+      solution = Planner.solve(wanted, options, prefs(wanted))
 
       assert [assignment] = solution.assignments
       assert Enum.sort(assignment.units) == [{1, 1}, {1, 2}]
@@ -515,7 +523,7 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
       # would consolidate and auto-grab both units.
       options = [option("cour2", {:episodes, 1, 29, 30}, offer_only: true)]
 
-      solution = Planner.solve(wanted, options, @prefs)
+      solution = Planner.solve(wanted, options, prefs(wanted))
 
       assert solution.assignments == []
       assert Enum.sort(solution.unfound) == [{1, 29}, {1, 30}]
@@ -531,7 +539,7 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
         option("e29", {:episode, 1, 29}, seeders: 5)
       ]
 
-      solution = Planner.solve(wanted, options, @prefs)
+      solution = Planner.solve(wanted, options, prefs(wanted))
 
       assert assigned_guid_for(solution, {1, 29}) == "e29"
       assert solution.unfound == []
@@ -549,7 +557,7 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
         option("sd-e2", {:episode, 1, 2}, quality: nil)
       ]
 
-      solution = Planner.solve(wanted, options, %{min_quality: "hd_1080p", max_quality: "uhd_4k"})
+      solution = Planner.solve(wanted, options, prefs(wanted))
 
       # {1, 2} is assigned, so it never carries a count; {1, 3} has no
       # coverage at all — a bare unfound stores nothing.
@@ -563,7 +571,7 @@ defmodule MediaCentaur.Acquisition.PlannerTest do
         option("sd-pack", {:season, 1}, quality: nil, coverable: MapSet.new([{1, 1}]))
       ]
 
-      solution = Planner.solve(wanted, options, %{min_quality: "hd_1080p", max_quality: "uhd_4k"})
+      solution = Planner.solve(wanted, options, prefs(wanted))
 
       assert solution.below_floor == %{{1, 1} => 1}
     end

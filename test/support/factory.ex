@@ -1170,6 +1170,100 @@ defmodule MediaCentaur.TestFactory do
     record
   end
 
+  @doc """
+  Records a series and its seasons through the store, as first contact
+  would. `seasons` maps a season number to its episode count, or to its
+  episode payloads when a test sets the air dates. Counted episodes
+  aired a year ago, one day apart. `title:` overrides the show payload.
+  """
+  def create_stored_series(tmdb_id, seasons, opts \\ []) when is_map(seasons) do
+    tmdb_id = if is_binary(tmdb_id), do: String.to_integer(tmdb_id), else: tmdb_id
+
+    episodes_by_season =
+      Map.new(seasons, fn {season, episodes} -> {season, stored_episodes(episodes)} end)
+
+    create_title_record(%{
+      tmdb_id: tmdb_id,
+      media_type: :tv_series,
+      payload:
+        TmdbStubs.tv_detail(
+          Map.merge(
+            %{
+              "id" => tmdb_id,
+              "number_of_seasons" => map_size(seasons),
+              "seasons" =>
+                for {season, episodes} <- Enum.sort(episodes_by_season) do
+                  %{"season_number" => season, "episode_count" => length(episodes)}
+                end
+            },
+            Keyword.get(opts, :title, %{})
+          )
+        )
+    })
+
+    create_stored_seasons(tmdb_id, episodes_by_season)
+  end
+
+  @doc """
+  Records seasons of an already stored series: `seasons` as for
+  `create_stored_series/3`.
+  """
+  def create_stored_seasons(tmdb_id, seasons) when is_map(seasons) do
+    for {season, episodes} <- Enum.sort(seasons) do
+      create_season_record(%{
+        tmdb_id: tmdb_id,
+        season_number: season,
+        payload:
+          TmdbStubs.season_detail(%{
+            "season_number" => season,
+            "episodes" => stored_episodes(episodes)
+          })
+      })
+    end
+
+    :ok
+  end
+
+  defp stored_episodes(episodes) when is_list(episodes), do: episodes
+
+  defp stored_episodes(size) when is_integer(size) do
+    first_air = Date.add(Date.utc_today(), -365)
+
+    for episode <- 1..size//1 do
+      %{
+        "episode_number" => episode,
+        "name" => "Episode #{episode}",
+        "air_date" => first_air |> Date.add(episode) |> Date.to_iso8601()
+      }
+    end
+  end
+
+  @doc """
+  Records a hand-built `Targeting.Selection` in the store and returns
+  it. A real selection is read from the store, so a plan made from one
+  always has its title's facts there.
+  """
+  def store_selection(%MediaCentaur.Acquisition.Targeting.Selection{} = selection) do
+    today = Date.utc_today()
+
+    seasons =
+      Map.new(selection.seasons, fn season ->
+        {season.season_number,
+         for episode <- season.episodes do
+           air_date = episode.air_date || Date.add(today, if(episode.aired?, do: -365, else: 365))
+
+           %{
+             "episode_number" => episode.episode_number,
+             "name" => episode.label,
+             "air_date" => Date.to_iso8601(air_date)
+           }
+         end}
+      end)
+
+    :ok = create_stored_series(selection.tmdb_id, seasons, title: %{"name" => selection.title})
+    selection
+  end
+
   defp default_title_payload(:movie, tmdb_id) do
     recent = Date.utc_today() |> Date.add(-30) |> Date.to_iso8601()
     TmdbStubs.movie_detail(%{"id" => tmdb_id, "release_date" => recent})

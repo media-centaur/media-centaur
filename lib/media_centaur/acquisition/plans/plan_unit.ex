@@ -37,7 +37,6 @@ defmodule MediaCentaur.Acquisition.Plans.PlanUnit do
     # against a candidate's publish date at solve time (the runner
     # reloads units from the DB). Nil for movie units and legacy rows —
     # the guard no-ops on missing data.
-    field :air_date, :date
     field :label, :string
     field :position, :integer, default: 0
     field :status, :string, default: "pending"
@@ -88,7 +87,6 @@ defmodule MediaCentaur.Acquisition.Plans.PlanUnit do
       :plan_id,
       :season_number,
       :episode_number,
-      :air_date,
       :label,
       :position,
       :min_quality,

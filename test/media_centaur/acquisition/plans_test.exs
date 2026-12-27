@@ -36,7 +36,7 @@ defmodule MediaCentaur.Acquisition.PlansTest do
   end
 
   defp selection do
-    %Targeting.Selection{
+    store_selection(%Targeting.Selection{
       tmdb_id: "246810",
       imdb_id: "tt0903747",
       tvdb_id: "81189",
@@ -70,7 +70,7 @@ defmodule MediaCentaur.Acquisition.PlansTest do
           ]
         }
       ]
-    }
+    })
   end
 
   defp release(title, guid, attrs) do

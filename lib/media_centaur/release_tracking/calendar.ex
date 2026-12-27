@@ -22,11 +22,10 @@ defmodule MediaCentaur.ReleaseTracking.Calendar do
       carrying the film's own id as the part.
     * `season_sizes/3` — how many episodes each season has, keyed by
       season-number string, specials excluded: a stored season is sized
-      by the episodes that aired on or before `today` (the count
-      `Targeting.aired_counts/1` produces), any other by the show's
-      `episode_count`, exact for a finished season. The drop planner
-      hands this to every plan as its `span_sizes`, the fit denominator
-      (`Acquisition.Plans.Fit`).
+      by the episodes that aired on or before `today`, any other by
+      the show's `episode_count`, exact for a finished season, and 0
+      when TMDB gives no count. Also the fit denominator of a download
+      plan (`Acquisition.StoredFacts.season_sizes/1`).
     * `seasons_wanted/2` — which seasons the calendar needs stored: the
       have-point's season (at least the first) and the season the next
       episode airs in when that is later. Nothing between the two: a
@@ -125,8 +124,7 @@ defmodule MediaCentaur.ReleaseTracking.Calendar do
     end)
   end
 
-  # Specials (season 0) are extras, not coverage units — the exclusion
-  # `Targeting.aired_counts/1` makes too.
+  # Specials (season 0) are extras, not coverage units.
   @spec season_sizes(map(), [map()], Date.t()) :: %{String.t() => non_neg_integer()}
   def season_sizes(title_payload, season_payloads, %Date{} = today) do
     stored = Map.new(season_payloads, &{&1["season_number"], &1})

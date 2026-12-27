@@ -250,7 +250,7 @@ defmodule MediaCentaur.Acquisition.Plans.AlternativesGapEvidenceTest do
   end
 
   defp selection do
-    %Targeting.Selection{
+    store_selection(%Targeting.Selection{
       tmdb_id: "246810",
       title: "Sample Show",
       tracked?: false,
@@ -269,6 +269,6 @@ defmodule MediaCentaur.Acquisition.Plans.AlternativesGapEvidenceTest do
             end
         }
       ]
-    }
+    })
   end
 end
