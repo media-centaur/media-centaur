@@ -254,6 +254,9 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatus do
   defp gave_up_sentence("grab_refused", _tried),
     do: "Prowlarr refused the last two releases, so the indexer may be limiting grabs."
 
+  defp gave_up_sentence("never_taken", _tried),
+    do: "Your download client did not take the last two releases."
+
   defp gave_up_sentence(_earlier_limit, tried), do: "Gave up after #{releases(tried)}."
 
   defp tried(nil), do: 0
@@ -437,10 +440,10 @@ defmodule MediaCentaur.Acquisition.ViewModels.PursuitStatus do
     {
       %CurrentAction{
         verb: "Not at your client",
-        description: "Prowlarr accepted the grab but the download never started.",
+        description: "Your download client never took it.",
         severity: :warning
       },
-      %NextStep{description: "Pick a different release."},
+      %NextStep{description: "A different release will be tried automatically."},
       [:cancel, :request_decision]
     }
   end

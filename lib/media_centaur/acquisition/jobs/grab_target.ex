@@ -17,13 +17,18 @@ defmodule MediaCentaur.Acquisition.Jobs.GrabTarget do
       at the probe cadence.
     * **Accepted** — the infohash is resolved and the target moves to
       `acquired`.
+    * **Prowlarr no longer holds the release in its cache** (it restarted
+      since the search) — an outage, not a bad release. Every other release
+      the corpus knows is in the same state, so the corpus's freshness ends
+      (`Corpus.expire_freshness!/0`); the searches that hold this release
+      run live (`Corpus.search_again/1`), which puts it back in Prowlarr's
+      cache; and the grab is made once more. Nothing is recorded against
+      the release. If a search cannot run, the grab waits at the probe
+      cadence. If Prowlarr still does not hold it afterwards, the indexer
+      no longer has it, and that is a refusal.
     * **Refused** — the release is the problem: the target fails
       (`Pursuits.Commands.FailTarget`, `:grab_refused`), and each unit it
-      covered moves on to another release or gives up. When the refusal is
-      Prowlarr no longer holding the release in its cache, every other
-      release the corpus knows is in the same state, so the corpus's
-      freshness ends first (`Corpus.expire_freshness!/0`) and the
-      replacement search is live.
+      covered moves on to another release or gives up.
 
   A crash after Prowlarr accepted the grab and before the target is
   written re-grabs on retry. The grab is at-least-once; nothing here
@@ -74,23 +79,29 @@ defmodule MediaCentaur.Acquisition.Jobs.GrabTarget do
   defp handoff_down?(%SearchResult{}), do: false
 
   defp hand_off(target, release) do
-    case Prowlarr.grab(release) do
-      :ok ->
-        land(target, release)
-
-      {:error, reason} ->
-        case Prowlarr.grab_failure(reason) do
-          :outage ->
-            hold(target)
-
-          :release_not_cached ->
-            Corpus.expire_freshness!()
-            refuse(target)
-
-          :refused ->
-            refuse(target)
-        end
+    case grab_outcome(release) do
+      :ok -> land(target, release)
+      :outage -> hold(target)
+      :release_not_cached -> search_and_grab_once_more(target, release)
+      :refused -> refuse(target)
     end
+  end
+
+  defp search_and_grab_once_more(target, release) do
+    Corpus.expire_freshness!()
+
+    with :ok <- Corpus.search_again(release.guid),
+         :ok <- grab_outcome(release) do
+      land(target, release)
+    else
+      {:error, _search_failed} -> {:snooze, ProbeJob.cadence_seconds()}
+      :outage -> hold(target)
+      _still_not_held_or_refused -> refuse(target)
+    end
+  end
+
+  defp grab_outcome(release) do
+    with {:error, reason} <- Prowlarr.grab(release), do: Prowlarr.grab_failure(reason)
   end
 
   defp hold(target) do

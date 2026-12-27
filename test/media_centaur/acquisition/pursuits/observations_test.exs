@@ -205,6 +205,69 @@ defmodule MediaCentaur.Acquisition.Pursuits.ObservationsTest do
     end
   end
 
+  describe "observe!/4 — a hand-off the client never took" do
+    # The hand-off window is 30 minutes (`Thresholds`).
+    defp handed_off(minutes_ago, attrs \\ %{}) do
+      pursuit_with_target(Map.merge(%{acquired_at: DateTime.add(@now, -minutes_ago, :minute)}, attrs))
+    end
+
+    defp stranger, do: queue_item(%{id: "other", title: "Unrelated.Thing.2020-XYZ"})
+
+    # Regression: a grab the client could not save (its disk was full) read
+    # "the download never started" and stayed active with nothing to end it.
+    test "is stamped once the window has passed and the client answers without it, and owes the pass" do
+      {pursuit, target} = handed_off(31)
+
+      observed = Observations.observe!(pursuit, target, [stranger()], @now)
+
+      assert observed.handoff_missed_at == @now
+      assert_enqueued(worker: Watcher, args: %{"pursuit_id" => pursuit.id})
+    end
+
+    test "an answering client with an empty queue counts" do
+      {pursuit, target} = handed_off(31)
+
+      assert Observations.observe!(pursuit, target, [], @now).handoff_missed_at == @now
+    end
+
+    test "is stamped once, however many snapshots lack it" do
+      {pursuit, target} = handed_off(31)
+
+      observed = Observations.observe!(pursuit, target, [], @now)
+      again = Observations.observe!(pursuit, observed, [], DateTime.add(@now, 30, :second))
+
+      assert again.handoff_missed_at == @now
+      assert [_one] = all_enqueued(worker: Watcher)
+    end
+
+    test "within the window the client is given time" do
+      {pursuit, target} = handed_off(29)
+
+      assert Observations.observe!(pursuit, target, [stranger()], @now).handoff_missed_at == nil
+      refute_enqueued(worker: Watcher)
+    end
+
+    test "an unreachable client says nothing, however long ago the hand-off" do
+      {pursuit, target} = handed_off(600)
+
+      assert Observations.observe!(pursuit, target, :unknown, @now).handoff_missed_at == nil
+      refute_enqueued(worker: Watcher)
+    end
+
+    test "a download the client showed before is not accused when it leaves the queue" do
+      {pursuit, target} = handed_off(600, %{first_seen_in_queue_at: DateTime.add(@now, -500, :minute)})
+
+      assert Observations.observe!(pursuit, target, [], @now).handoff_missed_at == nil
+      refute_enqueued(worker: Watcher)
+    end
+
+    test "a release whose grab has not been made is not accused" do
+      {pursuit, target} = handed_off(600, %{status: "grabbing"})
+
+      assert Observations.observe!(pursuit, target, [], @now).handoff_missed_at == nil
+    end
+  end
+
   describe "observe!/4 — the first-sighting stamp" do
     test "a target seen at the client is stamped, and the stamp is write-once" do
       {pursuit, target} = pursuit_with_target()

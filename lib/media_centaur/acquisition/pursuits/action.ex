@@ -26,6 +26,6 @@ defmodule MediaCentaur.Acquisition.Pursuits.Action do
 
   @type t ::
           :no_action
-          | {:fail_target, :download_failed | :zero_seeders}
+          | {:fail_target, :download_failed | :never_taken | :zero_seeders}
           | {:request_decision, prompt :: String.t()}
 end

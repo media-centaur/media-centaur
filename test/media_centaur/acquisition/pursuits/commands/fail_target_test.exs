@@ -146,6 +146,36 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.FailTargetTest do
     end
   end
 
+  describe "a release the download client never took" do
+    test "fails with that reason and is replaced" do
+      {pursuit, target} = acquired(%{tried_release_guids: ["a", "dead-release"]})
+
+      assert {:ok, %Pursuit{state: "active"}} = fail(target, :never_taken)
+
+      assert Repo.reload!(target).cancelled_reason == "never_taken"
+      assert [_search] = enqueued_searches()
+      assert Units.single!(pursuit.id).state == "active"
+    end
+
+    test "ends the unit when the hand-off before it failed too, with this release's reason" do
+      {pursuit, target} = acquired(%{tried_release_guids: ["refused-first", "dead-release"]})
+
+      create_covering_target(pursuit, [Units.single!(pursuit.id)], %{
+        status: "failed",
+        cancelled_reason: "grab_refused",
+        prowlarr_guid: "refused-first"
+      })
+
+      force_attrs(Units.single!(pursuit.id), %{current_target_id: target.id})
+
+      assert {:ok, %Pursuit{state: "exhausted"}} = fail(target, :never_taken)
+
+      assert enqueued_searches() == []
+      assert [event] = events(pursuit, "pursuit_exhausted")
+      assert event.payload["reason"] == "never_taken"
+    end
+  end
+
   describe "a release Prowlarr refused" do
     defp refused_before(pursuit) do
       create_covering_target(pursuit, [Units.single!(pursuit.id)], %{

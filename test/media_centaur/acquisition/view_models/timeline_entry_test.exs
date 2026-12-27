@@ -154,6 +154,16 @@ defmodule MediaCentaur.Acquisition.ViewModels.TimelineEntryTest do
                )
     end
 
+    test "auto_cancelled for a grab the client never took says so" do
+      assert %TimelineEntry{summary: "Release abandoned — your download client never took it"} =
+               from_event(event(kind: "auto_cancelled", payload: %{"reason" => "never_taken"}))
+    end
+
+    test "a unit that gave up on failed hand-offs says which" do
+      assert %TimelineEntry{summary: "Gave up — your download client did not take two releases in a row"} =
+               from_event(event(kind: "pursuit_exhausted", payload: %{"reason" => "never_taken"}))
+    end
+
     test "auto_cancelled without a reason stays generic" do
       assert %TimelineEntry{summary: "Release abandoned"} =
                from_event(event(kind: "auto_cancelled", payload: %{}))

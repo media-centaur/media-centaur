@@ -4,10 +4,11 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.FailTarget do
   units still waiting on it what comes next.
 
   A target is one grab of one release, so a release fails once however many
-  units it covers. Three facts bring a target here: the client declared the
+  units it covers. Four facts bring a target here: the client declared the
   download failed or its file list shows no usable video
   (`:download_failed`), it has had no seeders for the whole window
-  (`:zero_seeders`), or Prowlarr refused the release (`:grab_refused`).
+  (`:zero_seeders`), Prowlarr refused the release (`:grab_refused`), or
+  the download client never took it (`:never_taken`).
   A stalled download is a matter of taste and goes to `RequestDecision`.
 
   ## Side effects
@@ -21,8 +22,9 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.FailTarget do
      `Policy.after_failure/2`'s verdict:
      * `:replace`: a new `seeking` target with its `Jobs.PursueTarget`
        (`Targets.seek_again/2`, ADR-077 rule 1) and a `target_changed` event.
-     * `:give_up`: the unit is exhausted (`Exhaust.exhaust_unit/3`), because
-       Prowlarr refused this release and the one before it.
+     * `:give_up`: the unit is exhausted (`Exhaust.exhaust_unit/3`) with
+       this release's reason, because its hand-off and the one before it
+       failed.
      * `:wait`: nothing. The unit is waiting for a person's pick.
 
   Units that landed or moved to another release are not touched. After the
@@ -40,7 +42,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.FailTarget do
   alias MediaCentaur.Acquisition.Pursuits.{Policy, Pursuit, Units}
   alias MediaCentaur.Repo
 
-  @type reason :: :download_failed | :zero_seeders | :grab_refused
+  @type reason :: :download_failed | :zero_seeders | :grab_refused | :never_taken
 
   @spec execute(%{target_id: Ecto.UUID.t(), reason: reason()}) ::
           {:ok, Pursuit.t()} | {:error, :not_found | :not_eligible | Ecto.Changeset.t()}
@@ -60,7 +62,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.FailTarget do
              {:ok, failed} <-
                Repo.update(Target.failed_changeset(target, CancelReasons.for_failure(reason))),
              {:ok, _event} <- record_failure(pursuit, failed),
-             {:ok, moved_on} <- move_on(pursuit, failed) do
+             {:ok, moved_on} <- move_on(pursuit, failed, reason) do
           {:ok, {moved_on, failed}}
         end
       end)
@@ -88,7 +90,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.FailTarget do
     })
   end
 
-  defp move_on(pursuit, %Target{} = failed) do
+  defp move_on(pursuit, %Target{} = failed, reason) do
     verdicts =
       failed.id
       |> Units.waiting_on()
@@ -96,7 +98,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.FailTarget do
 
     with {:ok, replacements} <- Targets.seek_again(pursuit, Map.get(verdicts, :replace, [])),
          :ok <- record_replacements(pursuit, replacements, failed.cancelled_at) do
-      give_up(pursuit, Map.get(verdicts, :give_up, []))
+      give_up(pursuit, Map.get(verdicts, :give_up, []), reason)
     end
   end
 
@@ -116,9 +118,9 @@ defmodule MediaCentaur.Acquisition.Pursuits.Commands.FailTarget do
     end)
   end
 
-  defp give_up(pursuit, units) do
+  defp give_up(pursuit, units, reason) do
     Enum.reduce_while(units, {:ok, pursuit}, fn unit, {:ok, pursuit} ->
-      case Exhaust.exhaust_unit(pursuit, unit, :grab_refused) do
+      case Exhaust.exhaust_unit(pursuit, unit, reason) do
         {:ok, refolded} -> {:cont, {:ok, refolded}}
         {:error, _reason} = error -> {:halt, error}
       end
