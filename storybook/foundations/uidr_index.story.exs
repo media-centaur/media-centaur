@@ -7,8 +7,8 @@ defmodule MediaCentaurWeb.Storybook.Foundations.UidrIndex do
   foundation page or shows "no story yet" with the phase note from
   `docs/storybook.md`.
 
-  Source of truth for rule text is the matching ADR under
-  `decisions/user-interface/`; the `.claude/skills/user-interface/SKILL.md`
+  Source of truth for rule text is the matching record in
+  `decisions/`, named `*-uidr-NNN-*`; the `.claude/skills/user-interface/SKILL.md`
   recipe table is the day-to-day reference. This page is the visual jump
   point — keep prose in the skill / ADR, links here.
   """
@@ -76,7 +76,7 @@ defmodule MediaCentaurWeb.Storybook.Foundations.UidrIndex do
           Numbered design rules that govern the look and feel of the app.
           Each rule links to the storybook component that implements it
           (when one exists). Source of truth for rule text is the matching
-          ADR under <code class="psb:text-xs">decisions/user-interface/</code>;
+          record in <code class="psb:text-xs">decisions/</code>;
           this page is the visual jump point — start here when designing or
           reviewing a new surface.
         </p>
@@ -91,9 +91,9 @@ defmodule MediaCentaurWeb.Storybook.Foundations.UidrIndex do
 
       <footer class="psb:text-xs psb:text-slate-500 psb:pt-4 psb:border-t psb:border-slate-200">
         <p>
-          New rule? Add an ADR under <code class="psb:text-xs">decisions/user-interface/</code>
-          following the <code class="psb:text-xs">YYYY-MM-DD-NNN-short-title.md</code>
-          convention, then append the rule to the <code class="psb:text-xs">@rules</code>
+          New rule? Record a decision in <code class="psb:text-xs">decisions/</code>,
+          named <code class="psb:text-xs">YYYY-MM-DD-words.md</code>,
+          then append the rule to the <code class="psb:text-xs">@rules</code>
           list in this story. Story links should target an existing component
           story — drop to a foundation page or leave <code class="psb:text-xs">nil</code>
           (with a note) only while the component story is pending.

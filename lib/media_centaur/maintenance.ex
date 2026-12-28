@@ -19,7 +19,7 @@ defmodule MediaCentaur.Maintenance do
   image files on disk, the image queue), which is why it is owned here
   rather than in `Settings` — shared key/value infrastructure with no
   domain logic, see
-  [ADR-029](../decisions/architecture/2026-03-26-029-data-decoupling.md).
+  [ADR-029](../decisions/2026-03-26-adr-029-data-decoupling.md).
   The unattended versions of the backfills run from
   `MediaCentaur.BootHeal`.
   """
@@ -213,7 +213,7 @@ defmodule MediaCentaur.Maintenance do
   @doc """
   Re-derives every extra's display name from its file path. Network-free and
   idempotent — heals records left wrong by an earlier parser-rule bug without a
-  hand-written backfill ([ADR-057](../decisions/architecture/2026-06-14-057-derived-data-is-recomputable.md)).
+  hand-written backfill ([ADR-057](../decisions/2026-06-14-adr-057-derived-data-is-recomputable.md)).
   Delegates to `MediaCentaur.Pipeline.ExtraRederive.rederive_all/0`.
   """
   @spec rederive_extra_names() ::

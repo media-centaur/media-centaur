@@ -52,7 +52,7 @@ That single decision is why destructive-looking maintenance is safe, and why the
 self-heals. A parser bug that mis-named 200 extras isn't a crisis and doesn't need hand-edited
 SQL — once the rule is fixed, the names re-derive (on the next scan, or via a maintenance
 button). Clearing the database and re-scanning rebuilds everything from the files themselves.
-See [ADR-057](https://github.com/media-centaur/media-centaur/blob/main/decisions/architecture/2026-06-14-057-derived-data-is-recomputable.md).
+See [ADR-057](https://github.com/media-centaur/media-centaur/blob/main/decisions/2026-06-14-adr-057-derived-data-is-recomputable.md).
 
 > [!TIP]
 > This is the mental shortcut for most "that looks wrong" moments: ask whether the value is

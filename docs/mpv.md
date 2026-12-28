@@ -13,7 +13,7 @@ End-user content lives on the wiki:
 The remainder of this file documents how the app launches mpv, the bundled
 Lua package that gives it couch behaviour, and the example config kept in
 the sibling `contrib` repo. Decision record:
-[ADR-072](../decisions/architecture/2026-09-25-072-bundled-mpv-scripts.md).
+[ADR-072](../decisions/2026-09-25-adr-072-bundled-mpv-scripts.md).
 Design and verification transcript:
 `docs/superpowers/specs/2026-09-25-bundled-mpv-scripts-design.md` (`2026-09-25-bundled-mpv-scripts-design.md`, a local planning document, not in the repository).
 

@@ -5,7 +5,7 @@ defmodule MediaCentaurWeb.SensitiveParamsFilterTest do
   load-bearing security guarantee — adding a new sensitive key without
   updating this list silently leaks it on next form submission.
 
-  See decisions/architecture/ for the sensitive-information policy.
+  See decisions/ for the sensitive-information policy.
   """
 
   use MediaCentaur.Case, async: true

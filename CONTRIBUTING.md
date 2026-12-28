@@ -47,7 +47,7 @@ bun test assets/js/input/
 - [`AGENTS.md`](AGENTS.md) — Elixir/Phoenix/LiveView/Ecto conventions specific to this codebase.
 - [`CLAUDE.md`](CLAUDE.md) — high-level orientation: skills routing, build/release workflow, doc surfaces.
 - [`docs/`](docs/) — architecture, pipeline, library, watcher, TMDB, playback, input system.
-- [`decisions/`](decisions/) — MADR-format architecture decision records.
+- [`decisions/`](decisions/) — one file per decision, and [`rules/`](rules/) — one file per rule that holds now (`CLAUDE.md` § Decisions and Rules).
 - [`.claude/skills/`](.claude/skills/) — task-specific skills for AI-assisted development.
 
 These files target people (or agents) working *on* the codebase. Users only need the README.

@@ -18,7 +18,7 @@ defmodule MediaCentaur.Repo.Migrations.DropGrabFutureAndWantProvenance do
   came from goes. Down re-adds both columns at their defaults, so a former
   gap want reads as `calendar` after a rollback.
 
-  [ADR-066]: `decisions/architecture/2026-09-07-066-one-ladder-per-title.md`
+  [ADR-066]: `decisions/2026-09-07-adr-066-one-ladder-per-title.md`
   """
 
   use Ecto.Migration

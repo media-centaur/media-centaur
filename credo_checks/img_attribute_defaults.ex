@@ -40,7 +40,7 @@ defmodule MediaCentaur.Credo.Checks.ImgAttributeDefaults do
       a one-line comment explaining why this surface is genuinely
       reveal-bounded rather than in the page flow.
 
-      Source: UIDR-012 (`decisions/user-interface/2026-05-20-012-desktop-app-rendering-defaults.md`).
+      Source: UIDR-012 (`decisions/2026-05-20-uidr-012-desktop-app-rendering-defaults.md`).
       """
     ]
 

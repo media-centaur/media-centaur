@@ -4,7 +4,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.UnitOrder do
   season/episode order.
 
   A pursuit's units carry `season_number`/`episode_number`
-  ([ADR-055](../../../../decisions/architecture/2026-06-09-055-composite-pursuits.md)),
+  ([ADR-055](../../../../decisions/2026-06-09-adr-055-composite-pursuits.md)),
   but are otherwise created in insertion order (brace-expansion / pick
   order). Because unit queries and the residual-driven search
   (`Acquisition.Choosing`) walk units by `position`, deriving `position` from

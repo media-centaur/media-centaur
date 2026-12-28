@@ -1,7 +1,7 @@
 # Profiling
 
 Automated profile runs for the in-memory projection layer
-([ADR-041](../../decisions/architecture/2026-05-10-041-in-memory-projection-architecture.md)).
+([ADR-041](../../decisions/2026-05-10-adr-041-in-memory-projection-architecture.md)).
 Each run benchmarks the projections against the DB fallback,
 times every top-level LiveView mount, and snapshots ETS memory.
 
@@ -97,7 +97,7 @@ hardware before reading too much into deltas.
 
 ## Pointers
 
-* [ADR-041 — In-memory projection architecture](../../decisions/architecture/2026-05-10-041-in-memory-projection-architecture.md)
+* [ADR-041 — In-memory projection architecture](../../decisions/2026-05-10-adr-041-in-memory-projection-architecture.md)
 * `lib/media_centaur/profile/` — Suite, Bench, Mounts, Diff, RunData
 * `lib/mix/tasks/profile.ex` — orchestration, terminal summary,
   `--rebaseline` flow

@@ -14,7 +14,7 @@ defmodule MediaCentaur.Repo.DataMigrations.QualityPolicyLosesFloorAndPatience do
   Raw SQL, snapshot-style: no live schema aliases. Idempotent — a second
   run finds nothing to delete or strip.
 
-  [UIDR-041]: `decisions/user-interface/2026-09-13-041-settings-cards-are-readouts-with-actions.md`
+  [UIDR-041]: `decisions/2026-09-13-uidr-041-settings-cards-are-readouts-with-actions.md`
   """
   use Ecto.Migration
 

@@ -34,7 +34,7 @@ torrent slot, `usenet_download_client_*` the usenet slot.
 
 **The stack writes a file; Media Centaur reads it and a person accepts.**
 Media Centaur exposes no setup API and never runs docker
-([ADR-052](../decisions/architecture/2026-05-31-052-download-stack-control-plane.md),
+([ADR-052](../decisions/2026-05-31-adr-052-download-stack-control-plane.md),
 amended 2026-11-19).
 
 1. **Stack side** — on every `./setup` run (install, a changed answer,
@@ -65,7 +65,7 @@ Rules the code holds:
 * Accept applies the file only while it still holds the values the card
   showed.
 * There is no endpoint for wiring. Loopback is not a trusted address
-  ([ADR-085](../decisions/architecture/2026-11-09-085-the-local-api-is-admitted-by-its-key.md)),
+  ([ADR-085](../decisions/2026-11-09-adr-085-the-local-api-is-admitted-by-its-key.md)),
   so do not add a receiver under `/api` or anywhere else. Trust is file
   ownership.
 * A showcase-mode instance reads no wiring; the test environment points the

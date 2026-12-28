@@ -35,9 +35,10 @@ There is no `DESIGN.md`. Authority, in order:
    color is signal, dark-only, system fonts, cards for grouping), rendering defaults
    ([UIDR-012]), the glass tiers, component recipes, layout components, CSS
    conventions, and the **Anti-Patterns** section. Read it in full.
-2. **`decisions/user-interface/*.md`** — every UIDR on disk (glob; numbering gaps
-   such as 007 are deliberate retirements; read the latest ones, which the skill's
-   table may not list yet). `template.md` is not a record.
+2. **`decisions/*-uidr-*.md`** — every UIDR on disk (glob; numbering gaps
+   such as 007 are records that were deleted; read the latest ones, which the skill's
+   table may not list yet), and any later decision about the interface, which has
+   no number (`decisions_list`).
 3. **`assets/css/app.css`** — the theme block, glass utilities, custom utilities.
 4. **`storybook/**/*.story.exs`** — the pinned state matrix per component.
 5. **The `writing-copy` skill** (global, `~/.claude/skills/writing-copy/`) for any user-facing words, and

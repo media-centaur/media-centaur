@@ -2,7 +2,7 @@ defmodule MediaCentaur.Review.Events do
   @moduledoc """
   Typed payloads for messages broadcast on the `review:updates` topic.
 
-  The worked example for [ADR-060](../../../decisions/architecture/2026-08-06-060-event-publication-idiom.md):
+  The worked example for [ADR-060](../../../decisions/2026-08-06-adr-060-event-publication-idiom.md):
   a topic with a closed message set gets one `events.ex` in the owning
   context, a struct per message with `@enforce_keys`, and a single
   `broadcast/1` whose heads enumerate the set. Same shape as

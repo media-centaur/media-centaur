@@ -209,7 +209,7 @@ defmodule MediaCentaur.Profile.MarkdownFormatter do
         bimodal distributions.
       * Protocol consolidation is disabled in `MIX_ENV=dev`; absolute
         timings are slightly inflated, ratios are unaffected.
-      * See `decisions/architecture/2026-05-10-041-in-memory-projection-architecture.md`
+      * See `decisions/2026-05-10-adr-041-in-memory-projection-architecture.md`
         for the design these measurements validate.
     """
   end

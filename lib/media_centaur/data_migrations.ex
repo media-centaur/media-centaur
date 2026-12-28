@@ -50,7 +50,7 @@ defmodule MediaCentaur.DataMigrations do
     those up after boot. Don't try to perform the work inside the
     migration body.
 
-  See `decisions/architecture/2026-05-09-040-data-migrations.md`.
+  See `decisions/2026-05-09-adr-040-data-migrations.md`.
   """
 
   @app :media_centaur

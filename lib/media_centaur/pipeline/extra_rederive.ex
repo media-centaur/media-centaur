@@ -2,7 +2,7 @@ defmodule MediaCentaur.Pipeline.ExtraRederive do
   @moduledoc """
   Re-derives `Extra.name` from each extra's `content_url` by re-parsing the path,
   so a parser-rule improvement heals records already on disk — the recomputable
-  half of [ADR-057](../../decisions/architecture/2026-06-14-057-derived-data-is-recomputable.md).
+  half of [ADR-057](../../decisions/2026-06-14-adr-057-derived-data-is-recomputable.md).
 
   Pure and network-free: it reads filenames, never TMDB. Idempotent: a name is
   only updated when the freshly-derived value differs from what's stored. It

@@ -14,7 +14,7 @@ defmodule MediaCentaur.Repo.DataMigrations.ListingReplacesTracking do
   Raw SQL, snapshot-style: no live schema aliases. Idempotent — a second
   run finds nothing to delete.
 
-  [ADR-067]: `decisions/architecture/2026-09-11-067-listing-replaces-tracking-on-the-wire.md`
+  [ADR-067]: `decisions/2026-09-11-adr-067-listing-replaces-tracking-on-the-wire.md`
   """
   use Ecto.Migration
 

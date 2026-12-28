@@ -4127,7 +4127,7 @@ now driven entirely by the application instead of the database. No
 behaviour change for end users — the same deletion path runs in the
 same order as before — but future schema work on SQLite no longer
 needs to dance around foreign-key constraints. See
-`decisions/architecture/2026-05-17-046-app-owned-cascading-deletes.md`.
+`decisions/2026-05-17-adr-046-app-owned-cascading-deletes.md`.
 
 ## v0.65.0 — 2026-05-17
 

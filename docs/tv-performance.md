@@ -4,7 +4,7 @@ The TV app (a **remote player**, `campaigns/remote-players.md`) renders the
 host's pages in an Android TV WebView on hardware far weaker than any
 desktop. It is the performance floor: a UI change is done when it holds on
 the TV, not when it looks right in a desktop browser. The rule is
-[UIDR-056](../decisions/user-interface/2026-10-25-056-the-tv-app-is-the-performance-floor.md);
+[UIDR-056](../decisions/2026-10-25-uidr-056-the-tv-app-is-the-performance-floor.md);
 this document is how to meet it and how to measure it.
 
 ## Glossary

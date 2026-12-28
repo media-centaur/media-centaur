@@ -4,7 +4,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.TargetUnit do
 
   A target is one grab attempt of one *release*; a release may cover
   many units (a season pack covers every episode it contains —
-  [ADR-055](../../../../decisions/architecture/2026-06-09-055-composite-pursuits.md)).
+  [ADR-055](../../../../decisions/2026-06-09-adr-055-composite-pursuits.md)).
   This join is deliberately a table rather than a `unit_id` FK on
   targets so pack coverage (campaign Phase 2) is a data change, not a
   schema retrofit. A release of one file holding several episodes covers

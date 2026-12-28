@@ -7,7 +7,7 @@ description: "Use this skill before any UI work — LiveView templates, componen
 
 Every UI change must hold on the TV app (Android WebView, MediaTek MT5895, 3 GB) — the slowest device the app supports. Read [`docs/tv-performance.md`](../../../docs/tv-performance.md) before touching CSS, layout, images, animation or scrolling. Standing rules: no backdrop blur on a remote player (off under `html[data-player="remote"]`); no `background-attachment: fixed` (test-enforced); animate only `transform`/`opacity`; nothing added to a scroll frame's main-thread work; images decoded no larger than the display; design at 1920 CSS px. Verify with `mc-tv-smooth` interleaved against the base and record the numbers.
 
-[UIDR-056]: ../../../decisions/user-interface/2026-10-25-056-the-tv-app-is-the-performance-floor.md
+[UIDR-056]: ../../../decisions/2026-10-25-uidr-056-the-tv-app-is-the-performance-floor.md
 
 ## Design Values
 
@@ -317,7 +317,7 @@ Sizes: `size-3` (12px), `size-4` (16px default), `size-5` (20px), `size-6` (24px
 
 Fixed left, a 52px icon rail. It never expands and has no toggle.
 
-- A feature's entry exists while its flag is on: `:if={:social in @features}` on the `sidebar_link`, the set from `Live.FeaturesAware` ([ADR-081](../../../decisions/architecture/2026-10-31-081-features-are-flagged.md)). Never a `show_x` preference.
+- A feature's entry exists while its flag is on: `:if={:social in @features}` on the `sidebar_link`, the set from `Live.FeaturesAware` ([ADR-081](../../../decisions/2026-10-31-adr-081-features-are-flagged.md)). Never a `show_x` preference.
 
 - Entries: `SidebarLink.sidebar_link/1` — icon-only, named by `label` (its `aria-label` and `data-tip`); muted at rest, `active` draws the wash, the icon and `aria-current="page"` in the entry's accent (`--rail-accent`: primary, or the person's `hue` on the profile switcher), and the keyboard/gamepad ring takes the same accent. An active entry never dims on hover.
 - What waits: `count` draws the follow-up pill (primary, a 14px chip at the box's corner) and `condition` the red dot at the icon (UIDR-030)
@@ -412,7 +412,7 @@ All interactive elements need `data-nav-item` and `tabindex="0"` for gamepad/key
 
 ## Decision Records
 
-All UI decisions live in `decisions/user-interface/` using MADR 4.0 format.
+UI decisions live in `decisions/`. The records below are named `*-uidr-NNN-*`; a decision recorded after 2026-12-28 has no number and is cited by its identifier (CLAUDE.md § Decisions and Rules).
 
 | UIDR | Decision |
 |------|----------|
@@ -454,7 +454,7 @@ All UI decisions live in `decisions/user-interface/` using MADR 4.0 format.
 | 050 | The watchlist is Downloads' first tab; the schedule is on its rows |
 | 058 | Review → Identity is a bulk list matched by selection — no automatic groups, an action bar for the ticked rows, remembered matches |
 
-The index in [`decisions/README.md`](../../../decisions/README.md) is the authority; this table is a reading aid.
+The files in [`decisions/`](../../../decisions/) are the authority; this table is a reading aid.
 
 ## Component Inventory
 

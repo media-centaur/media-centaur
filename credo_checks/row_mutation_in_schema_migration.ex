@@ -13,7 +13,7 @@ defmodule MediaCentaur.Credo.Checks.RowMutationInSchemaMigration do
       them.
 
       See ADR-040
-      (`decisions/architecture/2026-05-09-040-data-migrations.md`) for
+      (`decisions/2026-05-09-adr-040-data-migrations.md`) for
       the full authoring contract.
 
       ## Why this rule exists

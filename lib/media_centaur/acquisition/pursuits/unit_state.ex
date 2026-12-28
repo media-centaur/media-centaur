@@ -5,7 +5,7 @@ defmodule MediaCentaur.Acquisition.Pursuits.UnitState do
   Stored as strings in `acquisition_pursuit_units.state`; this module
   is the single source of truth for which strings exist and which
   bucket each belongs to. The set is the pre-composite pursuit state
-  machine ([ADR-055](../../../../decisions/architecture/2026-06-09-055-composite-pursuits.md))
+  machine ([ADR-055](../../../../decisions/2026-06-09-adr-055-composite-pursuits.md))
   — the parent pursuit's state is a fold over these
   (`Pursuits.State.fold_units/1`) and additionally knows `"partial"`,
   which no single unit can be.

@@ -241,8 +241,8 @@ the suite is slow, hanging, or flaking.
 | [ADR-030] | LiveView logic extraction |
 | [ADR-049] | Owned async, tests drive async, O(1) teardown |
 
-[ADR-016]: decisions/architecture/2026-03-01-016-test-env-filesystem-isolation.md
-[ADR-026]: decisions/architecture/2026-03-07-026-genserver-api-encapsulation.md
-[ADR-027]: decisions/architecture/2026-03-07-027-regression-tests-append-only.md
-[ADR-030]: decisions/architecture/2026-04-02-030-liveview-logic-extraction.md
-[ADR-049]: decisions/architecture/2026-05-22-049-testing-principles.md
+[ADR-016]: decisions/2026-03-01-adr-016-test-env-filesystem-isolation.md
+[ADR-026]: decisions/2026-03-07-adr-026-genserver-api-encapsulation.md
+[ADR-027]: decisions/2026-03-07-adr-027-regression-tests-append-only.md
+[ADR-030]: decisions/2026-04-02-adr-030-liveview-logic-extraction.md
+[ADR-049]: decisions/2026-05-22-adr-049-testing-principles.md

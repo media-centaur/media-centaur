@@ -13,7 +13,7 @@ defmodule MediaCentaur.Repo.Migrations.CreateFilePresences do
   # phases dual-write from the watcher, backfill from `watcher_files`,
   # and flip the Library read sites.
   #
-  # See ADR-045 (decisions/architecture/2026-05-17-045-file-presence-ownership.md).
+  # See ADR-045 (decisions/2026-05-17-adr-045-file-presence-ownership.md).
 
   def change do
     create table(:library_file_presences, primary_key: false) do

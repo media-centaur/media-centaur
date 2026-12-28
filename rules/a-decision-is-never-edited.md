@@ -1,0 +1,1 @@
+A decision file in `decisions/` is never edited once it is committed. When a decision no longer holds, a new decision supersedes it, whole or in the part it states. A rule in `rules/` changes only by a decision that changes it.

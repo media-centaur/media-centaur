@@ -13,7 +13,7 @@ defmodule MediaCentaur.Repo.DataMigrations.ReviewReplacesRecommendation do
   Raw SQL, snapshot-style: no live schema aliases. Idempotent — a second
   run finds nothing to delete.
 
-  [ADR-068]: `decisions/architecture/2026-09-12-068-review-replaces-recommendation-on-the-wire.md`
+  [ADR-068]: `decisions/2026-09-12-adr-068-review-replaces-recommendation-on-the-wire.md`
   """
   use Ecto.Migration
 

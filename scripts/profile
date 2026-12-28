@@ -16,7 +16,7 @@
 # All state lives inside priv/profile/ (gitignored). Wiped on every run
 # unless --keep-db is set.
 #
-# See decisions/architecture/2026-05-10-041-in-memory-projection-architecture.md
+# See decisions/2026-05-10-adr-041-in-memory-projection-architecture.md
 
 set -euo pipefail
 

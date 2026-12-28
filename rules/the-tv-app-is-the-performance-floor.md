@@ -1,0 +1,1 @@
+The TV app is the performance floor: a UI change is done when it holds on the TV. A change touching CSS, layout, images, animation, scrolling or the input system's motion is measured on the TV against its base, interleaved in one run, and lands with no regression beyond the noise between rounds.

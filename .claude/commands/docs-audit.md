@@ -26,7 +26,7 @@ source and the filesystem are ground truth.
 | Contributor docs | `docs/*.md`, `docs/acquisition/` | contributors | `docs/plans/` and `docs/superpowers/` are **historical by declaration** — never flag them as stale; flag only present-tense docs that cite them as current |
 | Glossary | `docs/GLOSSARY.md` | contributors | terms with a precise project meaning; user vocabulary is governed by the `writing-copy` skill |
 | Moduledocs | `lib/**/*.ex` | contributors | the preferred home for module-internal contracts |
-| Decision records | `decisions/architecture/` (ADR-NNN), `decisions/user-interface/` (UIDR-NNN), `decisions/README.md` index | contributors | numbered independently; gaps are deliberate retirements |
+| Decisions and rules | `decisions/` (one file per decision; `*-adr-NNN-*` and `*-uidr-NNN-*` are the records converted on 2026-12-28), `rules/` | contributors | never edited; a later decision supersedes; the two number series are independent and their gaps are deleted records |
 | Campaigns | `campaigns/*.md` | contributors | rollout state for multi-session work ([ADR-042]); must reconcile with `git log` |
 | Skills | `.claude/skills/*/SKILL.md`, `.claude/commands/*.md` | AI agents | loaded before work; stale content here silently misdirects every session |
 | Specs | `specs/` | protocol consumers | data format and image caching |
@@ -70,8 +70,8 @@ the moduledoc-versus-ADR placement test.
 - Present-tense text describing behaviour that `git log` shows was replaced.
 - Campaign files whose Status or Next steps disagree with the code and history
   (the reconciliation rule in `CLAUDE.md`).
-- Decision records still cited as current after being superseded, and the
-  `decisions/README.md` index versus the files on disk.
+- Decisions still cited as current after being superseded (`superseded_by` in
+  `decisions_list`), and the `problems` that `rules_list` reports.
 - Skills that name components, files, tables, or pages that no longer exist
   (the `user-interface` skill's page table and UIDR table are frequent drift points).
 - Marketing screenshots are **accepted stale** — do not flag them.

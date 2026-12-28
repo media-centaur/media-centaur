@@ -1,0 +1,1 @@
+One instance owns a database. No two running instances share a database file. An instance that needs the library's data for a measurement, a simulation or a demo works on its own copy, selected through `MEDIA_CENTAUR_CONFIG_OVERRIDE`.

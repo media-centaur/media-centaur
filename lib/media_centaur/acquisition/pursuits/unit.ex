@@ -1,7 +1,7 @@
 defmodule MediaCentaur.Acquisition.Pursuits.Unit do
   @moduledoc """
   Schema for one wanted thing inside a pursuit — the carrier of the
-  attempt thread ([ADR-055](../../../../decisions/architecture/2026-06-09-055-composite-pursuits.md)).
+  attempt thread ([ADR-055](../../../../decisions/2026-06-09-adr-055-composite-pursuits.md)).
 
   A pursuit is a composite: the parent row holds the goal (recipe,
   title, criteria) while each unit holds one wanted thing (an episode,

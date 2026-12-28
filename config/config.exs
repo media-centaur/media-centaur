@@ -205,7 +205,7 @@ config :mime, :types, %{
 # name CONTAINS one of these substrings (case-insensitive) is replaced
 # with "[FILTERED]" in request logs. When adding a new sensitive config
 # key, ensure its form name matches one of these substrings or extend
-# this list. See decisions/architecture/ for the policy.
+# this list. See decisions/ for the policy.
 config :phoenix, :filter_parameters, ~w(password api_key secret token)
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason

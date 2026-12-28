@@ -6,7 +6,7 @@
 
 A name conflict matters only **within one bounded context**. The same word meaning different things in two contexts is not a conflict: `Review` (the file-identity queue) and a social review (`Activities`) are different contexts, so neither gets renamed. Split a name only when two meanings live inside the same context. Do not rename, qualify or coin a term to disambiguate across contexts, and do not flag such a pair as a terminology problem.
 
-A context itself is named for the capability it provides, as the short form of its one-sentence purpose, and agrees with its UI surface — see [ADR-075](decisions/architecture/2026-09-29-075-bounded-context-naming.md).
+A context itself is named for the capability it provides, as the short form of its one-sentence purpose, and agrees with its UI surface — see [ADR-075](decisions/2026-09-29-adr-075-bounded-context-naming.md).
 
 Phoenix Storybook in this repo pins **component contracts** (typed attrs + their state matrix) and is enforced by `mix precommit`: every function component under `lib/media_centaur_web/components/**` must have a story (Credo check MC0009) and every story must compile + render in `storybook_compile_test` / `storybook_render_test`. When you change a component's attrs, default state, or variation matrix, update the story in the same change — the precommit will tell you if you didn't.
 
@@ -16,7 +16,7 @@ You are free to design new visual surfaces directly in storybook (the isolated r
 
 ## The TV app is the performance floor
 
-The host's pages also render in the TV app's Android WebView on far weaker hardware than a desktop ([UIDR-056](decisions/user-interface/2026-10-25-056-the-tv-app-is-the-performance-floor.md)). A change touching CSS, layout, images, animation, scrolling or the input system's motion is done when it holds on the TV: measure it against its base, interleaved, with `~/scripts/agents/mc-tv-smooth`, and follow the standing rules in [`docs/tv-performance.md`](docs/tv-performance.md) (no backdrop blur on a remote player, no fixed-attachment backgrounds, compositor-only animation, nothing added to a scroll frame, images no larger than the display). The TV is also this machine's display: run only when the owner says it is free, and never reboot it.
+The host's pages also render in the TV app's Android WebView on far weaker hardware than a desktop ([UIDR-056](decisions/2026-10-25-uidr-056-the-tv-app-is-the-performance-floor.md)). A change touching CSS, layout, images, animation, scrolling or the input system's motion is done when it holds on the TV: measure it against its base, interleaved, with `~/scripts/agents/mc-tv-smooth`, and follow the standing rules in [`docs/tv-performance.md`](docs/tv-performance.md) (no backdrop blur on a remote player, no fixed-attachment backgrounds, compositor-only animation, nothing added to a scroll frame, images no larger than the display). The TV is also this machine's display: run only when the owner says it is free, and never reboot it.
 
 ## Compose from the kit; never re-draw what a component draws
 
@@ -24,7 +24,7 @@ Before writing markup for anything the app already draws — a button, a badge, 
 
 ## Features are flagged
 
-A **feature** is a named, optional part of the product with its own surface (a page, a Settings section, runtime work) that an install can run without. Every feature is one entry in the registry, `MediaCentaur.Features`, and its flag is the one fact about it: off means no sidebar entry, no Settings section, no affordances elsewhere, no processes or jobs running ([ADR-081](decisions/architecture/2026-10-31-081-features-are-flagged.md)). A new feature is built behind its flag from the first commit: register it (stage `:development`, default off), gate its route with `Components.FeatureOff`, tag its Settings section with `feature:`, and hand its processes to `Features.Runtime` through `Application`'s runtime map. Never a `show_x` preference, a `:if` on a module name, or a child in the top-level supervision tree for something a user can switch off. A capability (`Capabilities`), a service start flag (`Settings.Services`) and a preference are not features; the ADR says which is which.
+A **feature** is a named, optional part of the product with its own surface (a page, a Settings section, runtime work) that an install can run without. Every feature is one entry in the registry, `MediaCentaur.Features`, and its flag is the one fact about it: off means no sidebar entry, no Settings section, no affordances elsewhere, no processes or jobs running ([ADR-081](decisions/2026-10-31-adr-081-features-are-flagged.md)). A new feature is built behind its flag from the first commit: register it (stage `:development`, default off), gate its route with `Components.FeatureOff`, tag its Settings section with `feature:`, and hand its processes to `Features.Runtime` through `Application`'s runtime map. Never a `show_x` preference, a `:if` on a module name, or a child in the top-level supervision tree for something a user can switch off. A capability (`Capabilities`), a service start flag (`Settings.Services`) and a preference are not features; the ADR says which is which.
 
 ## Skills-First Development
 
@@ -70,7 +70,7 @@ Map of contributor docs:
 | Context map (schemas by context, boundary crossings, verdicts) | [`docs/context-map.md`](docs/context-map.md) |
 | Prowlarr / acquisition setup | [`docs/acquisition/`](docs/acquisition/) |
 | Protocol specs (data format, image caching) | [`specs/`](specs/) |
-| Decision records (ADR-NNN + UIDR-NNN, indexed) | [`decisions/README.md`](decisions/README.md) |
+| Decisions and rules (one file each; earlier records cited as ADR-NNN and UIDR-NNN) | [`decisions/`](decisions/), [`rules/`](rules/), § Decisions and Rules |
 
 Historical design specs and implementation plans live under `docs/plans/`, `docs/superpowers/` and `plans/` **on the owner's machine only** — local working notes, gitignored like `campaigns/` (§ Campaigns), not part of the repository. They record what was decided at the time and are **not** maintained against the current code. `docs/getting-started.md` and `docs/installation.md` are pointer stubs to the wiki.
 
@@ -120,7 +120,7 @@ mix precommit          # compile + format + credo + boundaries + test-sweep + he
 
 `MEDIA_CENTAUR_CONFIG_OVERRIDE` points at a TOML file that fully replaces the default (`~/.config/media-centaur/media-centaur.toml`). It carries its own port, database path, and media dirs, so a misconfigured command can't clobber the real DB. Single mechanism for running dev + demo side-by-side with the installed release.
 
-**One instance per database** ([ADR-084](decisions/architecture/2026-11-18-084-one-instance-per-database.md)). Every service starts by default and its start flag is stored once per database, so two instances on one file both watch, import and download. A second instance always gets its own database through an override; never start one against the daily driver's.
+**One instance per database** ([ADR-084](decisions/2026-11-18-adr-084-one-instance-per-database.md)). Every service starts by default and its start flag is stored once per database, so two instances on one file both watch, import and download. A second instance always gets its own database through an override; never start one against the daily driver's.
 
 | TOML | Purpose | Binds |
 |------|---------|-------|
@@ -161,7 +161,7 @@ First-time install on a new machine uses the public installer (`curl … install
 
 `mix precommit` runs format (with the **Quokka** plugin auto-rewriting many Credo violations), `credo --strict`, JS dependency-cruiser via `mix boundaries`, `scripts/test-sweep check` (tests whose assertions look like they pin a removal or a markup detail, against the owner's keeps in `test/sweep-keeps.md`; see the `automated-testing` skill), `hex.audit` (Hex's own advisory feed against `mix.lock`; the `mix_audit` mirror lagged it by two weeks), `sobelow`, `bun audit` on the Playwright dependencies under `test/e2e`, and `test`. Tool configs: `.credo.exs`, `.sobelow-conf`, `.formatter.exs`, `.dependency-cruiser.cjs`. Each tuned/disabled check carries a comment explaining why.
 
-**Custom Credo checks** live in `credo_checks/` — each `.ex` file's moduledoc explains its rule. **Boundary** is enforced as a Mix compiler — read each context's `use Boundary, deps: [...]` declaration as the canonical inter-context dependency list (see [ADR-029](decisions/architecture/2026-03-26-029-data-decoupling.md)).
+**Custom Credo checks** live in `credo_checks/` — each `.ex` file's moduledoc explains its rule. **Boundary** is enforced as a Mix compiler — read each context's `use Boundary, deps: [...]` declaration as the canonical inter-context dependency list (see [ADR-029](decisions/2026-03-26-adr-029-data-decoupling.md)).
 
 When you add a new house rule that fits a static check, prefer adding a custom Credo check over prose in this file — code-as-spec keeps it enforced.
 
@@ -175,7 +175,7 @@ Every system must be designed so Claude Code can get diagnostic feedback at runt
 
 ## Testing
 
-Load the `automated-testing` skill before writing any test or implementation. It covers test-first workflow, factories, TMDB/image stubs, page smoke tests, JS bun tests, Playwright E2E, and policies (zero flakes, [ADR-027](decisions/architecture/2026-03-07-027-regression-tests-append-only.md) regression-tests-are-append-only).
+Load the `automated-testing` skill before writing any test or implementation. It covers test-first workflow, factories, TMDB/image stubs, page smoke tests, JS bun tests, Playwright E2E, and policies (zero flakes, [ADR-027](decisions/2026-03-07-adr-027-regression-tests-append-only.md) regression-tests-are-append-only).
 
 ### Test and example content (no real show titles)
 
@@ -207,19 +207,21 @@ If a feature is WIP and the user-visible shape hasn't settled, note the wiki upd
 
 `docs-site/index.html` auto-deploys on any push to `main` that touches `docs-site/**`.
 
-## Decision Records
+## Decisions and Rules
 
-Decision records live in `decisions/` ([MADR 4.0](https://adr.github.io/madr/)). Filename convention: `YYYY-MM-DD-NNN-short-title.md`, numbered per category (`architecture/`, `user-interface/`). [`decisions/README.md`](decisions/README.md) indexes every record — regenerate it with `scripts/gen-decisions-index` when you add, amend, or retire one.
+A **decision** is one Markdown file directly in `decisions/`, named `YYYY-MM-DD-words.md`; the name without `.md` is its identifier. A file may begin with its links, one to a line, ended by an empty line: `creates:`, `changes:`, `removes:` or `cites:` a rule, and `rests-on:` or `supersedes:` an earlier decision. The rest is the decision's text. A **rule** is one file in `rules/` that holds the rule's statement and nothing else: what must hold in this repository now. This is the form the owner's `integrate` service reads and writes.
 
-**A decision record captures a point in time — it is not living documentation and cannot be trusted to reflect the current state of the system.** It records what was decided, and what was believed true, on its date. Read it for rationale, never as present-tense fact: verify any claim about how the system behaves against the code before relying on it. A record can also be flatly wrong — its premise may have been an untested assumption, or the code may have moved on since. When you find one that no longer matches reality, correct it in place with a **dated amendment** (see ADR-023's 2026-09-12 amendment) and put the enforceable truth where it will be met — a moduledoc, a Credo check, a test — not prose alone.
+**Read and record through the `integrate` tools when the session has them:** `rules_list` and `rule_history` before changing what a rule governs, `decisions_list` and `decision_read` for the record, and `decision_record` to record a decision with the change it makes to the rules. `decision_record` writes the files and commits nothing. Each result's `problems` says what does not hold between the files. Without the tools, write the file by hand in the same form. This repository is public: a decision's text is written to be published.
 
-Architecture records are cited as **ADR-NNN**, user-interface records as **UIDR-NNN**. They number independently, so `ADR-012` and `UIDR-012` are different documents — cite the right prefix. Numbering gaps are deliberate: a record that became fictional, was superseded, or is now enforced by a Credo check gets retired rather than left to mislead.
+**A decision is never edited** (`rules/a-decision-is-never-edited.md`). It records what was decided, and what was believed true, on its date. Read it for rationale, never as present-tense fact: verify any claim about how the system behaves against the code before relying on it. When a decision no longer holds, record a new one that `supersedes` it, whole or in the part it states, and put the enforceable truth where it will be met — a rule, a moduledoc, a Credo check, a test — not prose alone. A rule changes only by a decision that changes it.
 
-**Prefer moduledocs for technical concepts.** Document module-internal contracts (syntax, parsing behavior, struct shape, format details) in the relevant `@moduledoc`. Reserve ADRs for decisions that apply repository-wide or supersede an existing ADR. Test: would a contributor want to read this looking at the module, or while browsing `decisions/`? Former → moduledoc; latter → ADR.
+**The 106 records written before 2026-12-28 were converted** from MADR files in `decisions/architecture/` (cited as **ADR-NNN**) and `decisions/user-interface/` (cited as **UIDR-NNN**). Each keeps its number in its name, so a citation in the code resolves: ADR-029 is `decisions/2026-03-26-adr-029-data-decoupling.md`, found with `ls decisions/*-adr-029-*`. The two series numbered independently, so `ADR-012` and `UIDR-012` are different records. Gaps in the numbers are records that were deleted, and the dated amendments inside a converted record were made in place; both were the convention then. No new number is given: a new decision is cited by its identifier.
+
+**Prefer moduledocs for technical concepts.** Document module-internal contracts (syntax, parsing behavior, struct shape, format details) in the relevant `@moduledoc`. Reserve a decision for a choice that applies repository-wide or supersedes an earlier decision. Test: would a contributor want to read this looking at the module, or while browsing `decisions/`? Former → moduledoc; latter → decision.
 
 ## Campaigns
 
-`campaigns/` holds one markdown per long-running, multi-session initiative (3+ sessions, definable end state, resumable context). ADRs capture *decisions*; campaigns capture the *rollout*. See [ADR-042](decisions/architecture/2026-05-10-042-multi-session-campaigns.md) for the full convention and `campaigns/README.md` for the active list.
+`campaigns/` holds one markdown per long-running, multi-session initiative (3+ sessions, definable end state, resumable context). Decisions capture the *choice*; campaigns capture the *rollout*. See [ADR-042](decisions/2026-05-10-adr-042-multi-session-campaigns.md) for the full convention and `campaigns/README.md` for the active list.
 
 **Campaign files are local and never committed.** The directory is gitignored: the owner keeps the campaign history beside the code, accepts that a disk failure may lose it, and does not want the reasoning behind every change in a public repository (ADR-042, amended 2026-11-05). Never stage, commit or push anything under `campaigns/`; a closed campaign moves to `campaigns/retired/` instead of being deleted, since git history is no longer its archive. Permanent documents name a campaign file in backticks and never link it.
 

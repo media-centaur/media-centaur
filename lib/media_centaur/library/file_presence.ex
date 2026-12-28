@@ -30,7 +30,7 @@ defmodule MediaCentaur.Library.FilePresence do
     That coordination lives in `Library.AbsenceSweeper`
     (Campaign Phase 6) — this module is pure data, no policy.
 
-  [1]: ../../../decisions/architecture/2026-05-17-045-file-presence-ownership.md
+  [1]: ../../../decisions/2026-05-17-adr-045-file-presence-ownership.md
   """
 
   use Ecto.Schema
