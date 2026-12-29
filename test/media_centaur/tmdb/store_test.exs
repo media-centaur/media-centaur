@@ -9,7 +9,8 @@ defmodule MediaCentaur.TMDB.StoreTest do
 
   describe "record_fetched/3" do
     test "stores a title with its payload, etag, fetch time and schedule" do
-      payload = TmdbStubs.movie_detail(%{"id" => 550, "release_date" => "2026-07-01"})
+      released = Date.utc_today() |> Date.add(-30) |> Date.to_iso8601()
+      payload = TmdbStubs.movie_detail(%{"id" => 550, "release_date" => released})
 
       assert {:ok, %TitleRecord{} = record} = Store.record_fetched({550, :movie}, payload, @etag)
       assert record.tmdb_id == 550
